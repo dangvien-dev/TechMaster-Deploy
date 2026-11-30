@@ -698,8 +698,8 @@
     {
       "path": "CHANGELOG.md",
       "mode": "100644",
-      "size": 45247,
-      "sha": "55b0c5d865359ced8a2094e1dad8128bf40f85fa"
+      "size": 45367,
+      "sha": "c712937626742f3cccabf2395c607531765b8fd7"
     },
     {
       "path": "FixClone/DriverFix.Core.ps1",

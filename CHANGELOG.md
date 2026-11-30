@@ -1,6 +1,9 @@
-﻿<CodeBlock language="markdown" editable>
-# Có gì mới trong TechMaster Deploy?
+﻿# Có gì mới trong TechMaster Deploy?
 
+## 2.2.29.0 — 30/11/2026
+
+- Chuẩn hóa UTF-8 BOM và LF cho toàn bộ script PowerShell.
+- Bổ sung kiểm tra encoding tự động trong GitHub Actions.
 
 ## 2.2.28.0 — 28/11/2026
 
