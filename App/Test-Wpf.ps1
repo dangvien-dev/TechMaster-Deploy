@@ -1,4 +1,5 @@
-﻿# Windows-only native WPF load/layout smoke; never launches deployment actions.
+﻿throw "ARCH-01: Intentional failure"
+# Windows-only native WPF load/layout smoke; never launches deployment actions.
 $ErrorActionPreference = 'Stop'
 if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'Run this native WPF smoke test on Windows, in STA.' }
 if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') { throw 'Use powershell.exe -STA -File App/Test-Wpf.ps1.' }
