@@ -102,6 +102,32 @@ Assert-Metadata (
     $notes -gt 0
 ) 'Latest release contains release notes'
 
+$progressPath = Join-Path $root 'PROGRESS.md'
+$progress = [IO.File]::ReadAllText($progressPath, $utf8)
+$progressLines = @($progress -split '\r?\n')
+Assert-Metadata (
+    $progressLines[0] -ceq '# Tiến độ TechMaster Deploy'
+) 'Progress starts with its document heading'
+
+$progressReleases = @(
+    $progressLines | Where-Object { $_ -match '^## Phiên bản\s+' }
+)
+
+Assert-Metadata (
+    $progressReleases.Count -gt 0
+) 'Progress contains release entries'
+
+$progressPattern = '^## Phiên bản ([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+) \([0-9]{4}-[0-9]{2}-[0-9]{2}\)$'
+$progressMatch = [regex]::Match($progressReleases[0], $progressPattern)
+
+Assert-Metadata (
+    $progressMatch.Success
+) 'Latest progress release heading is valid'
+
+Assert-Metadata (
+    $progressMatch.Groups[1].Value -ceq $version
+) 'Latest progress release matches version.txt'
+
 Write-Host "Version: $version"
 Write-Host "Release headings: $($versions.Count)"
 Write-Host 'RELEASE METADATA: PASS'

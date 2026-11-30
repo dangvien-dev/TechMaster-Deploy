@@ -1,12 +1,15 @@
-﻿## Phiên bản 2.2.30.0 (2026-11-30)
+﻿# Tiến độ TechMaster Deploy
+
+Cập nhật ngày 30/11/2026.
+
+## Phiên bản 2.2.31.0 (2026-11-30)
+- Chuẩn hóa cấu trúc PROGRESS.md và giữ tiêu đề tài liệu khi tăng phiên bản.
+
+## Phiên bản 2.2.30.0 (2026-11-30)
 - Bổ sung kiểm tra tính nhất quán của metadata phát hành
 
 ## Phiên bản 2.2.29.0 (2026-11-30)
 - Enforce UTF-8 BOM and LF for PowerShell scripts
-
-# Tiến độ TechMaster Deploy
-
-Cập nhật ngày 28/11/2026.
 
 **2.2.28.0:** thử 2.2.27.0 trên máy thật: Thêm máy in theo IP đạt. Kết nối `\\ky-thuat\toshiba-457` từ DESKTOP-KBICGCE (Windows 10 19045): Kiểm tra kết nối hiện cảnh báo vàng chỉ vì chưa lưu mật khẩu (không phải lỗi), Kết nối máy in báo `0x000003eb` (ERROR_CAN_NOT_COMPLETE), thông báo chung không chỉ ra hướng sửa. Đổi: Kiểm tra kết nối thử mật khẩu đang gõ qua `\\máy\IPC$` (`OpenConnection` / `CloseConnection` mới trong `LanConnect.Native.cs`, không lưu), đọc driver máy chủ trong phiên đó; chưa gõ mật khẩu chỉ là thông tin. `0x000003eb` giải thích theo driver máy chủ / máy này; lỗi kết nối giữ các dòng đã đạt. Nguyên nhân gốc của `0x000003eb` trên máy này chưa xác nhận (nghi Point and Print không cài được driver Toshiba từ máy chủ): cần nhật ký `PrinterConnect-*.jsonl` (sự kiện `remote-driver`, `connect-failed`). Cùng bản: người dùng báo lại lỗi giao diện lặp lại (CheckBox vuông, ô nhập cùng hàng lệch chiều cao, ComboBox cao hơn nút bên cạnh). Sửa ở `Wpf.Runtime.ps1` cho mọi cửa sổ (`Initialize-DeployCheckBoxes`, `Initialize-DeployInputRows`), ghi quy ước vào `DESIGN.md`, thêm `Test-DesignRules.ps1` kiểm mọi cửa sổ ở 100 % / 150 %.
 
