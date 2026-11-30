@@ -1,5 +1,9 @@
 ﻿# Có gì mới trong TechMaster Deploy?
 
+## 2.2.30.0 — 30/11/2026
+
+- Bổ sung kiểm tra tính nhất quán của metadata phát hành
+
 ## 2.2.29.0 — 30/11/2026
 
 - Chuẩn hóa UTF-8 BOM và LF cho toàn bộ script PowerShell.
