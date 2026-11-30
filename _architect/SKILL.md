@@ -33,5 +33,5 @@ Windows PowerShell 5.1, WPF/STA; script UTF-8 BOM + LF. Tuân DESIGN.md, RELEASI
 ## Kết thúc giai đoạn
 Cập nhật handoff gồm main/head/merge SHA, version, link PR/CI, bằng chứng, gate, blocker, NEXT và quyết định Founder. Nếu không thể ghi Project Sources, cung cấp file hoàn chỉnh và nói rõ cần thay file thủ công. Không tuyên bố skill đã cài khi chỉ tạo SKILL.md.
 
-## Agent governance — 01/12/2026
-FOUNDER_CONFIRMED: FOUNDER-DECISION-CONTEXT-BUDGET-01, FOUNDER-DECISION-AGENT-ALLOCATION-01, FOUNDER-DECISION-AGENT-RECOVERY-01. Nội dung đầy đủ tại AGENT-GOVERNANCE.md (nguồn quy tắc duy nhất để tránh lặp context). Claude Primary Executor; Gemini SUSPENDED; Antigravity STANDBY. HOLD; không mở B02 khi chưa nghiệm thu B01.
+## Agent governance
+Apply [AGENT-GOVERNANCE.md](AGENT-GOVERNANCE.md) for allocation, budget and recovery; use [TASK-DIRECTIVE-TEMPLATE.md](TASK-DIRECTIVE-TEMPLATE.md). Current gate and NEXT belong only in handoff. Read standing rules once per session; review changed scope and affected dependencies, retrieve historical evidence on demand.
