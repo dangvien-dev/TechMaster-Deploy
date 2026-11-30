@@ -1,4 +1,4 @@
-# Shared console initialization; dot-sourcing alone does not change the host.
+﻿# Shared console initialization; dot-sourcing alone does not change the host.
 function Initialize-TechMasterConsole {
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { return }
 

@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'UltraViewer.Diagnostics.ps1')
 function Get-ItemProperty($Path,$LiteralPath) {
     if ($LiteralPath -like '*Cryptography') { [pscustomobject]@{MachineGuid='11111111-2222-3333-4444-555555555555'} }
