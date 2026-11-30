@@ -56,8 +56,8 @@
                   {
                       "path":  "App/Bump-Version.ps1",
                       "mode":  "100644",
-                      "size":  2936,
-                      "sha":  "d75c54589fbb02f8df8f0874b8b64e5d06c2abd1"
+                      "size":  3010,
+                      "sha":  "0a856f23ceaa5bf634d282f67cd48a4ec90e0c94"
                   },
                   {
                       "path":  "App/Chay-Tu-Mang.bat",
