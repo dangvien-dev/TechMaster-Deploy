@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+.vs/
+.git/
+*.exe
+*.dll
+*.pdb
+*.zip
+*.log
