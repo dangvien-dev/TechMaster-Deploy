@@ -72,13 +72,38 @@ $bullet = if ([string]::IsNullOrWhiteSpace($Note)) { "- Cập nhật phiên bả
 # 1. Ghi version.txt (UTF-8 BOM + LF)
 Write-Utf8BomLf -Path $versionPath -Content "$newVersion`n"
 
-# 2. Chèn đầu CHANGELOG.md
-$entryChangelog = "## [$newVersion] - $today`n$bullet`n`n"
+
+# 2. Cap nhat CHANGELOG.md
+$releaseDate = Get-Date -Format "dd/MM/yyyy"
+$entryChangelog = "## $newVersion — $releaseDate`n`n$bullet`n`n"
+
 if (Test-Path -LiteralPath $changelogPath) {
-    $oldChangelog = (Get-Content -LiteralPath $changelogPath -Raw) -replace "`r`n", "`n"
-    Write-Utf8BomLf -Path $changelogPath -Content ($entryChangelog + $oldChangelog.TrimStart("`n"))
-} else {
-    Write-Utf8BomLf -Path $changelogPath -Content ("# Changelog`n`n" + $entryChangelog)
+    $oldChangelog = [IO.File]::ReadAllText(
+        $changelogPath,
+        [Text.Encoding]::UTF8
+    )
+
+    $oldChangelog = $oldChangelog.Replace("`r`n", "`n")
+    $oldChangelog = $oldChangelog.Replace("`r", "`n")
+
+    if ($oldChangelog -match '\A(#[ \t]+[^\n]+\n)') {
+        $heading = $Matches[1]
+        $body = $oldChangelog.Substring($heading.Length)
+        $body = $body.TrimStart("`n")
+
+        $content = $heading + "`n" + $entryChangelog + $body
+    }
+    else {
+        throw "Invalid CHANGELOG.md heading."
+    }
+
+    Write-Utf8BomLf -Path $changelogPath -Content $content
+}
+else {
+    Write-Utf8BomLf -Path $changelogPath -Content (
+        "# Có gì mới trong TechMaster Deploy?`n`n" +
+        $entryChangelog
+    )
 }
 
 # 3. Chèn đầu PROGRESS.md

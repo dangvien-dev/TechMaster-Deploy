@@ -56,8 +56,8 @@
     {
       "path": "App/Bump-Version.ps1",
       "mode": "100644",
-      "size": 3013,
-      "sha": "11ed822bcb5068e884bc1b9cd70b75149bdce1d3"
+      "size": 3513,
+      "sha": "2064e8537b36f816a17d37ad99869dac2a575db0"
     },
     {
       "path": "App/Chay-Tu-Mang.bat",
@@ -698,8 +698,8 @@
     {
       "path": "CHANGELOG.md",
       "mode": "100644",
-      "size": 45284,
-      "sha": "91a3cb00263c9c534eb17906f39476fa18373e6f"
+      "size": 45247,
+      "sha": "55b0c5d865359ced8a2094e1dad8128bf40f85fa"
     },
     {
       "path": "FixClone/DriverFix.Core.ps1",

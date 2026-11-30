@@ -1,6 +1,4 @@
-﻿## [2.2.29.0] - 2026-11-30
-- Enforce UTF-8 BOM and LF for PowerShell scripts
-
+﻿<CodeBlock language="markdown" editable>
 # Có gì mới trong TechMaster Deploy?
 
 
