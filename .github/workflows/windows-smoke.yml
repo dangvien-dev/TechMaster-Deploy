@@ -27,6 +27,11 @@ jobs:
         run: |
           & App/Test-Encoding.ps1
 
+      - name: Release metadata validation
+        shell: powershell
+        run: |
+          & App/Test-ReleaseMetadata.ps1
+
       - name: Native WPF layout and wiring
         shell: powershell
         run: |
