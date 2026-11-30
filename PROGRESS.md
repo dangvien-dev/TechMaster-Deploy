@@ -1,3 +1,6 @@
+﻿## Phiên bản 2.2.29.0 (2026-11-30)
+- Enforce UTF-8 BOM and LF for PowerShell scripts
+
 # Tiến độ TechMaster Deploy
 
 Cập nhật ngày 28/11/2026.

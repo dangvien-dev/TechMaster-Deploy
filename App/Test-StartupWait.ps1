@@ -1,4 +1,4 @@
-# Windows-only two-process regression: a legacy updater holds the new window hidden until it exits.
+﻿# Windows-only two-process regression: a legacy updater holds the new window hidden until it exits.
 $ErrorActionPreference='Stop'
 if([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT){Write-Host 'SKIP: native process ownership test requires Windows.';return}
 . (Join-Path $PSScriptRoot 'Startup.UI.ps1')
