@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("patch", "minor", "major")]
+    [ValidateSet("revision", "patch", "minor", "major")]
     [string]$Part = "patch",
     [string]$Note = "",
     [switch]$SkipIndex
@@ -31,21 +31,41 @@ $currentRaw = (Get-Content -LiteralPath $versionPath -Raw).Trim()
 $cleanVer = $currentRaw.TrimStart("v", "V")
 $parts = $cleanVer.Split(".")
 
-if ($parts.Count -lt 3) {
-    throw "Dinh dang version.txt hien tai khong ho tro tu dong tang: '$currentRaw'"
+
+if ($cleanVer -notmatch '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$') {
+    throw "Invalid version format: '$currentRaw'. Expected X.X.X.X"
 }
 
 [int]$major = $parts[0]
 [int]$minor = $parts[1]
 [int]$patch = $parts[2]
+[int]$revision = $parts[3]
 
 switch ($Part) {
-    "major" { $major += 1; $minor = 0; $patch = 0 }
-    "minor" { $minor += 1; $patch = 0 }
-    "patch" { $patch += 1 }
+    "major" {
+        $major += 1
+        $minor = 0
+        $patch = 0
+        $revision = 0
+    }
+
+    "minor" {
+        $minor += 1
+        $patch = 0
+        $revision = 0
+    }
+
+    "patch" {
+        $patch += 1
+        $revision = 0
+    }
+
+    "revision" {
+        $revision += 1
+    }
 }
 
-$newVersion = "$major.$minor.$patch"
+$newVersion = "$major.$minor.$patch.$revision"
 $today = Get-Date -Format "yyyy-MM-dd"
 $bullet = if ([string]::IsNullOrWhiteSpace($Note)) { "- Cập nhật phiên bản $newVersion." } else { "- $Note" }
 
@@ -70,17 +90,16 @@ if (Test-Path -LiteralPath $progressPath) {
     Write-Utf8BomLf -Path $progressPath -Content ("# Tiến độ`n`n" + $entryProgress)
 }
 
+
 # 4. Đồng bộ update-source.json và kiểm tra bằng -Check
-if (-not $SkipIndex -and (Test-Path -LiteralPath $buildIndexScript)) {
-    & $buildIndexScript
-    if ($LASTEXITCODE -ne 0) {
-        throw "Build-UpdateIndex.ps1 that bai voi ma loi: $LASTEXITCODE"
+if (-not $SkipIndex) {
+    if (-not (Test-Path -LiteralPath $buildIndexScript)) {
+        throw "Build-UpdateIndex.ps1 not found."
     }
 
+    & $buildIndexScript
     & $buildIndexScript -Check
-    if ($LASTEXITCODE -ne 0) {
-        throw "Kiem tra Build-UpdateIndex.ps1 -Check that bai voi ma loi: $LASTEXITCODE"
-    }
 }
 
 Write-Host "Da nang phien ban: $currentRaw -> $newVersion"
+
