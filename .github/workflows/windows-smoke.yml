@@ -131,7 +131,28 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add update-source.json
-          if (-not (git diff --staged --quiet)) {
-            git commit -m "chore: update update-source.json [skip ci]"
-            git push origin main
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to stage update-source.json"
           }
+          
+          git diff --staged --quiet
+          $diffExitCode = $LASTEXITCODE
+          
+          if ($diffExitCode -eq 0) {
+            Write-Host "Update index is already synchronized."
+          }
+          elseif ($diffExitCode -eq 1) {
+            git commit -m "chore: update update-source.json [skip ci]"
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to commit update index."
+            }
+          
+            git push origin main
+            if ($LASTEXITCODE -ne 0) {
+              throw "Failed to push update index."
+            }
+          }
+          else {
+            throw "Failed to inspect staged changes."
+          }
+
