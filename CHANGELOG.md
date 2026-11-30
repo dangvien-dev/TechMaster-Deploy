@@ -1,5 +1,9 @@
 ﻿# Có gì mới trong TechMaster Deploy?
 
+## 2.2.31.0 — 30/11/2026
+
+- Chuẩn hóa cấu trúc PROGRESS.md và giữ tiêu đề tài liệu khi tăng phiên bản.
+
 ## 2.2.30.0 — 30/11/2026
 
 - Bổ sung kiểm tra tính nhất quán của metadata phát hành
