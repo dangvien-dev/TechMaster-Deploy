@@ -32,84 +32,276 @@ jobs:
         run: |
           & App/Test-ReleaseMetadata.ps1
 
-      - name: Native WPF layout and wiring
+      - name: App/Test-InfoEntryPoints.ps1
         shell: powershell
         run: |
-          try {
-            & App/Test-InfoEntryPoints.ps1
-            & App/Test-Wpf.ps1
-            & App/Test-DefaultsWpf.ps1
-            & App/Test-LanAccountsWpf.ps1
-            & App/Test-LanShareWpf.ps1
-            & App/Test-PrinterConnectWpf.ps1
-            & App/Test-DesignRules.ps1
-            & App/Test-UpdateProbe.ps1
-            & App/Test-LogoPreview.ps1
-            & FixClone/Test-DriverFixWpf.ps1
-          }
-          catch {
-            $detail = ($_.Exception.ToString() + "`n" + $_.ScriptStackTrace)
-            $detail | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            $escaped = $detail.Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
-            Write-Output "::error title=Native WPF validation::$escaped"
-            exit 1
-          }
-      - name: Update transactions and worker runspaces
+          & App/Test-InfoEntryPoints.ps1
+
+      - name: App/Test-Wpf.ps1
         shell: powershell
         run: |
-          try {
-            & App/Test-Update.ps1
-            & App/Test-RepoUpdate.ps1
-            & App/Test-PublicUpdate.ps1
-            & App/Test-UpdateHandshake.ps1
-            & App/Test-WpfRuntime.ps1
-            & App/Test-DeployActions.ps1
-            & App/Test-UltraInstall.ps1
-            & App/Test-WinRARStartup.ps1
-            & App/Test-PdfPrinter.ps1
-            & App/Test-WindowsTools.ps1
-            & App/Test-Defaults.ps1
-            & App/Test-LanAccounts.ps1
-            & App/Test-LanShare.ps1
-            & App/Test-LanConnect.ps1
-            & App/Test-PrinterConnect.ps1
-            & App/Test-NetworkRun.ps1
-            & App/Test-Overview.ps1
-            & App/Test-Info.ps1
-            & App/Test-AvDiagnostics.ps1
-            & App/Test-AvRepair.ps1
-            & App/Test-CustomApps.ps1
-            & App/Test-UpdateNotification.ps1
-            & FixClone/Test-UltraViewerDiagnostics.ps1
-            & FixClone/Test-MasterPreflight.ps1
-            & FixClone/Test-UltraViewerLifecycle.ps1
-            & FixClone/Test-MasterDeployment.ps1
-            & FixClone/Test-WindowsLicense.ps1
-            & FixClone/Test-DriverFix.ps1
-            & FixClone/Test-DriverFixInventory.ps1
-            & FixClone/Test-WordSettings.ps1
-            & FixClone/Test-DinhDang.ps1
-            & FixClone/Test-BanPhim.ps1
-            & FixClone/Test-Unattend.ps1
-            & Office/Test-OfficeCleanup.ps1
-            & Office/Test-OfficeTemporary.ps1
-            & BienBan/Test-Report.ps1
-            & BienBan/Test-LicenseConfirmation.ps1
-            & KichHoat/Test-Activation.ps1
-            & KichHoat/Test-QrLifecycle.ps1
-            & KichHoat/Test-QrWindow.ps1
-            & KichHoat/Test-CidPhone.ps1
-            & App/Test-UpdateEngine.ps1
-            & App/Test-StartupWait.ps1
-            if ($env:GITHUB_EVENT_NAME -ne 'push' -or $env:GITHUB_REF -ne 'refs/heads/main') {
-              & App/Build-UpdateIndex.ps1 -Check
-            }
-          } catch {
-            $detail = ($_.Exception.ToString() + "`n" + $_.ScriptStackTrace)
-            $detail | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-            Write-Output ("::error title=Update tests::" + $detail.Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A'))
-            exit 1
-          }
+          & App/Test-Wpf.ps1
+
+      - name: App/Test-DefaultsWpf.ps1
+        shell: powershell
+        run: |
+          & App/Test-DefaultsWpf.ps1
+
+      - name: App/Test-LanAccountsWpf.ps1
+        shell: powershell
+        run: |
+          & App/Test-LanAccountsWpf.ps1
+
+      - name: App/Test-LanShareWpf.ps1
+        shell: powershell
+        run: |
+          & App/Test-LanShareWpf.ps1
+
+      - name: App/Test-PrinterConnectWpf.ps1
+        shell: powershell
+        run: |
+          & App/Test-PrinterConnectWpf.ps1
+
+      - name: App/Test-DesignRules.ps1
+        shell: powershell
+        run: |
+          & App/Test-DesignRules.ps1
+
+      - name: App/Test-UpdateProbe.ps1
+        shell: powershell
+        run: |
+          & App/Test-UpdateProbe.ps1
+
+      - name: App/Test-LogoPreview.ps1
+        shell: powershell
+        run: |
+          & App/Test-LogoPreview.ps1
+
+      - name: FixClone/Test-DriverFixWpf.ps1
+        shell: powershell
+        run: |
+          & FixClone/Test-DriverFixWpf.ps1
+
+      - name: App/Test-Update.ps1
+        shell: powershell
+        run: |
+          & App/Test-Update.ps1
+
+      - name: App/Test-RepoUpdate.ps1
+        shell: powershell
+        run: |
+          & App/Test-RepoUpdate.ps1
+
+      - name: App/Test-PublicUpdate.ps1
+        shell: powershell
+        run: |
+          & App/Test-PublicUpdate.ps1
+
+      - name: App/Test-UpdateHandshake.ps1
+        shell: powershell
+        run: |
+          & App/Test-UpdateHandshake.ps1
+
+      - name: App/Test-WpfRuntime.ps1
+        shell: powershell
+        run: |
+          & App/Test-WpfRuntime.ps1
+
+      - name: App/Test-DeployActions.ps1
+        shell: powershell
+        run: |
+          & App/Test-DeployActions.ps1
+
+      - name: App/Test-UltraInstall.ps1
+        shell: powershell
+        run: |
+          & App/Test-UltraInstall.ps1
+
+      - name: App/Test-WinRARStartup.ps1
+        shell: powershell
+        run: |
+          & App/Test-WinRARStartup.ps1
+
+      - name: App/Test-PdfPrinter.ps1
+        shell: powershell
+        run: |
+          & App/Test-PdfPrinter.ps1
+
+      - name: App/Test-WindowsTools.ps1
+        shell: powershell
+        run: |
+          & App/Test-WindowsTools.ps1
+
+      - name: App/Test-Defaults.ps1
+        shell: powershell
+        run: |
+          & App/Test-Defaults.ps1
+
+      - name: App/Test-LanAccounts.ps1
+        shell: powershell
+        run: |
+          & App/Test-LanAccounts.ps1
+
+      - name: App/Test-LanShare.ps1
+        shell: powershell
+        run: |
+          & App/Test-LanShare.ps1
+
+      - name: App/Test-LanConnect.ps1
+        shell: powershell
+        run: |
+          & App/Test-LanConnect.ps1
+
+      - name: App/Test-PrinterConnect.ps1
+        shell: powershell
+        run: |
+          & App/Test-PrinterConnect.ps1
+
+      - name: App/Test-NetworkRun.ps1
+        shell: powershell
+        run: |
+          & App/Test-NetworkRun.ps1
+
+      - name: App/Test-Overview.ps1
+        shell: powershell
+        run: |
+          & App/Test-Overview.ps1
+
+      - name: App/Test-Info.ps1
+        shell: powershell
+        run: |
+          & App/Test-Info.ps1
+
+      - name: App/Test-AvDiagnostics.ps1
+        shell: powershell
+        run: |
+          & App/Test-AvDiagnostics.ps1
+
+      - name: App/Test-AvRepair.ps1
+        shell: powershell
+        run: |
+          & App/Test-AvRepair.ps1
+
+      - name: App/Test-CustomApps.ps1
+        shell: powershell
+        run: |
+          & App/Test-CustomApps.ps1
+
+      - name: App/Test-UpdateNotification.ps1
+        shell: powershell
+        run: |
+          & App/Test-UpdateNotification.ps1
+
+      - name: FixClone/Test-UltraViewerDiagnostics.ps1
+        shell: powershell
+        run: |
+          & FixClone/Test-UltraViewerDiagnostics.ps1
+
+      - name: FixClone/Test-MasterPreflight.ps1
+        shell: powershell
+        run: |
+          & FixClone/Test-MasterPreflight.ps1
+
+      - name: FixClone/Test-UltraViewerLifecycle.ps1
+        shell: powershell
+        run: |
+          & FixClone/Test-UltraViewerLifecycle.ps1
+
+      - name: FixClone/Test-MasterDeployment.ps1
+        shell: powershell
+        run: |
+          & FixClone/Test-MasterDeployment.ps1
+
+      - name: FixClone/Test-WindowsLicense.ps1
+        shell: powershell
+        run: |
+          & FixClone/Test-WindowsLicense.ps1
+
+      - name: FixClone/Test-DriverFix.ps1
+        shell: powershell
+        run: |
+          & FixClone/Test-DriverFix.ps1
+
+      - name: FixClone/Test-DriverFixInventory.ps1
+        shell: powershell
+        run: |
+          & FixClone/Test-DriverFixInventory.ps1
+
+      - name: FixClone/Test-WordSettings.ps1
+        shell: powershell
+        run: |
+          & FixClone/Test-WordSettings.ps1
+
+      - name: FixClone/Test-DinhDang.ps1
+        shell: powershell
+        run: |
+          & FixClone/Test-DinhDang.ps1
+
+      - name: FixClone/Test-BanPhim.ps1
+        shell: powershell
+        run: |
+          & FixClone/Test-BanPhim.ps1
+
+      - name: FixClone/Test-Unattend.ps1
+        shell: powershell
+        run: |
+          & FixClone/Test-Unattend.ps1
+
+      - name: Office/Test-OfficeCleanup.ps1
+        shell: powershell
+        run: |
+          & Office/Test-OfficeCleanup.ps1
+
+      - name: Office/Test-OfficeTemporary.ps1
+        shell: powershell
+        run: |
+          & Office/Test-OfficeTemporary.ps1
+
+      - name: BienBan/Test-Report.ps1
+        shell: powershell
+        run: |
+          & BienBan/Test-Report.ps1
+
+      - name: BienBan/Test-LicenseConfirmation.ps1
+        shell: powershell
+        run: |
+          & BienBan/Test-LicenseConfirmation.ps1
+
+      - name: KichHoat/Test-Activation.ps1
+        shell: powershell
+        run: |
+          & KichHoat/Test-Activation.ps1
+
+      - name: KichHoat/Test-QrLifecycle.ps1
+        shell: powershell
+        run: |
+          & KichHoat/Test-QrLifecycle.ps1
+
+      - name: KichHoat/Test-QrWindow.ps1
+        shell: powershell
+        run: |
+          & KichHoat/Test-QrWindow.ps1
+
+      - name: KichHoat/Test-CidPhone.ps1
+        shell: powershell
+        run: |
+          & KichHoat/Test-CidPhone.ps1
+
+      - name: App/Test-UpdateEngine.ps1
+        shell: powershell
+        run: |
+          & App/Test-UpdateEngine.ps1
+
+      - name: App/Test-StartupWait.ps1
+        shell: powershell
+        run: |
+          & App/Test-StartupWait.ps1
+
+      - name: App/Build-UpdateIndex.ps1 -Check
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        shell: powershell
+        run: |
+          & App/Build-UpdateIndex.ps1 -Check
       - name: Build Windows applications
         shell: powershell
         run: |
