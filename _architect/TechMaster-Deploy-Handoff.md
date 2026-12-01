@@ -94,3 +94,9 @@ Checkpoint LAN hiện hành. Reviewed head R3 `c92bb8ded28e9227f1e10647d6081240d
 - Architect SOURCE_VERIFIED cạnh view dùng chung tại e170d1d. Hai lần tái chạy ledger trước đó vẫn REPORTED đối với Architect. Bản đồng bộ lưu [recurrence LL-LAN-007](LAN-01-RV01-B00-R4/Recurrence-Check.md) và mapping ledger; kiểm độc lập và [Windows CI theo head mới](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17/checks) là bằng chứng riêng. Project Sources chưa đồng bộ.
 - NEXT LAN-01: Architect kiểm đúng head, mapping, bằng chứng thực thi và CI trước quyết định nghiệm thu. B00-R01 **OPEN**; B00 chưa nghiệm thu; B01 chưa mở; Phase Gate **HOLD**. Founder duyệt merge.
 - ARCH-02 giữ baseline `057b1ff264302adad25b31d7224727870318d85e`, NEXT **RV03-B01 / TC-06B**. B02 chưa mở.
+
+### Bổ sung R4 — lỗi tiến độ Cleanup trước Receive
+
+Architect xác nhận đường Browser/Pdf tại L155 và yêu cầu ghi riêng L150 sau review head `4694900235961092d43ed79c0a0f7608b1875547`. [Boundary Matrix](LAN-01-RV01-B00-R4/Dependency-Boundary-Matrix.md#printer-defaults) và [recurrence](LAN-01-RV01-B00-R4/Recurrence-Check.md) ghi đường thoát lỗi trước try/finally và điểm giao Dispatcher. Hành vi Windows UNVERIFIED. Architect đã đọc Project Sources và lưu bản handoff thay thế theo checkpoint; việc đồng bộ Project Sources vẫn chờ thực hiện.
+
+NEXT LAN-01: Architect đối chiếu ledger, source và CI của commit chứa bổ sung này trước quyết định nghiệm thu. B00-R01 OPEN, B00 chưa nghiệm thu, B01 chưa mở, Phase Gate HOLD. Merge cần Founder phê duyệt. ARCH-02 giữ baseline `057b1ff264302adad25b31d7224727870318d85e` và NEXT **RV03-B01 / TC-06B**.

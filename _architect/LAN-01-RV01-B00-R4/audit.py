@@ -65,6 +65,11 @@ def architecture(row, scope, reviewed):
         or 164 <= line <= 171 or row["callee"] == "Open-DeployDefaultAppSettings"
     ):
         return "OUT_OF_SCOPE", "Apps business logic inside a shared UI/worker."
+    if file == "App/Defaults.UI.ps1" and row["callee"] == "Update-DeployCleanupProgressView":
+        if line == 150:
+            return "CORE_DEPENDENCY", "Pre-Receive progress render outside the timer try/finally."
+        if line == 157:
+            return "CORE_DEPENDENCY", "Post-Receive progress render inside the timer try."
     if file == "App/Defaults.UI.ps1" and (
         13 <= line <= 26 or line in {154, 155}
     ):
@@ -121,16 +126,36 @@ def shared_view_edges(engine, scope, candidates):
         24: "PdfCurrent",
         110: "Snapshot=(Get-DeployDefaultsSnapshot)",
         131: "else{'Collapsed'}",
+        150: "if($state.Progress){Update-DeployCleanupProgressView $view}",
+        151: "if(-not $job.Async.IsCompleted){return}",
+        152: "$sender.Stop();$state.Job=$null",
+        153: "try{",
+        157: "Update-DeployCleanupProgressView $view",
         176: "}catch{",
         177: "$_.Exception.GetBaseException().Message",
     }
     for line, fragment in anchors.items():
         if fragment not in source[line - 1]:
             raise ValueError(f"Shared-view evidence anchor changed: {path}:{line}")
-    for line, callee in ((154, "Receive-DeployWork"), (155, "Set-DeployDefaultsView")):
+    for line, callee in (
+        (150, "Update-DeployCleanupProgressView"), (154, "Receive-DeployWork"),
+        (155, "Set-DeployDefaultsView"), (157, "Update-DeployCleanupProgressView"),
+    ):
         if not any(row["file"] == path and row["line"] == line and row["callee"] == callee
                    and row["boundary"] == "CORE_DEPENDENCY" for row in candidates):
             raise ValueError(f"Shared-view call missing: {path}:{line} {callee}")
+
+    shell_path = "App/TechMaster-Deploy.ps1"
+    shell_blob = scope[shell_path]["blob"]
+    shell = engine.git("cat-file", "blob", shell_blob).decode("utf-8-sig").splitlines()
+    for line, fragment in {
+        458: "if (-not $ValidateOnly)",
+        459: "$form.Dispatcher.Add_UnhandledException",
+        461: "$event.Handled = $true",
+        463: "Show-DeployMessage $event.Exception.GetBaseException().Message",
+    }.items():
+        if fragment not in shell[line - 1]:
+            raise ValueError(f"Dispatcher evidence anchor changed: {shell_path}:{line}")
 
     defaults = dict(file=path, blob=blob, batch="B07",
                     boundary="CORE_DEPENDENCY", modes="Printer/Cleanup/Apps",
@@ -145,6 +170,11 @@ def shared_view_edges(engine, scope, candidates):
         dict(defaults, lines="153-155,176-180", caller="Set-DeployDefaultsView",
              callee="Timer catch/finally",
              detail="Render exceptions propagate to the shared catch; status and active cleanup progress report the error, then finally re-enables controls."),
+        dict(defaults, lines="146-154,180", caller="Timer before Receive-DeployWork",
+             callee="Update-DeployCleanupProgressView → Dispatcher boundary", modes="Cleanup",
+             detail=("An escaping exception at L150 bypasses the completion check, timer stop, job clear, Receive and local finally for that tick. "
+                     f"If WPF delivers it to the shell handler ({shell_path}:458-465, blob {shell_blob}), "
+                     "the handler marks it handled and reports it; it does not recover this Defaults job. Windows delivery and later ticks are UNVERIFIED.")),
     ]
 
 def main():

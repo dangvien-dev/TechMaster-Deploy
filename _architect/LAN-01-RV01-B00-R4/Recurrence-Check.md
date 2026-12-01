@@ -34,3 +34,9 @@ Người rà nguồn/lập R4: Codex, 01/12/2026 (Asia/Saigon). Audit baseline `
 | Independent review | Architect đã SOURCE_VERIFIED phần bổ sung view tại `e170d1d`. Head sau đồng bộ cần Architect rà lại diff, tái tạo ledger, đối chiếu Boundary Matrix, Coverage Report và Windows CI trước khi quyết định nghiệm thu. PC-LAN-007 chưa PASS ở mức closure. |
 
 Phase Gate **HOLD**. B00-R01 **OPEN**, B00 chưa nghiệm thu, B01 chưa mở. Founder duyệt merge.
+
+### Cleanup trước Receive — đối chiếu bổ sung LL-LAN-006 và LL-LAN-007
+
+SOURCE_VERIFIED ở baseline `47e6008`: lời gọi tiến độ L150 đứng trước điều kiện hoàn tất và trước try/finally. Nếu lỗi thoát ra, tick chưa dừng timer, chưa xóa job, chưa Receive và chưa phục hồi controls. Lời gọi tiến độ L157 và render Browser/Pdf L155 ở trong try. Điểm giao Dispatcher thuộc bootstrap ở `TechMaster-Deploy.ps1:458–465`; handler báo lỗi và đánh dấu Handled nếu được WPF gọi. [Boundary Matrix](Dependency-Boundary-Matrix.md#printer-defaults) · [Cạnh nguồn](SharedViewEdges.tsv).
+
+EXECUTION_VERIFIED cho generator PowerShell 7.6.0: bốn ledger khớp qua hai lần sinh; đối chiếu với `4694900` chỉ thay hai rationale và thêm một cạnh lỗi. Windows runtime, khả năng phục hồi qua tick sau và nghiệm thu độc lập của head mới vẫn UNVERIFIED. B00-R01 OPEN, B01 chưa mở, Phase Gate HOLD.

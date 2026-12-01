@@ -34,13 +34,15 @@ R4 kiểm catalog có phiên bản, kiểm blob tại baseline và chỉ đưa m
 
 Đối chiếu lần đồng bộ PR #18/#19 với `e170d1d`: scope khớp từng byte; toàn bộ cạnh, vị trí, category AST và blob được giữ. Mapping thêm cột `matrix_section`; chỉ đổi boundary của definition/catch thành N/A. Xem [recurrence LL-LAN-007](Recurrence-Check.md#ll-lan-007--đối-chiếu-sau-đồng-bộ-governance).
 
-SHA-256 sau đồng bộ governance:
+Bổ sung đường lỗi Cleanup trước Receive so với `4694900`: chỉ thay rationale của hai lời gọi tiến độ L150/L157 trong Candidates và thêm một cạnh nguồn ở SharedViewEdges. Scope và NativeBindings khớp từng byte với head trước; số lượng và phân loại AST giữ nguyên. Generator kiểm mốc trước try và điểm đăng ký Dispatcher theo blob baseline. Bốn ledger khớp từng byte qua hai lần chạy bằng PowerShell 7.6.0. Hành vi lỗi trên Windows vẫn UNVERIFIED.
+
+SHA-256 của bộ ledger hiện tại:
 
 ```text
 e86e9b782d6472e5c4330723379f96aa2efc3a77c2cdd0d40d5a2ab1a2f6bee9  Scope.tsv
-fbd22653f610fdb0b387a224890b571c5dba765148fb0b1b02779f5a1b3af982  Candidates.tsv
+563f3bfb5f8e08a4fc8d171b6ae2816d758a28fe25046048d3e129bbe15d6d94  Candidates.tsv
 57063ac6c4ca100812da6479f5a4ca1485906efa2b6210843a5bd193d8f97086  NativeBindings.tsv
-5e703c974be995a4470e3dd9bf0218f7c1d3989f152fdd7ee4c48e14b87dae73  SharedViewEdges.tsv
+76b6b54047bdd8a05b7d5aaa0e3cc2f8763d34726f1aac39dc60818141357b74  SharedViewEdges.tsv
 ```
 
 Coverage theo source nằm trong [Boundary Matrix](Dependency-Boundary-Matrix.md). Việc khớp định nghĩa chỉ chứng minh ứng viên lexical. Điểm chọn đích khi chạy gồm WPF event và FindName, scope worker/fixture, wrapper native, callback progress, payload nâng quyền và EXE/PowerShell. Lỗi thiết bị, quá trình ngắt I/O, race khi đóng window, trường hợp worker khởi chạy nhưng timer lỗi, máy thật và Project Sources gốc vẫn UNVERIFIED. R3 Windows CI là bằng chứng lịch sử cho đúng commit R3; CI R4 theo dõi ở [PR Checks](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17/checks).
