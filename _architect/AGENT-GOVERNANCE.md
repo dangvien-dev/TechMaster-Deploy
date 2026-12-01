@@ -19,5 +19,9 @@ FOUNDER_CONFIRMED, 01/12/2026. Mọi Agent áp dụng [bài học](LESSONS_LEARN
 
 FOUNDER_CONFIRMED, 01/12/2026. Áp dụng LL-LAN-006, [PR-LAN-006](PROCESS_RULES.md#pr-lan-006) và [PC-LAN-006](PREVENTION_CHECKLIST.md#pc-lan-006) cho mọi workstream có kiểm kê dependency. Executor nộp Dependency Coverage Report; Architect kiểm độc lập. Không thay đổi quyền hạn, allowlist, phân công hoặc Phase Gate.
 
+## FOUNDER-DECISION-LAN-LESSONS-03
+
+FOUNDER_CONFIRMED, 01/12/2026. Áp dụng LL-LAN-007, [PR-LAN-007](PROCESS_RULES.md#pr-lan-007) và [PC-LAN-007](PREVENTION_CHECKLIST.md#pc-lan-007) cho mọi workstream có inventory dependency. Architect xác định ranh giới và quy tắc dừng trước khi giao batch; Executor kiểm chứng, lập Dependency Boundary Matrix và báo blocker; Architect review độc lập. Không thay đổi quyền hạn, phạm vi Founder đã duyệt, phân công hoặc Phase Gate.
+
 ## Current state
 Read TechMaster-Deploy-Handoff.md for current gate, baseline, evidence and NEXT. Use TASK-DIRECTIVE-TEMPLATE.md for bounded tasks. Historical evidence is retrieved on demand, not loaded by default. Preserve lessons learned and recurrence checks under FOUNDER-DECISION-CONTINUOUS-IMPROVEMENT-01.

@@ -38,6 +38,12 @@ Kiểm baseline/allowlist, phiên bản và lệnh phân tích tĩnh; đối chi
 
 Bằng chứng: Dependency Coverage Report và đầu ra phân tích có thể tái kiểm chứng. Quy tắc [PR-LAN-006](PROCESS_RULES.md#pr-lan-006).
 
+## PC-LAN-007
+
+Kiểm tra quyết định ranh giới của Architect trước khi chạy inventory; lần theo entry point, import, loader, tài nguyên bắt buộc, dispatch và hợp đồng dữ liệu. Đối chiếu từng ranh giới với phạm vi Founder, tách bốn loại kiến trúc khỏi category AST, kiểm lý do loại trừ và điều kiện dừng. Không suy diễn OUT_OF_SCOPE từ việc thiếu trong allowlist; kiểm tài nguyên build/runtime bằng chứng phù hợp. PASS chỉ khi các ranh giới liên quan đã được xem xét, có căn cứ và không còn dependency thiết yếu chưa giải quyết; thiếu bằng chứng là UNVERIFIED, ngoài phạm vi là N/A kèm lý do. Báo blocker cho Architect, giữ gate nếu ảnh hưởng nghiệm thu.
+
+Bằng chứng: Dependency Boundary Matrix ghim baseline, quyết định phạm vi, source reference và kết quả đối chiếu độc lập. Quy tắc [PR-LAN-007](PROCESS_RULES.md#pr-lan-007).
+
 ## Recurrence check
 
 Ghi một dòng cho mỗi mục với workstream/batch, baseline và head, Lesson ID, Rule ID, Checklist ID, link bằng chứng, người kiểm và ngày. Dùng PASS khi đã kiểm được, FAIL khi phát hiện lặp lại, UNVERIFIED khi thiếu bằng chứng và N/A kèm lý do khi ngoài phạm vi. So với vòng trước. Với FAIL hoặc UNVERIFIED ảnh hưởng nghiệm thu, ghi finding hoặc blocker, owner và NEXT trong handoff, giữ gate theo trạng thái hiện hành và kiểm lại trên head mới. Lưu cùng hồ sơ batch để reviewer mở trực tiếp từ PR.
