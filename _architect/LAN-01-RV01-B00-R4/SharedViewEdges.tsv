@@ -1,0 +1,4 @@
+file	blob	batch	boundary	modes	lines	caller	callee	detail
+App/Defaults.UI.ps1	32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15	B07	CORE_DEPENDENCY	Printer/Cleanup/Apps	110,154-155	Timer after Receive-DeployWork	Set-DeployDefaultsView	Timer takes the last worker result and passes $view and $r.Snapshot.
+App/Defaults.UI.ps1	32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15	B07	CORE_DEPENDENCY	Printer/Cleanup/Apps	13-26,131	Set-DeployDefaultsView	Browser/Pdf WPF controls	Reads Snapshot.Apps, Associations and AppError; updates items, selection, enablement and labels even when Apps cards are collapsed.
+App/Defaults.UI.ps1	32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15	B07	CORE_DEPENDENCY	Printer/Cleanup/Apps	153-155,176-180	Set-DeployDefaultsView	Timer catch/finally	Render exceptions propagate to the shared catch; status and active cleanup progress report the error, then finally re-enables controls.

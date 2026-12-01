@@ -12,3 +12,11 @@ Người rà nguồn/lập R4: Codex, 01/12/2026 (Asia/Saigon). Audit baseline `
 | LL-LAN-006 | [PR-LAN-006](../PROCESS_RULES.md#pr-lan-006) / [PC-LAN-006](../PREVENTION_CHECKLIST.md#pc-lan-006) | EXECUTION_VERIFIED với 74 review lịch sử và ledger R4. SOURCE_VERIFIED với các cạnh bổ sung, báo riêng host/contract và giới hạn lexical. Completeness cuối cùng chờ reviewer độc lập. |
 
 [Boundary Matrix](Dependency-Boundary-Matrix.md) · [Scope Inventory](Scope-Inventory.md) · [Coverage Report](Dependency-Coverage-Report.md) · [Resolution Matrix](Finding-Resolution-Matrix.md).
+
+## LL-LAN-006 — Kiểm lại view dùng chung sau review R4
+
+[LL-LAN-006](../LESSONS_LEARNED.md) → [PR-LAN-006](../PROCESS_RULES.md#pr-lan-006) → [PC-LAN-006](../PREVENTION_CHECKLIST.md#pc-lan-006).
+
+- SOURCE_VERIFIED trên baseline: L110 tạo snapshot; L154–155 chuyển kết quả cuối đến view; L13–26 cập nhật Browser/Pdf dù mode Printer/Cleanup ẩn card ở L123–132; L176–180 xử lý lỗi và phục hồi controls. Site logic chọn app mặc định vẫn ngoài nghiệp vụ đã duyệt.
+- EXECUTION_VERIFIED cho analyzer: so hai lần sinh bằng PowerShell 7.6.0, cả bốn ledger khớp. So với R4 đã review `7d96243f1d413b7591c427b3c8d76e3cd29e7747`, chín site đổi nhóm kiến trúc và ba cạnh dùng chung được ghi riêng. [Kết quả đối chiếu](Dependency-Coverage-Report.md).
+- Kiểm chứng runtime về exception khi bind/render từng control vẫn UNVERIFIED. Architect kiểm độc lập trước khi quyết định nghiệm thu. B00-R01 OPEN, B01 chưa mở, Phase Gate HOLD. Merge cần Founder phê duyệt. ARCH-02 giữ NEXT riêng RV03-B01 / TC-06B.

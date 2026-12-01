@@ -61,10 +61,14 @@ def architecture(row, scope, reviewed):
     if reviewed:
         return reviewed["boundary"], reviewed["rationale"]
     if file == "App/Defaults.UI.ps1" and (
-        13 <= line <= 26 or line in {70, 72, 126, 132, 138, 163, 184, 185, 190}
+        line in {15, 17, 18, 19, 70, 72, 126, 132, 138, 163, 184, 185, 190}
         or 164 <= line <= 171 or row["callee"] == "Open-DeployDefaultAppSettings"
     ):
         return "OUT_OF_SCOPE", "Apps business logic inside a shared UI/worker."
+    if file == "App/Defaults.UI.ps1" and (
+        13 <= line <= 26 or line in {154, 155}
+    ):
+        return "CORE_DEPENDENCY", "Shared timer snapshot rendering also runs in Printer/Cleanup with Apps controls collapsed."
     if row["category"] == "OUT_OF_SCOPE":
         raise ValueError(f"Unreviewed AST exclusion: {site(row)}")
     if file == "App/Network.Sync.ps1" and (
@@ -83,6 +87,45 @@ def architecture(row, scope, reviewed):
     return ("CORE_DEPENDENCY" if scope[file]["boundary"] == "BOOTSTRAP_DEPENDENCY"
             else scope[file]["boundary"]), "In-scope site or lexical supporting operation."
 
+
+def shared_view_edges(engine, scope, candidates):
+    """Record adjacent calls, property writes, and error flow absent from the command AST."""
+    path = "App/Defaults.UI.ps1"
+    blob = scope[path]["blob"]
+    source = engine.git("cat-file", "blob", blob).decode("utf-8-sig").splitlines()
+    anchors = {
+        13: "foreach($kind in 'Browser','Pdf')",
+        16: "$control.ItemsSource=$apps",
+        20: "$control.SelectedItem=$pick",
+        21: "$Window.FindName('Open'+$kind).IsEnabled",
+        23: "BrowserCurrent",
+        24: "PdfCurrent",
+        110: "Snapshot=(Get-DeployDefaultsSnapshot)",
+        131: "else{'Collapsed'}",
+        176: "}catch{",
+        177: "$_.Exception.GetBaseException().Message",
+    }
+    for line, fragment in anchors.items():
+        if fragment not in source[line - 1]:
+            raise ValueError(f"Shared-view evidence anchor changed: {path}:{line}")
+    for line, callee in ((154, "Receive-DeployWork"), (155, "Set-DeployDefaultsView")):
+        if not any(row["file"] == path and row["line"] == line and row["callee"] == callee
+                   and row["boundary"] == "CORE_DEPENDENCY" for row in candidates):
+            raise ValueError(f"Shared-view call missing: {path}:{line} {callee}")
+
+    defaults = dict(file=path, blob=blob, batch="B07",
+                    boundary="CORE_DEPENDENCY", modes="Printer/Cleanup/Apps")
+    return [
+        dict(defaults, lines="110,154-155", caller="Timer after Receive-DeployWork",
+             callee="Set-DeployDefaultsView",
+             detail="Timer takes the last worker result and passes $view and $r.Snapshot."),
+        dict(defaults, lines="13-26,131", caller="Set-DeployDefaultsView",
+             callee="Browser/Pdf WPF controls",
+             detail="Reads Snapshot.Apps, Associations and AppError; updates items, selection, enablement and labels even when Apps cards are collapsed."),
+        dict(defaults, lines="153-155,176-180", caller="Set-DeployDefaultsView",
+             callee="Timer catch/finally",
+             detail="Render exceptions propagate to the shared catch; status and active cleanup progress report the error, then finally re-enables controls."),
+    ]
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -152,6 +195,8 @@ def main():
         native = read(Path(tmp) / "NativeBindings.tsv")
 
     args.output.mkdir(parents=True, exist_ok=True)
+    shared = shared_view_edges(engine, scope, result)
+    engine.write_table(args.output / "SharedViewEdges.tsv", tuple(shared[0]), shared)
     engine.write_table(args.output / "Candidates.tsv", tuple(result[0]), result)
     engine.write_table(args.output / "NativeBindings.tsv", (*native[0], "boundary"),
                        [dict(row, boundary="CONTRACT_DEPENDENCY") for row in native])
@@ -163,6 +208,7 @@ def main():
     print("Historical exclusions:", Counter(row["boundary"] for row in reviews))
     print("Catch child records:", sum("catch:" in row["context"] for row in result))
     print("Native calls:", len(native))
+    print("Shared view edges:", len(shared))
 
 
 if __name__ == "__main__":
