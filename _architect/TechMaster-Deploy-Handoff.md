@@ -5,17 +5,32 @@ Cập nhật 01/12/2026. Bản checkpoint quản trị trên repo; hồ sơ lị
 ## Quyết định hiện hành
 FOUNDER_CONFIRMED: ba quyết định CONTEXT-BUDGET-01, AGENT-ALLOCATION-01, AGENT-RECOVERY-01 theo [AGENT-GOVERNANCE.md](AGENT-GOVERNANCE.md). Đọc cùng [SKILL.md](SKILL.md) khi bootstrap. Claude Code là Lead Developer và Primary Executor; ChatGPT Architect và Independent Reviewer; Antigravity STANDBY; Gemini CLI SUSPENDED. Không giao Gemini batch chính thức. Quyền hạn ARCH-SCOPE-01 giữ nguyên.
 
+## ARCH-GOV-02 — Founder approved
+NEXT quản trị: review PR tối ưu context, CI và Founder merge approval. Template đã thêm; quy tắc tĩnh tách khỏi checkpoint. Historical directive audit BLOCKED: chưa truy xuất được nội dung RV03-B01-DIRECTIVE.md và các chỉ thị cũ; không kết luận mức giảm token. Project Instructions chưa thay trực tiếp. Sau nghiệm thu quản trị, quay lại NEXT RV03-B01 ở trên; HOLD.
+
+Bằng chứng tại checkpoint ARCH-GOV-02: PR #14 CI PASS. CI ARCH-GOV-02 tại checkpoint chưa xác minh.
+
+## Bootstrap và quản lý bài học
+
+FOUNDER_CONFIRMED: [FOUNDER-DECISION-LAN-LESSONS-01](AGENT-GOVERNANCE.md#founder-decision-lan-lessons-01). Đọc [bài học](LESSONS_LEARNED.md), [quy tắc](PROCESS_RULES.md) và [checklist](PREVENTION_CHECKLIST.md) từ repository. Dùng Project Sources để bootstrap và truy xuất hồ sơ lịch sử. Ba bản lịch sử mang cùng tên trong Project Sources vẫn cần đối chiếu. Lưu recurrence check theo đúng head và dẫn bằng chứng trong handoff.
+
+FOUNDER_CONFIRMED: [FOUNDER-DECISION-LAN-LESSONS-02](AGENT-GOVERNANCE.md#founder-decision-lan-lessons-02). Áp dụng LL-LAN-006 / PR-LAN-006 / PC-LAN-006 khi kiểm kê dependency; nguồn review R2 của PR #17, B00-R01 còn OPEN. Không thay đổi audit baseline hay NEXT của ARCH-02; checkpoint LAN mới nhất xem PR #17.
+
+## LAN-01 / RV01-B00 — NEXT
+
+Architect kiểm diff, CI đúng head R1 và bằng chứng từng finding B00-R01–R04, rồi ghi quyết định nghiệm thu riêng. Xem [checkpoint R1 ghim theo head](https://github.com/dangvien-dev/TechMaster-Deploy/blob/35d050988826380a5777ae359567c0fcad04b02d/_architect/TechMaster-Deploy-Handoff.md#b00-r1--hồ-sơ-xử-lý-finding) và xác minh head mới nhất của [Draft PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17) khi tiếp tục. Phase Gate HOLD. B01–B08 chưa mở. ARCH-02 tiếp tục theo baseline và NEXT riêng bên dưới.
+
 ## Trạng thái
 - Stabilization; Phase Gate HOLD; ARCH-02 RV03-B01 chưa nghiệm thu. NEXT: đối chiếu checkpoint mới nhất, hồ sơ ba lần FAIL và đình chỉ, bằng chứng B01 TC-06B; xác định phần còn thiếu để giao Claude. Không mở B02.
-- Baseline audit: 057b1ff264302adad25b31d7224727870318d85e. Main trước nhánh tài liệu: e6ec2a6f404e8ce321635f589d39b40704782dcc. So sánh GitHub cho thấy chỉ thêm GEMINI.md; không thay đổi production. Không tự đổi baseline audit.
+- Baseline audit: 057b1ff264302adad25b31d7224727870318d85e. Main xác minh trước ARCH-GOV-02: 47e60088296aad8634c5867e7dbd0b516169dad6 (PR #14 merged; head 979711ef335315d09abd9f90a3992dad34e79b0a; PR CI 46497380632 SUCCESS; post-merge CI UNVERIFIED). Main trước PR #14: e6ec2a6f404e8ce321635f589d39b40704782dcc. So sánh GitHub cho thấy chỉ thêm GEMINI.md; không thay đổi production. Không tự đổi baseline audit.
 - Version 2.2.31.0. PR #12 merged tại baseline audit; head c88cd14e2fe93746f05776ff719b3de508902c39; CI PR 46349407151 success. CI main hiện tại UNVERIFIED.
 - RV01: RV01-01 Stale Manifest / Snapshot Consistency HIGH; RV01-02 Manifest Completeness HIGH; RV01-03 Generator Integrity MEDIUM; đều OPEN theo hồ sơ kế thừa.
 - RV02: hồ sơ ghi 12 ca, 5 đạt, 6 lệch kỳ vọng, 1 lệch mô phỏng. TC-03 stale-blob reuse; TC-06 chỉ đường tải 404; TC-06B biến thể local. TC-12 fixture, chuỗi Actions lỗi UNVERIFIED. SHA-256 3/3 chưa kiểm chứng độc lập.
 - RV03-B00-R1 ACCEPTED documents only, 1/8 batch; khai báo thực thi Gemini REPORTED. Founder báo ba FAIL và đình chỉ; hồ sơ chi tiết chưa đối chiếu. Không tự nghiệm thu B01.
 - ARCH-08 DEFERRED, ngoài phạm vi.
 
-## Hồ sơ cần đọc từ Project Sources
-ARCH-02-RV01.md, ARCH-02-RV02.md, ARCH-02-RV02-Test-Evidence-Matrix.md, ARCH-02-RV02-Finding-Resolution-Matrix.md, ARCH-02-RV02-ADDENDUM.md, LESSONS_LEARNED.md, PROCESS_RULES.md, PREVENTION_CHECKLIST.md, RV03-CHECKPOINT.md, RV03-TEST-MATRIX.md, RV03-B01-DIRECTIVE.md và báo cáo B01 mới nhất. Không giả định các tài liệu này đã có trên repo. Giữ FOUNDER-DECISION-CONTINUOUS-IMPROVEMENT-01.
+## Hồ sơ lịch sử — truy xuất theo nhu cầu, không nạp mặc định
+ARCH-02-RV01.md, ARCH-02-RV02.md, ARCH-02-RV02-Test-Evidence-Matrix.md, ARCH-02-RV02-Finding-Resolution-Matrix.md, ARCH-02-RV02-ADDENDUM.md, RV03-CHECKPOINT.md, RV03-TEST-MATRIX.md, RV03-B01-DIRECTIVE.md và báo cáo B01 mới nhất. Không giả định các tài liệu này đã có trên repo. Giữ FOUNDER-DECISION-CONTINUOUS-IMPROVEMENT-01.
 
 ## Backlog kế thừa
 ARCH-01 MERGED (PR #12); ARCH-02 OPEN; ARCH-03 OPEN Worker Runspace Lifecycle; ARCH-05/06/07 RESOLVED version/encoding/Git exit code; ARCH-08 DEFERRED concurrent push race; ARCH-09/10 RESOLVED index PR/CHANGELOG; ARCH-11 DEFERRED rollback Bump-Version; ARCH-12 MERGED (PR #11); ARCH-13 RESOLVED metadata; ARCH-14 OPEN fixture hồi quy Bump-Version; ARCH-15 DEFERRED negative metadata tests.
@@ -51,3 +66,13 @@ Thư mục _architect nằm ngoài whitelist updater theo source Assert-DeployPa
 - Governance main `1193852711759a665cfcf1e3c6d4aee411e90e01` sau PR #15. Audit baseline LAN `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`. Diff baseline → main chỉ gồm tám tệp `_architect`. Handoff là tệp chung duy nhất giữa hai diff. Mô phỏng hợp nhất ba chiều cho handoff ghép được mà vẫn giữ phần quản trị, checkpoint LAN và NEXT ARCH-02.
 - [B00-R2 Resolution Matrix và Recurrence Check](LAN-01-RV01-B00-R2.md), [Inventory](LAN-01-RV01-B00-Inventory.md#r2--đối-chiếu-dependency-cấp-hàm) và [Mutation Matrix](LAN-01-RV01-B00-Mutation-Matrix.md#r2--thứ-tự-thay-đổi-theo-source) chờ Architect tái nghiệm thu trên head R2 của [Draft PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17).
 - NEXT LAN-01: đối chiếu hai finding OPEN và CI theo head R2. B00-R03/R04 giữ CLOSED theo review R1. Phase Gate HOLD. B01–B08 chưa mở. ARCH-02 / RV03-B01 tiếp tục với baseline và NEXT riêng ở trên. Đối chiếu Project Sources vẫn chưa xác minh.
+
+## LAN-01 / RV01-B00-R3 — NEXT
+
+Checkpoint LAN hiện hành. Mục NEXT R1 ở trên và các mục R1/R2 ngay trước checkpoint này là lịch sử.
+
+- Phase Gate **HOLD**. B00 chưa nghiệm thu. B00-R01 **OPEN**. B00-R02 **CLOSED** theo R2, B00-R03/R04 **CLOSED** theo R1. B01–B08 chưa mở.
+- SOURCE_VERIFIED — Audit baseline LAN `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`. Governance main `150e7c354e91ae31d90dff78aa4f2bbaf8f4c3a6` gồm PR #18. Reviewed head của [PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17) là `a450ac5c5a6aa8138452cd1bf643e09124c5ebcd`. [Review R2](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17#pullrequestreview-6130028993).
+- EXECUTION_VERIFIED — [CI PR Windows R2](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46632457888) PASS theo GitHub Checks. R3 chạy bộ phân tích AST trên Linux, xác minh 52 blob, phân loại 5.562 bản ghi AST và đối chiếu 44 call site native. [Inventory R3](LAN-01-RV01-B00-R3/Inventory.md) · [Coverage](LAN-01-RV01-B00-R3/Dependency-Coverage-Report.md).
+- [Finding Resolution Matrix](LAN-01-RV01-B00-R3/Finding-Resolution-Matrix.md) · [Recurrence Check](LAN-01-RV01-B00-R3/Recurrence-Check.md). LL-LAN-001 đạt ở kiểm tra hồ sơ R3 cục bộ. LL-LAN-005 vẫn UNVERIFIED cho chính hồ sơ R3 trên remote. Project Sources gốc, Windows CI của R3 và test máy thật vẫn UNVERIFIED.
+- NEXT LAN-01 — Architect đọc lại artifact từ remote ở đúng head, tái tạo ledger, đối chiếu các cạnh Init/catch, A4 và ranh giới động, kiểm CI đúng head rồi quyết định B00-R01 và nghiệm thu B00. ARCH-02 tiếp tục theo baseline và NEXT riêng bên dưới.

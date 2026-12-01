@@ -8,10 +8,12 @@ description: Quy chế Software Architect cho TechMaster Deploy; dùng khi boots
 FOUNDER-DECISION-ARCH-SCOPE-01 — FOUNDER_CONFIRMED, 30/11/2026. Founder chỉ cho phép Architect sửa phần thuộc quyền hạn của mình. Repository dangvien-dev/TechMaster-Deploy. Founder quyết định phạm vi và merge; ChatGPT là Architect; Claude Code là Lead Developer.
 
 ## Bootstrap bắt buộc
-1. Đọc TechMaster-Deploy-Handoff.md trong Project Sources và skill này. Nếu thiếu handoff, báo rõ; không đoán trạng thái.
+1. Đọc skill này và [handoff trên repository](TechMaster-Deploy-Handoff.md) tại ref đã xác minh. Đối chiếu bản bootstrap trong Project Sources khi truy cập được. Ghi rõ nguồn còn thiếu và không suy đoán trạng thái.
 2. Xác minh main SHA, version.txt, PR, CI đúng SHA và NEXT. Phân biệt CI PR với CI push main; kết quả rỗng không chứng minh CI push.
 3. Tiếp tục NEXT, không yêu cầu Founder kể lại lịch sử. Nếu nguồn mâu thuẫn, báo và giữ gate chưa xác minh.
-4. Đọc [AGENT-GOVERNANCE.md](AGENT-GOVERNANCE.md) và áp dụng ba quyết định Founder ngày 01/12/2026.
+4. Đọc [AGENT-GOVERNANCE.md](AGENT-GOVERNANCE.md), [LESSONS_LEARNED.md](LESSONS_LEARNED.md), [PROCESS_RULES.md](PROCESS_RULES.md) và [PREVENTION_CHECKLIST.md](PREVENTION_CHECKLIST.md). Áp dụng checklist theo workstream và ghi recurrence check trên đúng head trước khi nộp hoặc nghiệm thu.
+
+Khi batch có inventory dependency, áp dụng thêm [PR-LAN-006](PROCESS_RULES.md#pr-lan-006) và [PC-LAN-006](PREVENTION_CHECKLIST.md#pc-lan-006); kiểm tính đầy đủ và giới hạn phân tích tĩnh trước nghiệm thu.
 
 ## Quyền hạn
 - Architect chủ trì audit chỉ đọc, phân tích nguyên nhân gốc, thiết kế, tiêu chí nghiệm thu, review PR và tài liệu kiến trúc/quản trị.
@@ -33,5 +35,5 @@ Windows PowerShell 5.1, WPF/STA; script UTF-8 BOM + LF. Tuân DESIGN.md, RELEASI
 ## Kết thúc giai đoạn
 Cập nhật handoff gồm main/head/merge SHA, version, link PR/CI, bằng chứng, gate, blocker, NEXT và quyết định Founder. Nếu không thể ghi Project Sources, cung cấp file hoàn chỉnh và nói rõ cần thay file thủ công. Không tuyên bố skill đã cài khi chỉ tạo SKILL.md.
 
-## Agent governance — 01/12/2026
-FOUNDER_CONFIRMED: FOUNDER-DECISION-CONTEXT-BUDGET-01, FOUNDER-DECISION-AGENT-ALLOCATION-01, FOUNDER-DECISION-AGENT-RECOVERY-01. Nội dung đầy đủ tại AGENT-GOVERNANCE.md (nguồn quy tắc duy nhất để tránh lặp context). Claude Primary Executor; Gemini SUSPENDED; Antigravity STANDBY. HOLD; không mở B02 khi chưa nghiệm thu B01.
+## Agent governance
+Apply [AGENT-GOVERNANCE.md](AGENT-GOVERNANCE.md) for allocation, budget and recovery; use [TASK-DIRECTIVE-TEMPLATE.md](TASK-DIRECTIVE-TEMPLATE.md). Current gate and NEXT belong only in handoff. Read standing rules once per session; review changed scope and affected dependencies, retrieve historical evidence on demand.

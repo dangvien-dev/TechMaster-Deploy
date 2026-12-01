@@ -11,5 +11,13 @@ Claude Code: Lead Developer and Primary Executor (ACTIVE). ChatGPT: Software Arc
 ## FOUNDER-DECISION-AGENT-RECOVERY-01
 Gemini CLI receives no official batch while suspended. Founder reports three FAILs and prior suspension; underlying reports and causes not independently verified. Recovery requires root-cause analysis of all three, lessons learned, prevention measures, three consecutive independent qualification PASS results, Architect review and explicit Founder approval. Quota reset does not restore eligibility.
 
-## Transition gate
-HOLD. Reconcile latest checkpoint, B01 evidence and suspension records before assigning remaining work to Claude. Main observed 01/12/2026: e6ec2a6f404e8ce321635f589d39b40704782dcc; version.txt 2.2.31.0. PR #12 merged at historical audit baseline 057b1ff264302adad25b31d7224727870318d85e; PR workflow 46349407151 success. Current main CI not verified. Comparison shows only GEMINI.md added; no production changes. Do not silently rebase audit or advance B02.
+## FOUNDER-DECISION-LAN-LESSONS-01
+
+FOUNDER_CONFIRMED, 01/12/2026. Mọi Agent áp dụng [bài học](LESSONS_LEARNED.md), [quy tắc](PROCESS_RULES.md) và [checklist](PREVENTION_CHECKLIST.md) theo phạm vi batch. Đọc khi bootstrap, lưu hồ sơ và chuỗi Lesson ID → Rule ID → Checklist ID → Evidence theo phiên bản Git. Executor ghi kết quả recurrence check trước khi nộp. Architect kiểm tra độc lập theo head và ghi kết luận trong handoff. Repository là nguồn quản trị chính thức. Project Sources phục vụ bootstrap và tra cứu lịch sử.
+
+## FOUNDER-DECISION-LAN-LESSONS-02
+
+FOUNDER_CONFIRMED, 01/12/2026. Áp dụng LL-LAN-006, [PR-LAN-006](PROCESS_RULES.md#pr-lan-006) và [PC-LAN-006](PREVENTION_CHECKLIST.md#pc-lan-006) cho mọi workstream có kiểm kê dependency. Executor nộp Dependency Coverage Report; Architect kiểm độc lập. Không thay đổi quyền hạn, allowlist, phân công hoặc Phase Gate.
+
+## Current state
+Read TechMaster-Deploy-Handoff.md for current gate, baseline, evidence and NEXT. Use TASK-DIRECTIVE-TEMPLATE.md for bounded tasks. Historical evidence is retrieved on demand, not loaded by default. Preserve lessons learned and recurrence checks under FOUNDER-DECISION-CONTINUOUS-IMPROVEMENT-01.

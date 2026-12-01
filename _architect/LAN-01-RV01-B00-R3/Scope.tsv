@@ -1,0 +1,53 @@
+file	blob	batch	method
+.github/workflows/windows-smoke.yml	326d382d07962641f8f773fc19272d61156b0d1d	B07	Manual resource/workflow boundary
+App/Chay-Tu-Mang.bat	f1c279b44524edf6a859066ae067075e17253ec9	B02/B06/B07	Manual launcher boundary
+App/ConfirmWindow.xml	600e1dd5dbca9e40b92ee06382e89af5f19381f6	B07	Manual resource/workflow boundary
+App/Defaults.Core.ps1	416d9bbe23ca9bd2614e3e2f4d63f729acd211ff	B03/B04/B06	AST
+App/Defaults.Native.cs	632904a5c1700924d9b4361bc62979381adf0139	B03/B04/B06	P/Invoke declaration and call scan
+App/DesktopIdentity.cs	bb34f93c55a2f04be740191d3f4bc657db4e4642	B07	P/Invoke declaration and call scan
+App/Info.UI.ps1	ba9094d3f3120d6614de49a3656470cc2ebb6882	B07	AST
+App/LanAccounts.Core.ps1	ab8fd837c5fcd1ca0e755929ecd6f8dd56b73acf	B02/B06/B07	AST
+App/LanAccounts.Native.cs	c615c628cf7100848f2ec6a88693fc30adeda56d	B02/B06/B07	P/Invoke declaration and call scan
+App/LanAccounts.UI.ps1	2c8f5c02801342c71dfd79bdd8fc7360e4b32eb1	B02/B06/B07	AST
+App/LanAccountsWindow.xml	9a87df72fdfc28296f01b9a247e0d852f324b00a	B02/B06/B07	Manual resource/workflow boundary
+App/LanConnect.Core.ps1	f7a8dc03823b877c378b76692769908638183449	B02/B06/B07	AST
+App/LanConnect.Native.cs	e99874be1280b8477873a0297ce1bb90d438c685	B02/B06/B07	P/Invoke declaration and call scan
+App/LanConnect.UI.ps1	b38fbe09d2bd4c3e524bacf47bebc97a5e536601	B02/B06/B07	AST
+App/LanConnectWindow.xml	ad82b014ff8e703f7169b27e4b1d934b16d23f5e	B02/B06/B07	Manual resource/workflow boundary
+App/LanShare.Core.ps1	b31e40aa18d9d8be01f75d7e550d29f56b428489	B01/B02/B06/B07	AST
+App/LanShare.UI.ps1	f1e128dd34ccf3e09ae0ec587b02a0cebbdd740d	B01/B02/B06/B07	AST
+App/LanShareWindow.xml	c7e99a48b53511804cff5a70400d8ed80b1001b1	B01/B02/B06/B07	Manual resource/workflow boundary
+App/MainWindow.xml	8cba91c2f530ff6b109371ca1e87209266fc82ec	B07	Manual resource/workflow boundary
+App/Network.Launch.ps1	514025ef0ef035d45cab1c7188c09fd002c753ab	B02/B06/B07	AST
+App/Network.Sync.ps1	6a892272b2adc016d2921d05dddd81b059218a60	B02/B06/B07	AST
+App/NetworkRun.Core.ps1	87d457d6ef24a540062109d8806391d6cdd049fe	B02/B06/B07	AST
+App/NetworkRun.UI.ps1	d024a4a959471d7f1dda62040e61cafe83cdd186	B02/B06/B07	AST
+App/NetworkRunWindow.xml	a59f3b83c4010e542366be43eb0ec4eb402db10a	B02/B06/B07	Manual resource/workflow boundary
+App/Pdf.Printer.ps1	5665d3db6980c98f9ef283ce242daeb2469510a9	B03/B04/B06	AST
+App/PrinterConnect.Core.ps1	39ae9ea03d5123f6c50ac054cb40ea345985fe37	B01/B03/B04/B05/B06/B07	AST
+App/PrinterConnect.UI.ps1	e6227417cbb3333b40c6066da614f3df2826c54d	B01/B03/B04/B05/B06/B07	AST
+App/PrinterConnectWindow.xml	3f8e0440595e8458954b43d7acc86eb7a2171f3b	B01/B03/B04/B05/B06/B07	Manual resource/workflow boundary
+App/TechMaster-Deploy.ps1	f77567b23703be4e977a65b82673284b6ffe0759	B07	AST
+App/Test-LanAccounts.ps1	5ede6c54f84167185a6ee3af84d3d09c9c7087c7	B02/B06/B07	AST
+App/Test-LanAccountsWpf.ps1	a19a48950afbe081213db315277f0ee39d394250	B02/B06/B07	AST
+App/Test-LanConnect.ps1	7bcb7f574a7704c2ac430fd75d4ac8f3ac06f4e8	B02/B06/B07	AST
+App/Test-LanShare.ps1	ac7634e76ff5f488d24c13d1495de80487987287	B01/B02/B06/B07	AST
+App/Test-LanShareWpf.ps1	dc3ffb81ddfc8bb8a3c7b164010650079b5ccd9d	B01/B02/B06/B07	AST
+App/Test-NetworkRun.ps1	035f711008202a64bfc1330787581f2a7fce530b	B02/B06/B07	AST
+App/Test-PrinterConnect.ps1	859ed14f32ed1332481d190078ee7cc9af44b84c	B01/B03/B04/B05/B06/B07	AST
+App/Test-PrinterConnectWpf.ps1	9da3879035e247bc87769d5c3c2f1686a31c6523	B01/B03/B04/B05/B06/B07	AST
+App/Test-WpfRuntime.ps1	5941c059b1f937f1fde5890cb005db092f4794f5	B07	AST
+App/Windows.Tools.ps1	81a2e3958f73df9f7553bfcea41b4894189e87ac	B03/B04/B06	AST
+App/Wpf.Runtime.ps1	6703ea442f0d8ca6dfa6c6c8fb7e73fe8c84cf5b	B07	AST
+FixClone/DriverFix.Core.ps1	ac03ffc49c9a54e9c2eed13934e336a4008813e5	B05/B06/B07	AST
+FixClone/DriverFix.Engine.ps1	b6f1398a2a090d621adb04529343f013c7acfe98	B05/B06/B07	AST
+FixClone/DriverFix.Profiles.ps1	1ce24cb09c6618c5bd92ac173a5cb2ccd6567d10	B05/B06/B07	AST
+FixClone/DriverFix.Report.ps1	b8728ce4edcf5f41ca72ba608d14c6e9610c748f	B05/B06/B07	AST
+FixClone/DriverFix.SingPC.json	1f83eb10691ba37e628b9049910c3133315d0c11	B05/B06/B07	Data profile
+FixClone/DriverFix.md	0267bdab889a17db8c345daa0c9faf452619b760	B05/B06/B07	Documentation
+FixClone/DriverFix.ps1	c3d95d6a552d542be8c6aaf460dd084f54dfca3f	B05/B06/B07	AST
+FixClone/DriverFix.xml	0321780b127893222477883f6a8f190f565be619	B05/B06/B07	Manual resource/workflow boundary
+FixClone/Load-Ui.ps1	125367653b9fbe8581e6109eba03db18686bed6f	B05/B06/B07	AST
+FixClone/Test-DriverFix.ps1	4be7a75c8900148675a65074735d793f2d03f4a6	B05/B06/B07	AST
+FixClone/Test-DriverFixInventory.ps1	d5617c5016a26d2ad290323a04ddc7bd093add46	B05/B06/B07	AST
+FixClone/Test-DriverFixWpf.ps1	0c73fa01ea949c7c8e7c83a72a13707b92eb1cbc	B05/B06/B07	AST
