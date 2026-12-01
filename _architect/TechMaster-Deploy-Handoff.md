@@ -76,3 +76,12 @@ Checkpoint LAN hiện hành. Mục NEXT R1 ở trên và các mục R1/R2 ngay t
 - EXECUTION_VERIFIED — [CI PR Windows R2](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46632457888) PASS theo GitHub Checks. R3 chạy bộ phân tích AST trên Linux, xác minh 52 blob, phân loại 5.562 bản ghi AST và đối chiếu 44 call site native. [Inventory R3](LAN-01-RV01-B00-R3/Inventory.md) · [Coverage](LAN-01-RV01-B00-R3/Dependency-Coverage-Report.md).
 - [Finding Resolution Matrix](LAN-01-RV01-B00-R3/Finding-Resolution-Matrix.md) · [Recurrence Check](LAN-01-RV01-B00-R3/Recurrence-Check.md). LL-LAN-001 đạt ở kiểm tra hồ sơ R3 cục bộ. LL-LAN-005 vẫn UNVERIFIED cho chính hồ sơ R3 trên remote. Project Sources gốc, Windows CI của R3 và test máy thật vẫn UNVERIFIED.
 - NEXT LAN-01 — Architect đọc lại artifact từ remote ở đúng head, tái tạo ledger, đối chiếu các cạnh Init/catch, A4 và ranh giới động, kiểm CI đúng head rồi quyết định B00-R01 và nghiệm thu B00. ARCH-02 tiếp tục theo baseline và NEXT riêng bên dưới.
+
+## LAN-01 / RV01-B00-R4 — NEXT
+
+Checkpoint LAN hiện hành. Reviewed head R3 `c92bb8ded28e9227f1e10647d6081240dc375f89` tại [PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17). Audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`, governance main `150e7c354e91ae31d90dff78aa4f2bbaf8f4c3a6`, version `2.2.31.0`. R4 head là commit chứa checkpoint này. Theo dõi [CI theo head PR](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17/checks).
+
+- SOURCE_VERIFIED — [Dependency Boundary Matrix](LAN-01-RV01-B00-R4/Dependency-Boundary-Matrix.md) ghi Printer/Cleanup, bootstrap và contract theo bốn nhóm kiến trúc. [Scope Inventory](LAN-01-RV01-B00-R4/Scope-Inventory.md) ghim các blob và nêu điểm dừng; Apps và ARCH-02 Update Engine giữ ở ranh giới.
+- EXECUTION_VERIFIED — [Coverage R4](LAN-01-RV01-B00-R4/Dependency-Coverage-Report.md) ghi bước tái tạo bằng PowerShell 7.6.0 trên audit baseline, 5.748 site AST, 74 quyết định loại trừ lịch sử và 44 site native. Project Sources gốc và hành vi máy thật vẫn UNVERIFIED.
+- Phase Gate **HOLD**. B00-R01 **OPEN**, B00 chưa nghiệm thu. B00-R02/R03/R04 giữ **CLOSED** theo review trước. B01–B08 chưa mở. [Resolution](LAN-01-RV01-B00-R4/Finding-Resolution-Matrix.md) · [Recurrence](LAN-01-RV01-B00-R4/Recurrence-Check.md).
+- NEXT LAN-01 — reviewer độc lập xác minh artifact R4 và CI đúng head, đối chiếu ranh giới B00.7, sau đó quyết định B00-R01 và B00. Giữ baseline và NEXT riêng của ARCH-02.

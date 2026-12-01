@@ -1,0 +1,5 @@
+owner	boundary	rationale
+Defaults Apps logic	OUT_OF_SCOPE	Record mode selection and shared view/worker handoff only.
+Adjacent feature internals	OUT_OF_SCOPE	Shell imports and lifecycle hooks are captured. Stop at adjacent module entry.
+ARCH-02 Update Engine	OUT_OF_SCOPE	LAN manifest reader and Help version lookup only.
+Manifest payload entries	OUT_OF_SCOPE	Validate manifest schema and handoff. Payload modules keep their existing feature scopes.
