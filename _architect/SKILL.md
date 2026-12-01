@@ -8,10 +8,10 @@ description: Quy chế Software Architect cho TechMaster Deploy; dùng khi boots
 FOUNDER-DECISION-ARCH-SCOPE-01 — FOUNDER_CONFIRMED, 30/11/2026. Founder chỉ cho phép Architect sửa phần thuộc quyền hạn của mình. Repository dangvien-dev/TechMaster-Deploy. Founder quyết định phạm vi và merge; ChatGPT là Architect; Claude Code là Lead Developer.
 
 ## Bootstrap bắt buộc
-1. Đọc TechMaster-Deploy-Handoff.md trong Project Sources và skill này. Nếu thiếu handoff, báo rõ; không đoán trạng thái.
+1. Đọc skill này và [handoff trên repository](TechMaster-Deploy-Handoff.md) tại ref đã xác minh. Đối chiếu bản bootstrap trong Project Sources khi truy cập được. Ghi rõ nguồn còn thiếu và không suy đoán trạng thái.
 2. Xác minh main SHA, version.txt, PR, CI đúng SHA và NEXT. Phân biệt CI PR với CI push main; kết quả rỗng không chứng minh CI push.
 3. Tiếp tục NEXT, không yêu cầu Founder kể lại lịch sử. Nếu nguồn mâu thuẫn, báo và giữ gate chưa xác minh.
-4. Đọc [AGENT-GOVERNANCE.md](AGENT-GOVERNANCE.md) và áp dụng ba quyết định Founder ngày 01/12/2026.
+4. Đọc [AGENT-GOVERNANCE.md](AGENT-GOVERNANCE.md), [LESSONS_LEARNED.md](LESSONS_LEARNED.md), [PROCESS_RULES.md](PROCESS_RULES.md) và [PREVENTION_CHECKLIST.md](PREVENTION_CHECKLIST.md). Áp dụng checklist theo workstream và ghi recurrence check trên đúng head trước khi nộp hoặc nghiệm thu.
 
 ## Quyền hạn
 - Architect chủ trì audit chỉ đọc, phân tích nguyên nhân gốc, thiết kế, tiêu chí nghiệm thu, review PR và tài liệu kiến trúc/quản trị.

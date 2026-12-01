@@ -11,5 +11,9 @@ Claude Code: Lead Developer and Primary Executor (ACTIVE). ChatGPT: Software Arc
 ## FOUNDER-DECISION-AGENT-RECOVERY-01
 Gemini CLI receives no official batch while suspended. Founder reports three FAILs and prior suspension; underlying reports and causes not independently verified. Recovery requires root-cause analysis of all three, lessons learned, prevention measures, three consecutive independent qualification PASS results, Architect review and explicit Founder approval. Quota reset does not restore eligibility.
 
+## FOUNDER-DECISION-LAN-LESSONS-01
+
+FOUNDER_CONFIRMED, 01/12/2026. Mọi Agent áp dụng [bài học](LESSONS_LEARNED.md), [quy tắc](PROCESS_RULES.md) và [checklist](PREVENTION_CHECKLIST.md) theo phạm vi batch. Đọc khi bootstrap, lưu hồ sơ và chuỗi Lesson ID → Rule ID → Checklist ID → Evidence theo phiên bản Git. Executor ghi kết quả recurrence check trước khi nộp. Architect kiểm tra độc lập theo head và ghi kết luận trong handoff. Repository là nguồn quản trị chính thức. Project Sources phục vụ bootstrap và tra cứu lịch sử.
+
 ## Current state
 Read TechMaster-Deploy-Handoff.md for current gate, baseline, evidence and NEXT. Use TASK-DIRECTIVE-TEMPLATE.md for bounded tasks. Historical evidence is retrieved on demand, not loaded by default. Preserve lessons learned and recurrence checks under FOUNDER-DECISION-CONTINUOUS-IMPROVEMENT-01.
