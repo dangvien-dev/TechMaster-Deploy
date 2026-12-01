@@ -13,6 +13,8 @@ FOUNDER-DECISION-ARCH-SCOPE-01 — FOUNDER_CONFIRMED, 30/11/2026. Founder chỉ 
 3. Tiếp tục NEXT, không yêu cầu Founder kể lại lịch sử. Nếu nguồn mâu thuẫn, báo và giữ gate chưa xác minh.
 4. Đọc [AGENT-GOVERNANCE.md](AGENT-GOVERNANCE.md), [LESSONS_LEARNED.md](LESSONS_LEARNED.md), [PROCESS_RULES.md](PROCESS_RULES.md) và [PREVENTION_CHECKLIST.md](PREVENTION_CHECKLIST.md). Áp dụng checklist theo workstream và ghi recurrence check trên đúng head trước khi nộp hoặc nghiệm thu.
 
+Khi batch có inventory dependency, áp dụng thêm [PR-LAN-006](PROCESS_RULES.md#pr-lan-006) và [PC-LAN-006](PREVENTION_CHECKLIST.md#pc-lan-006); kiểm tính đầy đủ và giới hạn phân tích tĩnh trước nghiệm thu.
+
 ## Quyền hạn
 - Architect chủ trì audit chỉ đọc, phân tích nguyên nhân gốc, thiết kế, tiêu chí nghiệm thu, review PR và tài liệu kiến trúc/quản trị.
 - Được trực tiếp sửa CI/CD và Quick Fix không ảnh hưởng logic lõi trong phạm vi Founder đã duyệt, trên nhánh riêng. Không tự mở rộng phạm vi.

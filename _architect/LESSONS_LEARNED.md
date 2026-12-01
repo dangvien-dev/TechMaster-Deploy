@@ -9,6 +9,7 @@
 | LL-LAN-003 | B00-R03 | Bảng phân batch thiếu nguồn có thể đối chiếu cho từng phạm vi được duyệt. | [PR-LAN-003](PROCESS_RULES.md#pr-lan-003) | [PC-LAN-003](PREVENTION_CHECKLIST.md#pc-lan-003) | Bảng phạm vi → Decision ID → nguồn, kết quả đối chiếu và blocker nếu có. |
 | LL-LAN-004 | B00-R04 | Mô tả Worker chưa tách test hiện có, test đã chạy và khoảng trống. | [PR-LAN-004](PROCESS_RULES.md#pr-lan-004) | [PC-LAN-004](PREVENTION_CHECKLIST.md#pc-lan-004) | Coverage matrix, đường dẫn source test, run/log theo SHA và danh sách gap. |
 | LL-LAN-005 | B00 / handoff | Hồ sơ chỉ có ở máy cục bộ khiến reviewer không thể đối chiếu độc lập. | [PR-LAN-005](PROCESS_RULES.md#pr-lan-005) | [PC-LAN-005](PREVENTION_CHECKLIST.md#pc-lan-005) | URL ghim commit/PR, danh mục tài liệu, head và kết quả đọc lại trên remote. |
+| LL-LAN-006 | [B00-R2 review](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17#pullrequestreview-6130028993) | 52/52 blob đúng nhưng vẫn thiếu cạnh Init/catch và A4: tính chính xác không chứng minh tính đầy đủ. | [PR-LAN-006](PROCESS_RULES.md#pr-lan-006) | [PC-LAN-006](PREVENTION_CHECKLIST.md#pc-lan-006) | Dependency Coverage Report ghim baseline, danh sách candidate, đối chiếu và giới hạn. |
 
 Mỗi bài học được tích hợp khi có đủ Lesson ID → Rule ID → Checklist ID → bằng chứng kiểm tra có thể mở lại. Review B00 và hồ sơ R1 là bằng chứng nguồn. Kết quả kiểm tra áp dụng cho từng batch được ghi riêng theo head, với provenance và trạng thái thực tế. Các finding B00 vẫn chờ Architect nghiệm thu tại PR #17.
 
