@@ -42,7 +42,9 @@ Bằng chứng: Dependency Coverage Report và đầu ra phân tích có thể t
 
 Kiểm tra quyết định ranh giới của Architect trước khi chạy inventory; lần theo entry point, import, loader, tài nguyên bắt buộc, dispatch và hợp đồng dữ liệu. Đối chiếu từng ranh giới với phạm vi Founder, tách bốn loại kiến trúc khỏi category AST, kiểm lý do loại trừ và điều kiện dừng. Không suy diễn OUT_OF_SCOPE từ việc thiếu trong allowlist; kiểm tài nguyên build/runtime bằng chứng phù hợp. PASS chỉ khi các ranh giới liên quan đã được xem xét, có căn cứ và không còn dependency thiết yếu chưa giải quyết; thiếu bằng chứng là UNVERIFIED, ngoài phạm vi là N/A kèm lý do. Báo blocker cho Architect, giữ gate nếu ảnh hưởng nghiệm thu.
 
-Bằng chứng: Dependency Boundary Matrix ghim baseline, quyết định phạm vi, source reference và kết quả đối chiếu độc lập. Quy tắc [PR-LAN-007](PROCESS_RULES.md#pr-lan-007).
+Kiểm sequence 007 quyết định ranh giới → 006 coverage scan → phân loại kép và Boundary Matrix → xử lý chênh lệch → independent review. Đối chiếu mỗi dependency candidate theo hai trường riêng và kiểm mapping; bản ghi không phải dependency có N/A kèm lý do. Kiểm các trường hợp OUT_OF_SCOPE kỹ thuật nhưng thuộc ranh giới kiến trúc, source có blob ngoài ranh giới, và đích build/runtime không có blob baseline. Kiểm căn cứ Founder/Architect, lý do blob N/A, định danh và bằng chứng build/runtime thực tế; thiếu bằng chứng là UNVERIFIED cho claim liên quan. Nếu scope/allowlist xung đột hoặc dependency thiết yếu chưa được quyết định, ghi blocker, giữ gate, quay lại quyết định ranh giới và tái chạy coverage bị ảnh hưởng sau phê duyệt phù hợp. Không suy diễn kết quả PASS giữa hai checklist.
+
+Bằng chứng: Dependency Boundary Matrix ghim baseline, quyết định phạm vi, source reference, mapping ledger và kết quả đối chiếu độc lập. Quy tắc [PR-LAN-007](PROCESS_RULES.md#pr-lan-007).
 
 ## Recurrence check
 
