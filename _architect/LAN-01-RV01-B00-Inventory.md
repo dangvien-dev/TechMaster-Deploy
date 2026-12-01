@@ -3,11 +3,11 @@
 Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867e7dbd0b516169dad6`. Danh sách ghi các khai báo hàm, native interop và dependency nạp trực tiếp. Báo cáo chính mô tả dependency đến Windows và luồng gọi.
 
 
-### [App/Chay-Tu-Mang.bat](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Chay-Tu-Mang.bat) (5 dòng)
+### [App/Chay-Tu-Mang.bat](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Chay-Tu-Mang.bat) (5 dòng) · blob `f1c279b44524edf6a859066ae067075e17253ec9`
 
 - [L5](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Chay-Tu-Mang.bat#L5) `powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0Network.Launch.ps1"`
 
-### [App/DesktopIdentity.cs](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/DesktopIdentity.cs) (31 dòng)
+### [App/DesktopIdentity.cs](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/DesktopIdentity.cs) (31 dòng) · blob `bb34f93c55a2f04be740191d3f4bc657db4e4642`
 
 - [L5](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/DesktopIdentity.cs#L5) `[DllImport("shell32.dll", CharSet=CharSet.Unicode)]`
 - [L6](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/DesktopIdentity.cs#L6) `private static extern int SetCurrentProcessExplicitAppUserModelID(string id);`
@@ -23,7 +23,7 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L19](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/DesktopIdentity.cs#L19) `public static bool ActivateWindow(IntPtr window) {`
 - [L24](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/DesktopIdentity.cs#L24) `public static string CurrentId() {`
 
-### [App/LanAccounts.Core.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.Core.ps1) (167 dòng)
+### [App/LanAccounts.Core.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.Core.ps1) (167 dòng) · blob `ab8fd837c5fcd1ca0e755929ecd6f8dd56b73acf`
 
 - [L5](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.Core.ps1#L5) `. (Join-Path $PSScriptRoot 'Windows.Tools.ps1')`
 - [L14](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.Core.ps1#L14) `Initialize-DeployLanNative`
@@ -46,7 +46,7 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L90](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.Core.ps1#L90) `Set-DeployLanAccount`
 - [L148](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.Core.ps1#L148) `Invoke-DeployLanAccounts`
 
-### [App/LanAccounts.Native.cs](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.Native.cs) (141 dòng)
+### [App/LanAccounts.Native.cs](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.Native.cs) (141 dòng) · blob `c615c628cf7100848f2ec6a88693fc30adeda56d`
 
 - [L28](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.Native.cs#L28) `[DllImport("advapi32.dll")]`
 - [L29](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.Native.cs#L29) `private static extern uint LsaOpenPolicy(IntPtr systemName, ref LSA_OBJECT_ATTRIBUTES attributes, int access, out IntPtr policy);`
@@ -75,7 +75,7 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L111](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.Native.cs#L111) `public static string[] LocalGroupSids(string userName) {`
 - [L126](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.Native.cs#L126) `public static bool SecureEquals(SecureString first, SecureString second) {`
 
-### [App/LanAccounts.UI.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.UI.ps1) (119 dòng)
+### [App/LanAccounts.UI.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.UI.ps1) (119 dòng) · blob `2c8f5c02801342c71dfd79bdd8fc7360e4b32eb1`
 
 - [L1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.UI.ps1#L1) `Set-DeployLanAccountsView`
 - [L15](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.UI.ps1#L15) `Get-DeployLanAccountRequests`
@@ -86,10 +86,10 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L76](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.UI.ps1#L76) `New-DeployLanAccountsWindow`
 - [L119](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccounts.UI.ps1#L119) `Show-DeployLanAccounts`
 
-### [App/LanAccountsWindow.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccountsWindow.xml) (43 dòng)
+### [App/LanAccountsWindow.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanAccountsWindow.xml) (43 dòng) · blob `9a87df72fdfc28296f01b9a247e0d852f324b00a`
 
 
-### [App/LanConnect.Core.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.Core.ps1) (136 dòng)
+### [App/LanConnect.Core.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.Core.ps1) (136 dòng) · blob `f7a8dc03823b877c378b76692769908638183449`
 
 - [L4](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.Core.ps1#L4) `. (Join-Path $PSScriptRoot 'Windows.Tools.ps1')`
 - [L5](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.Core.ps1#L5) `Initialize-DeployConnectNative`
@@ -111,7 +111,7 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L89](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.Core.ps1#L89) `Connect-DeployLanShare`
 - [L129](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.Core.ps1#L129) `Remove-DeployLanConnection`
 
-### [App/LanConnect.Native.cs](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.Native.cs) (126 dòng)
+### [App/LanConnect.Native.cs](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.Native.cs) (126 dòng) · blob `e99874be1280b8477873a0297ce1bb90d438c685`
 
 - [L39](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.Native.cs#L39) `[DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]`
 - [L41](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.Native.cs#L41) `private static extern bool CredWriteW(ref CREDENTIAL credential, int flags);`
@@ -133,7 +133,7 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L107](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.Native.cs#L107) `public static string SavedUser(string server) {`
 - [L119](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.Native.cs#L119) `public static bool DeletePassword(string server) {`
 
-### [App/LanConnect.UI.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.UI.ps1) (83 dòng)
+### [App/LanConnect.UI.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.UI.ps1) (83 dòng) · blob `b38fbe09d2bd4c3e524bacf47bebc97a5e536601`
 
 - [L1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.UI.ps1#L1) `Set-DeployConnectDrives`
 - [L8](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.UI.ps1#L8) `Set-DeployConnectBusy`
@@ -142,10 +142,10 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L50](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.UI.ps1#L50) `New-DeployConnectWindow`
 - [L83](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnect.UI.ps1#L83) `Show-DeployConnect`
 
-### [App/LanConnectWindow.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnectWindow.xml) (30 dòng)
+### [App/LanConnectWindow.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanConnectWindow.xml) (30 dòng) · blob `ad82b014ff8e703f7169b27e4b1d934b16d23f5e`
 
 
-### [App/LanShare.Core.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShare.Core.ps1) (222 dòng)
+### [App/LanShare.Core.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShare.Core.ps1) (222 dòng) · blob `b31e40aa18d9d8be01f75d7e550d29f56b428489`
 
 - [L4](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShare.Core.ps1#L4) `. (Join-Path $PSScriptRoot 'LanAccounts.Core.ps1')`
 - [L10](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShare.Core.ps1#L10) `Get-DeployShareFolderCheck`
@@ -166,7 +166,7 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L119](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShare.Core.ps1#L119) `Get-DeployShareState`
 - [L140](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShare.Core.ps1#L140) `Set-DeployFolderShare`
 
-### [App/LanShare.UI.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShare.UI.ps1) (138 dòng)
+### [App/LanShare.UI.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShare.UI.ps1) (138 dòng) · blob `f1e128dd34ccf3e09ae0ec587b02a0cebbdd740d`
 
 - [L1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShare.UI.ps1#L1) `Select-DeployFolder`
 - [L2](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShare.UI.ps1#L2) `Add-Type -AssemblyName System.Windows.Forms`
@@ -179,14 +179,14 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L97](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShare.UI.ps1#L97) `New-DeployShareWindow`
 - [L138](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShare.UI.ps1#L138) `Show-DeployShare`
 
-### [App/LanShareWindow.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShareWindow.xml) (45 dòng)
+### [App/LanShareWindow.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/LanShareWindow.xml) (45 dòng) · blob `c7e99a48b53511804cff5a70400d8ed80b1001b1`
 
 
-### [App/Network.Launch.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Network.Launch.ps1) (16 dòng)
+### [App/Network.Launch.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Network.Launch.ps1) (16 dòng) · blob `514025ef0ef035d45cab1c7188c09fd002c753ab`
 
 - [L6](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Network.Launch.ps1#L6) `. (Join-Path $PSScriptRoot 'Network.Sync.ps1')`
 
-### [App/Network.Sync.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Network.Sync.ps1) (233 dòng)
+### [App/Network.Sync.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Network.Sync.ps1) (233 dòng) · blob `6a892272b2adc016d2921d05dddd81b059218a60`
 
 - [L1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Network.Sync.ps1#L1) `# Client side of "Chạy TechMaster qua mạng" (Network.Launch.ps1, opened from \\MÁY\TechMaster$\App).`
 - [L13](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Network.Sync.ps1#L13) `Test-DeployNetworkPath`
@@ -208,7 +208,7 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L211](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Network.Sync.ps1#L211) `# Entry used by Network.Launch.ps1. Returns what happened; throws with a message for the user.`
 - [L212](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Network.Sync.ps1#L212) `Start-DeployNetworkRun`
 
-### [App/NetworkRun.Core.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRun.Core.ps1) (139 dòng)
+### [App/NetworkRun.Core.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRun.Core.ps1) (139 dòng) · blob `87d457d6ef24a540062109d8806391d6cdd049fe`
 
 - [L5](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRun.Core.ps1#L5) `. (Join-Path $PSScriptRoot 'LanShare.Core.ps1')`
 - [L6](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRun.Core.ps1#L6) `. (Join-Path $PSScriptRoot 'Network.Sync.ps1')`
@@ -223,7 +223,7 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L73](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRun.Core.ps1#L73) `Set-DeployNetworkRunShare`
 - [L129](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRun.Core.ps1#L129) `Remove-DeployNetworkRunShare`
 
-### [App/NetworkRun.UI.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRun.UI.ps1) (120 dòng)
+### [App/NetworkRun.UI.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRun.UI.ps1) (120 dòng) · blob `d024a4a959471d7f1dda62040e61cafe83cdd186`
 
 - [L1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRun.UI.ps1#L1) `Set-DeployNetworkRunView`
 - [L31](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRun.UI.ps1#L31) `Set-DeployNetworkRunBusy`
@@ -232,15 +232,15 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L79](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRun.UI.ps1#L79) `New-DeployNetworkRunWindow`
 - [L120](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRun.UI.ps1#L120) `Show-DeployNetworkRun`
 
-### [App/NetworkRunWindow.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRunWindow.xml) (41 dòng)
+### [App/NetworkRunWindow.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/NetworkRunWindow.xml) (41 dòng) · blob `a59f3b83c4010e542366be43eb0ec4eb402db10a`
 
 
-### [App/Pdf.Printer.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Pdf.Printer.ps1) (19 dòng)
+### [App/Pdf.Printer.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Pdf.Printer.ps1) (19 dòng) · blob `5665d3db6980c98f9ef283ce242daeb2469510a9`
 
 - [L2](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Pdf.Printer.ps1#L2) `Get-DeployPdfPrinterInventory`
 - [L8](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Pdf.Printer.ps1#L8) `Complete-DeployFoxitReader`
 
-### [App/PrinterConnect.Core.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnect.Core.ps1) (611 dòng)
+### [App/PrinterConnect.Core.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnect.Core.ps1) (611 dòng) · blob `39ae9ea03d5123f6c50ac054cb40ea345985fe37`
 
 - [L10](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnect.Core.ps1#L10) `. (Join-Path $PSScriptRoot 'Windows.Tools.ps1')`
 - [L11](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnect.Core.ps1#L11) `. (Join-Path $PSScriptRoot 'LanConnect.Core.ps1')`
@@ -289,7 +289,7 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L526](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnect.Core.ps1#L526) `Connect-DeploySharedPrinter`
 - [L583](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnect.Core.ps1#L583) `Invoke-DeployPrinterConnectAction`
 
-### [App/PrinterConnect.UI.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnect.UI.ps1) (160 dòng)
+### [App/PrinterConnect.UI.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnect.UI.ps1) (160 dòng) · blob `e6227417cbb3333b40c6066da614f3df2826c54d`
 
 - [L1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnect.UI.ps1#L1) `New-DeployPrinterDriverItem`
 - [L2](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnect.UI.ps1#L2) `Set-DeployPrinterDriverList`
@@ -304,37 +304,37 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L117](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnect.UI.ps1#L117) `New-DeployPrinterConnectWindow`
 - [L160](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnect.UI.ps1#L160) `Show-DeployPrinterConnect`
 
-### [App/PrinterConnectWindow.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnectWindow.xml) (55 dòng)
+### [App/PrinterConnectWindow.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/PrinterConnectWindow.xml) (55 dòng) · blob `3f8e0440595e8458954b43d7acc86eb7a2171f3b`
 
 
-### [App/Test-LanAccounts.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-LanAccounts.ps1) (109 dòng)
+### [App/Test-LanAccounts.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-LanAccounts.ps1) (109 dòng) · blob `5ede6c54f84167185a6ee3af84d3d09c9c7087c7`
 
 
-### [App/Test-LanAccountsWpf.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-LanAccountsWpf.ps1) (63 dòng)
+### [App/Test-LanAccountsWpf.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-LanAccountsWpf.ps1) (63 dòng) · blob `a19a48950afbe081213db315277f0ee39d394250`
 
 
-### [App/Test-LanConnect.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-LanConnect.ps1) (75 dòng)
+### [App/Test-LanConnect.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-LanConnect.ps1) (75 dòng) · blob `7bcb7f574a7704c2ac430fd75d4ac8f3ac06f4e8`
 
 
-### [App/Test-LanShare.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-LanShare.ps1) (123 dòng)
+### [App/Test-LanShare.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-LanShare.ps1) (123 dòng) · blob `ac7634e76ff5f488d24c13d1495de80487987287`
 
 
-### [App/Test-LanShareWpf.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-LanShareWpf.ps1) (139 dòng)
+### [App/Test-LanShareWpf.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-LanShareWpf.ps1) (139 dòng) · blob `dc3ffb81ddfc8bb8a3c7b164010650079b5ccd9d`
 
 
-### [App/Test-NetworkRun.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-NetworkRun.ps1) (225 dòng)
+### [App/Test-NetworkRun.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-NetworkRun.ps1) (225 dòng) · blob `035f711008202a64bfc1330787581f2a7fce530b`
 
 
-### [App/Test-PrinterConnect.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-PrinterConnect.ps1) (268 dòng)
+### [App/Test-PrinterConnect.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-PrinterConnect.ps1) (268 dòng) · blob `859ed14f32ed1332481d190078ee7cc9af44b84c`
 
 
-### [App/Test-PrinterConnectWpf.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-PrinterConnectWpf.ps1) (145 dòng)
+### [App/Test-PrinterConnectWpf.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-PrinterConnectWpf.ps1) (145 dòng) · blob `9da3879035e247bc87769d5c3c2f1686a31c6523`
 
 
-### [App/Test-WpfRuntime.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-WpfRuntime.ps1) (28 dòng)
+### [App/Test-WpfRuntime.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Test-WpfRuntime.ps1) (28 dòng) · blob `5941c059b1f937f1fde5890cb005db092f4794f5`
 
 
-### [App/Wpf.Runtime.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Wpf.Runtime.ps1) (348 dòng)
+### [App/Wpf.Runtime.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Wpf.Runtime.ps1) (348 dòng) · blob `6703ea442f0d8ca6dfa6c6c8fb7e73fe8c84cf5b`
 
 - [L2](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Wpf.Runtime.ps1#L2) `Initialize-DeployRoundedBorder`
 - [L29](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Wpf.Runtime.ps1#L29) `Initialize-DeployRoundedButtons`
@@ -359,7 +359,7 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L335](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Wpf.Runtime.ps1#L335) `Request-DeployText`
 - [L343](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/Wpf.Runtime.ps1#L343) `Select-DeployFile`
 
-### [FixClone/DriverFix.Core.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Core.ps1) (242 dòng)
+### [FixClone/DriverFix.Core.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Core.ps1) (242 dòng) · blob `ac03ffc49c9a54e9c2eed13934e336a4008813e5`
 
 - [L2](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Core.ps1#L2) `. (Join-Path $PSScriptRoot 'DriverFix.Profiles.ps1')`
 - [L3](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Core.ps1#L3) `Get-DriverFixHome`
@@ -389,7 +389,7 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L232](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Core.ps1#L232) `Get-DriverFixStep`
 - [L236](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Core.ps1#L236) `Get-DriverFixProfileText`
 
-### [FixClone/DriverFix.Engine.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Engine.ps1) (256 dòng)
+### [FixClone/DriverFix.Engine.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Engine.ps1) (256 dòng) · blob `b6f1398a2a090d621adb04529343f013c7acfe98`
 
 - [L2](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Engine.ps1#L2) `. (Join-Path $PSScriptRoot 'DriverFix.Core.ps1')`
 - [L3](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Engine.ps1#L3) `Write-DriverFixLog`
@@ -416,24 +416,24 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L215](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Engine.ps1#L215) `Test-DriverFixWmiDeviceMatch`
 - [L218](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Engine.ps1#L218) `Invoke-DriverFixPower`
 
-### [FixClone/DriverFix.Profiles.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Profiles.ps1) (118 dòng)
+### [FixClone/DriverFix.Profiles.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Profiles.ps1) (118 dòng) · blob `1ce24cb09c6618c5bd92ac173a5cb2ccd6567d10`
 
 - [L3](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Profiles.ps1#L3) `Get-DriverFixBuiltinProfileJson`
 
-### [FixClone/DriverFix.Report.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Report.ps1) (37 dòng)
+### [FixClone/DriverFix.Report.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Report.ps1) (37 dòng) · blob `b8728ce4edcf5f41ca72ba608d14c6e9610c748f`
 
 - [L1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Report.ps1#L1) `. (Join-Path $PSScriptRoot 'DriverFix.Core.ps1')`
 - [L2](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Report.ps1#L2) `ConvertTo-DriverFixHtml`
 - [L3](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Report.ps1#L3) `ConvertTo-DriverFixDeviceHtml`
 - [L12](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.Report.ps1#L12) `Export-DriverFixReport`
 
-### [FixClone/DriverFix.SingPC.json](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.SingPC.json) (112 dòng)
+### [FixClone/DriverFix.SingPC.json](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.SingPC.json) (112 dòng) · blob `1f83eb10691ba37e628b9049910c3133315d0c11`
 
 
-### [FixClone/DriverFix.md](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.md) (90 dòng)
+### [FixClone/DriverFix.md](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.md) (90 dòng) · blob `0267bdab889a17db8c345daa0c9faf452619b760`
 
 
-### [FixClone/DriverFix.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.ps1) (189 dòng)
+### [FixClone/DriverFix.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.ps1) (189 dòng) · blob `c3d95d6a552d542be8c6aaf460dd084f54dfca3f`
 
 - [L3](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.ps1#L3) `. (Join-Path $PSScriptRoot 'Load-Ui.ps1')`
 - [L4](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.ps1#L4) `. (Join-Path $PSScriptRoot 'DriverFix.Engine.ps1')`
@@ -450,16 +450,16 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [L80](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.ps1#L80) `. $report`
 - [L178](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.ps1#L178) `. (Join-Path (Split-Path -Parent $PSScriptRoot) 'App/Info.UI.ps1')`
 
-### [FixClone/DriverFix.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.xml) (33 dòng)
+### [FixClone/DriverFix.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/DriverFix.xml) (33 dòng) · blob `0321780b127893222477883f6a8f190f565be619`
 
 
-### [FixClone/Test-DriverFix.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/Test-DriverFix.ps1) (230 dòng)
+### [FixClone/Test-DriverFix.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/Test-DriverFix.ps1) (230 dòng) · blob `4be7a75c8900148675a65074735d793f2d03f4a6`
 
 
-### [FixClone/Test-DriverFixInventory.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/Test-DriverFixInventory.ps1) (64 dòng)
+### [FixClone/Test-DriverFixInventory.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/Test-DriverFixInventory.ps1) (64 dòng) · blob `d5617c5016a26d2ad290323a04ddc7bd093add46`
 
 
-### [FixClone/Test-DriverFixWpf.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/Test-DriverFixWpf.ps1) (55 dòng)
+### [FixClone/Test-DriverFixWpf.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/Test-DriverFixWpf.ps1) (55 dòng) · blob `0c73fa01ea949c7c8e7c83a72a13707b92eb1cbc`
 
 
 ## Dependency chung và điểm vào
@@ -468,3 +468,30 @@ Các file dưới đây thuộc allowlist B00 tại SHA `47e60088296aad8634c5867
 - [App/MainWindow.xml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/MainWindow.xml#L74) và [App/TechMaster-Deploy.ps1]( https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/App/TechMaster-Deploy.ps1#L121) khai báo và bind điểm vào WPF.
 - [FixClone/Load-Ui.ps1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/FixClone/Load-Ui.ps1) được entry Fix Driver nạp.
 - [.github/workflows/windows-smoke.yml](https://github.com/dangvien-dev/TechMaster-Deploy/blob/47e60088296aad8634c5867e7dbd0b516169dad6/.github/workflows/windows-smoke.yml#L50) khai báo CI kiểm thử.
+
+## R1 — Bản đồ lời gọi dùng chung
+
+Các dòng dưới đây thuộc commit baseline ở đầu tài liệu. Mã blob cạnh từng mục trong phần trên định danh nội dung tệp tại baseline. B06 phụ trách thay đổi cấu hình và dữ liệu ghi log, B07 phụ trách vòng đời UI/Worker. Các batch nghiệp vụ kiểm tra lời gọi trong luồng của mình.
+
+| Caller và dòng | Callee và dòng | Batch |
+|---|---|---|
+| `LanAccounts.UI.ps1:62`, `LanShare.UI.ps1:84`, `LanConnect.UI.ps1:34`, `PrinterConnect.UI.ps1:82`, `NetworkRun.UI.ps1:65` | `App/Windows.Tools.ps1:2` — `Get-DeployWindowsToolsLog` cấp đường dẫn log | B02–B06 |
+| `LanAccounts.Core.ps1:99,130,134,141`, `LanShare.Core.ps1:105,162,164,180,212`, `NetworkRun.Core.ps1:52,82,120,136` | `App/Windows.Tools.ps1:7` — `Write-DeployWindowsToolsLog` ghi sự kiện, dữ liệu và lỗi | B06 |
+| `LanConnect.Core.ps1:100,103,108,114,122,133` | `App/Windows.Tools.ps1:7` — ghi UNC, server, user, kết quả và dấu vết mapping | B02, B06 |
+| `PrinterConnect.Core.ps1:342,368,375,391,489,532,565–568,592,598` | `App/Windows.Tools.ps1:7` — ghi đích, driver/INF, trạng thái RPC, kết quả chẩn đoán và lỗi | B03–B06 |
+| `FixClone/DriverFix.ps1:3` → `FixClone/Load-Ui.ps1:1–3` | Nạp `App/Wpf.Runtime.ps1`, ưu tiên thư mục App kề công cụ theo đường dẫn ứng viên trong loader | B05, B07 |
+| `FixClone/DriverFix.ps1:69–110` | Tạo và đọc job qua `Start-DeployWork` (271), `New-DeployTimer` (264), `Receive-DeployWork` (292) trong `App/Wpf.Runtime.ps1`. Worker nạp Engine/Report; hủy qua marker ở UI dòng 183, đọc bởi `Test-DriverFixCancelled` tại `FixClone/DriverFix.Engine.ps1:72` | B05, B07 |
+| `LanAccounts.UI.ps1:56,79,85`, `LanShare.UI.ps1:78,101,107`, `LanConnect.UI.ps1:30,57,63`, `PrinterConnect.UI.ps1:78,129,134`, `NetworkRun.UI.ps1:59,83,89` | `App/Wpf.Runtime.ps1:264,271,292` — dispatcher timer, khởi chạy và thu kết quả/dispose. Helper `Request-DeployWorkCancel` ở dòng 285 được gọi trong `App/Test-WpfRuntime.ps1:23` | B07 |
+| `App/Wpf.Runtime.ps1:218–221` | `Import-DeployWindow` nạp và gọi `TechMaster.DesktopIdentity.Initialize` trước khi tạo cửa sổ | B07 |
+| `FixClone/DriverFix.ps1:79–91` | `FixClone/DriverFix.Engine.ps1:3,14,51,73,126,159,194,218` — log, session, công cụ native và dispatch nghiệp vụ. `FixClone/DriverFix.Report.ps1:12` xuất báo cáo | B05–B07 |
+
+`Windows.Tools.ps1` dùng chung với tác vụ Windows ngoài LAN. Phần R1 theo các caller LAN/Printer và các ranh giới log/identity của chúng. `App/Info.UI.ps1` do Fix Driver nạp ở dòng 178 thuộc cửa sổ thông tin, ghi nhận ở ranh giới UI B07. Workflow và entry point vẫn được lập chỉ mục để truy vết CI và route.
+
+### Blob của dependency và điểm vào bổ sung
+
+- App/Windows.Tools.ps1 · blob `81a2e3958f73df9f7553bfcea41b4894189e87ac`
+- FixClone/Load-Ui.ps1 · blob `125367653b9fbe8581e6109eba03db18686bed6f`
+- App/Info.UI.ps1 · blob `ba9094d3f3120d6614de49a3656470cc2ebb6882`
+- App/MainWindow.xml · blob `8cba91c2f530ff6b109371ca1e87209266fc82ec`
+- App/TechMaster-Deploy.ps1 · blob `f77567b23703be4e977a65b82673284b6ffe0759`
+- .github/workflows/windows-smoke.yml · blob `326d382d07962641f8f773fc19272d61156b0d1d`

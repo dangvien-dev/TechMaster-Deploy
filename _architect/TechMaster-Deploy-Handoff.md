@@ -32,3 +32,16 @@ Thư mục _architect nằm ngoài whitelist updater theo source Assert-DeployPa
 - EXECUTION_VERIFIED: [CI push main 46498644363](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46498644363) success đúng SHA LAN baseline. Windows thật, Toshiba `0x000003eb` và độ phủ E2E còn cần bằng chứng.
 - Blocker: chưa đọc được file gốc hoặc xác nhận quyền ghi Project Sources. Hai tệp có trên repo là bản checkpoint phục vụ lần này. Handoff này được cập nhật ở nhánh tài liệu cục bộ.
 - NEXT LAN-01: nghiệm thu inventory B00 và đối chiếu Project Sources trước khi mở B01. Phase Gate HOLD. ARCH-02 / RV03-B01 tiếp tục theo NEXT và baseline riêng ở trên.
+
+### Architect review PR #17 — 01/12/2026
+
+- LAN-01 / RV01-B00 chưa nghiệm thu (0/9). Phase Gate HOLD. B01–B08 chưa mở. [Review GitHub](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17#pullrequestreview-6129646287) đăng dưới dạng COMMENT do GitHub giới hạn REQUEST_CHANGES trên PR của cùng tài khoản.
+- SOURCE_VERIFIED — Draft PR #17, head 498547cd1ac8ac1dc7918403d361e3874a156125, main/base 47e60088296aad8634c5867e7dbd0b516169dad6, version 2.2.31.0. Ba blob tài liệu khớp GitHub. 43 mục inventory khớp tree và số dòng tại baseline. PR chưa merge.
+- EXECUTION_VERIFIED — CI push 46498644363 thành công, log checkout đúng baseline. CI PR 46628770104 thành công theo truy vấn head của PR #17. Máy thật và căn nguyên Toshiba 0x000003eb vẫn UNVERIFIED.
+- NEXT LAN-01 — cập nhật dependency chung và blob SHA trong inventory (B00-R01), bản đồ mutation theo action (B00-R02), nguồn phạm vi Founder duyệt (B00-R03) và độ phủ Worker (B00-R04). Architect kiểm tra lại head đã sửa trước khi nghiệm thu. Project Sources chưa truy cập được bản gốc và chưa đồng bộ checkpoint.
+
+### B00-R1 — Hồ sơ xử lý finding
+
+- Đã lập [Finding Resolution Matrix và Lessons Learned](LAN-01-RV01-B00-R1.md), [Mutation Matrix](LAN-01-RV01-B00-Mutation-Matrix.md), cập nhật báo cáo và inventory. B00-R01–R04 vẫn OPEN, chờ Architect đánh giá lại trên head R1 của [Draft PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17).
+- FOUNDER-DECISION-LAN-01 xác nhận phạm vi roadmap qua chỉ thị R1 của Architect. Allowlist là phân rã kỹ thuật. Bằng chứng máy thật và đồng bộ Project Sources vẫn chưa xác nhận.
+- NEXT LAN-01: kiểm diff và CI đúng head R1, kiểm bằng chứng từng finding và ghi quyết định nghiệm thu. HOLD, B01–B08 chưa mở. ARCH-02 theo baseline và NEXT riêng ở trên.
