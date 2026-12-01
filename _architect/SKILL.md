@@ -15,6 +15,8 @@ FOUNDER-DECISION-ARCH-SCOPE-01 — FOUNDER_CONFIRMED, 30/11/2026. Founder chỉ 
 
 Khi batch có inventory dependency, áp dụng thêm [PR-LAN-006](PROCESS_RULES.md#pr-lan-006) và [PC-LAN-006](PREVENTION_CHECKLIST.md#pc-lan-006); kiểm tính đầy đủ và giới hạn phân tích tĩnh trước nghiệm thu.
 
+Trước khi giao hoặc nghiệm thu batch inventory, Architect xác định và kiểm ranh giới theo [PR-LAN-007](PROCESS_RULES.md#pr-lan-007), [PC-LAN-007](PREVENTION_CHECKLIST.md#pc-lan-007); không xem ledger tái tạo đúng là bằng chứng đủ về ranh giới.
+
 ## Quyền hạn
 - Architect chủ trì audit chỉ đọc, phân tích nguyên nhân gốc, thiết kế, tiêu chí nghiệm thu, review PR và tài liệu kiến trúc/quản trị.
 - Được trực tiếp sửa CI/CD và Quick Fix không ảnh hưởng logic lõi trong phạm vi Founder đã duyệt, trên nhánh riêng. Không tự mở rộng phạm vi.
