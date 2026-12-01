@@ -41,3 +41,27 @@ Audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`. Reviewed R3 head `c92
 | Help → version | `FixClone/DriverFix.ps1:177–180` → `Info.UI.ps1:3,31–48` → `Update.Core.ps1:56–63`. Root phiên bản và `version.txt` → đối tượng version → nhãn Help. Dùng `InfoWindow.xml` và `QuickGuide.md` ở Fix Driver. | Guard đường dẫn chạy trước đọc; thiếu file trả 0.0.0.0 nếu qua guard; version sai định dạng ném lỗi về Help caller. Review dừng tại helper version, không theo updater. |
 
 [Rà từng điểm loại trừ R3](R3-Boundary-Review.tsv) · [Các ranh giới loại trừ R4](Boundary-Exclusions.tsv).
+
+## Ánh xạ ledger theo PR-LAN-007
+
+Quyết định Founder `FOUNDER-DECISION-LAN-01` xác nhận B00.7. Chỉ thị Architect R4 xác định bốn nhóm và ranh giới trước khi bổ sung scope inventory. Áp dụng [quy định LL-LAN-007](../PROCESS_RULES.md#pr-lan-007) từ main `445805ffda297167129a4fe9f930aabecca41324`. Cột `matrix_section` của Candidates, NativeBindings và SharedViewEdges chỉ tới mục tương ứng trong matrix này. Site cụ thể, vị trí, blob, batch và lý do ở cùng hàng; cột category AST độc lập với boundary. Các cạnh chuyên biệt Printer Defaults, Bootstrap và Contracts nằm ở các mục trên.
+
+### Existing core flows
+
+Entry point B01/B02/B03/B04/B05/B06/B07 đi từ shell, UI Printer/LAN/Sharing hoặc entry Fix Driver sang worker, core và đường lỗi. Đối chiếu caller/callee theo dòng/blob trong [Candidates](Candidates.tsv), [Inventory R3](../LAN-01-RV01-B00-R3/Inventory.md) và [B00.7](../LAN-01-RV01-B00.md#b007--phạm-vi-đã-duyệt-của-b01b08). Dừng ở điểm dispatch động hoặc điều kiện host nếu source chỉ xác định tập đích. Lexical binding vẫn là ứng viên.
+
+### Windows and native
+
+Cmdlet Windows và P/Invoke là contract tại caller. [NativeBindings](NativeBindings.tsv) nối điểm gọi C# với khai báo và DLL theo blob. B03–B07 kiểm input, quyền, kết quả và lỗi tại wrapper trong ledger. Kiểm nghiệm hành vi máy thật và đường dispatch runtime vẫn UNVERIFIED.
+
+### Exclusions
+
+Căn cứ là B00.7 và quyết định ranh giới R4. [R3-Boundary-Review](R3-Boundary-Review.tsv) ghi từng site lịch sử và lý do dừng. Blob của caller vẫn truy được từ ledger cho cả mục ngoài ranh giới. Trong Defaults, cập nhật control ẩn là core; logic chọn app, browser/PDF và nghiệp vụ feature lân cận dừng tại điểm giao. Xem [Boundary Exclusions](Boundary-Exclusions.tsv).
+
+### Structural records
+
+Definition và catch là mốc cấu trúc, nên boundary là N/A kèm lý do. Các lời gọi trong definition/catch được phân loại theo từng site, kể cả catch của worker literal. Category kỹ thuật lịch sử của các mốc này vẫn giữ nguyên.
+
+### Provenance của đích build/runtime
+
+`update-source.json`, `App/Launcher.cs` và `App/Update.Core.ps1` có blob ở audit baseline, xem [Scope Inventory](Scope-Inventory.tsv). `release:update-package.json`, `release:TechMaster Deploy.exe` và `host:powershell.exe` dùng blob N/A vì là đầu ra phát hành hoặc executable của host. Caller, điều kiện và output nằm ở Contracts. [Windows CI R4 trước đó](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46661496779) là bằng chứng build theo head `7d96243`; chưa đối chiếu digest của package manifest hoặc launcher từ run đó với một lần chạy từ share. Chứng cứ runtime cụ thể của các đích này vẫn UNVERIFIED.

@@ -25,20 +25,22 @@ R4 kiểm catalog có phiên bản, kiểm blob tại baseline và chỉ đưa m
 | Danh mục | 81 mục. 78 blob khớp, gồm 37 AST, 37 boundary, 4 native. Ba đích runtime không có blob Git. |
 | AST | 5.748 bản ghi: 3.260 command, 1.757 member, 454 definition, 164 catch, 82 dot-source, 22 invoke, 9 import. Có 206 bản ghi trong catch. |
 | Category AST | 2.799 INTERNAL, 2.758 EXTERNAL, 83 WINDOWS_CMDLET, 53 OUT_OF_SCOPE, 33 NATIVE_API, 22 DYNAMIC. |
-| Nhóm kiến trúc ở các site AST | 5.297 CORE_DEPENDENCY, 258 CONTRACT_DEPENDENCY, 115 BOOTSTRAP_DEPENDENCY, 78 OUT_OF_SCOPE. |
+| Nhóm kiến trúc ở các site AST | 4.694 CORE_DEPENDENCY, 244 CONTRACT_DEPENDENCY, 114 BOOTSTRAP_DEPENDENCY, 78 OUT_OF_SCOPE và 618 mốc cấu trúc N/A. |
 | Phân loại 74 site loại trừ ở R3 | 3 core, 17 bootstrap, 2 contract, 52 vẫn ngoài phạm vi. R4 cũng ghi riêng các site Apps trong Defaults. Hai cột có mục đích riêng: ví dụ symbol `Open-DeployDefaultAppSettings` là INTERNAL về lexical nhưng OUT_OF_SCOPE về nghiệp vụ. |
 | Native | 44 call site, giữ blob và đường khai báo từ R3. Quan hệ với Windows là contract. |
 | XAML và source manifest | Đọc XML và kiểm 13 tên control Printer/Cleanup xuất hiện. Đọc JSON baseline, kiểm metadata version `2.2.31.0`, 191 mục có size và Git SHA đúng định dạng và không trùng path khi bỏ phân biệt hoa thường. Các kiểm này chưa chạy loader WPF hay staging Windows. |
 
-Đối chiếu với reviewed R4: `Scope.tsv` và `NativeBindings.tsv` khớp từng byte. Số lượng, thứ tự, vị trí và sáu category AST giữ nguyên trong `Candidates.tsv`. Chín site chuyển từ OUT_OF_SCOPE sang CORE_DEPENDENCY; các dòng receive và gọi view có thêm rationale. [Shared View Edges](SharedViewEdges.tsv) bổ sung ba cạnh có đối chiếu với dòng nguồn của baseline, gồm bàn giao snapshot, cập nhật property ngoài tập command AST và propagation tới catch/finally. Hai lần sinh bằng PowerShell 7.6.0 khớp từng byte cho cả bốn ledger.
+Đối chiếu phần view trước đồng bộ governance với reviewed R4 `7d96243`: `Scope.tsv` và `NativeBindings.tsv` khớp từng byte. Số lượng, thứ tự, vị trí và sáu category AST giữ nguyên trong `Candidates.tsv`. Chín site chuyển từ OUT_OF_SCOPE sang CORE_DEPENDENCY; các dòng receive và gọi view có thêm rationale. [Shared View Edges](SharedViewEdges.tsv) bổ sung ba cạnh có đối chiếu với dòng nguồn của baseline, gồm bàn giao snapshot, cập nhật property ngoài tập command AST và propagation tới catch/finally. Hai lần sinh bằng PowerShell 7.6.0 khớp từng byte cho cả bốn ledger.
 
-SHA-256:
+Đối chiếu lần đồng bộ PR #18/#19 với `e170d1d`: scope khớp từng byte; toàn bộ cạnh, vị trí, category AST và blob được giữ. Mapping thêm cột `matrix_section`; chỉ đổi boundary của definition/catch thành N/A. Xem [recurrence LL-LAN-007](Recurrence-Check.md#ll-lan-007--đối-chiếu-sau-đồng-bộ-governance).
+
+SHA-256 sau đồng bộ governance:
 
 ```text
 e86e9b782d6472e5c4330723379f96aa2efc3a77c2cdd0d40d5a2ab1a2f6bee9  Scope.tsv
-4f3a16fa833960a3b52b4c9d0b7670a8fbf1f6066ae3ce66aa37913d5d3e5249  Candidates.tsv
-f4020b043889b6a6d80bfc67e1649ed046e6765af025d92b9f982bcf2a620e52  NativeBindings.tsv
-0ec281174c8cfe60524220faec1933a8616c9eff765d26a6e9a9347750dfe8d6  SharedViewEdges.tsv
+fbd22653f610fdb0b387a224890b571c5dba765148fb0b1b02779f5a1b3af982  Candidates.tsv
+57063ac6c4ca100812da6479f5a4ca1485906efa2b6210843a5bd193d8f97086  NativeBindings.tsv
+5e703c974be995a4470e3dd9bf0218f7c1d3989f152fdd7ee4c48e14b87dae73  SharedViewEdges.tsv
 ```
 
 Coverage theo source nằm trong [Boundary Matrix](Dependency-Boundary-Matrix.md). Việc khớp định nghĩa chỉ chứng minh ứng viên lexical. Điểm chọn đích khi chạy gồm WPF event và FindName, scope worker/fixture, wrapper native, callback progress, payload nâng quyền và EXE/PowerShell. Lỗi thiết bị, quá trình ngắt I/O, race khi đóng window, trường hợp worker khởi chạy nhưng timer lỗi, máy thật và Project Sources gốc vẫn UNVERIFIED. R3 Windows CI là bằng chứng lịch sử cho đúng commit R3; CI R4 theo dõi ở [PR Checks](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17/checks).

@@ -20,3 +20,17 @@ Người rà nguồn/lập R4: Codex, 01/12/2026 (Asia/Saigon). Audit baseline `
 - SOURCE_VERIFIED trên baseline: L110 tạo snapshot; L154–155 chuyển kết quả cuối đến view; L13–26 cập nhật Browser/Pdf dù mode Printer/Cleanup ẩn card ở L123–132; L176–180 xử lý lỗi và phục hồi controls. Site logic chọn app mặc định vẫn ngoài nghiệp vụ đã duyệt.
 - EXECUTION_VERIFIED cho analyzer: so hai lần sinh bằng PowerShell 7.6.0, cả bốn ledger khớp. So với R4 đã review `7d96243f1d413b7591c427b3c8d76e3cd29e7747`, chín site đổi nhóm kiến trúc và ba cạnh dùng chung được ghi riêng. [Kết quả đối chiếu](Dependency-Coverage-Report.md).
 - Kiểm chứng runtime về exception khi bind/render từng control vẫn UNVERIFIED. Architect kiểm độc lập trước khi quyết định nghiệm thu. B00-R01 OPEN, B01 chưa mở, Phase Gate HOLD. Merge cần Founder phê duyệt. ARCH-02 giữ NEXT riêng RV03-B01 / TC-06B.
+
+## LL-LAN-007 — Đối chiếu sau đồng bộ governance
+
+[LL-LAN-007](../LESSONS_LEARNED.md) → [PR-LAN-007](../PROCESS_RULES.md#pr-lan-007) → [PC-LAN-007](../PREVENTION_CHECKLIST.md#pc-lan-007), từ PR #19 tại main `445805ffda297167129a4fe9f930aabecca41324`.
+
+| Bước checklist | Kết quả tại audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6` |
+|---|---|
+| 007 quyết định trước inventory | SOURCE_VERIFIED trong hồ sơ: Founder duyệt phạm vi B00.7, Architect xác định ranh giới khi giao R4, gồm Printer/Cleanup, bootstrap và các contract. Apps và Update Engine dừng ở điểm giao. |
+| 006 coverage scan | EXECUTION_VERIFIED bởi Executor thay thế: generator PowerShell 7.6.0 trên audit baseline, giữ scope 78 blob và ba contract build/host. Kết quả kiểm độc lập về tái tạo trước sync vẫn REPORTED theo checkpoint Architect. |
+| Phân loại kép và mapping | 5.748 hàng AST có category kỹ thuật riêng. 5.130 site có boundary thuộc bốn nhóm; 618 mốc cấu trúc N/A có lý do. Mỗi hàng AST, 44 call site native và ba cạnh view có `matrix_section` trỏ vào [Boundary Matrix](Dependency-Boundary-Matrix.md#ánh-xạ-ledger-theo-pr-lan-007). |
+| Xử lý chênh lệch | Rà lại toàn bộ 74 site loại trừ lịch sử, gồm ví dụ `Info.UI.ps1` → `Get-DeployVersion` có category OUT_OF_SCOPE và boundary CONTRACT. Chín site xử lý view ẩn giữ CORE. Source nằm ngoài phạm vi vẫn ghi blob/căn cứ; package manifest, EXE và PowerShell host có blob N/A kèm lý do và hợp đồng. Thiếu digest/log runtime phù hợp vẫn UNVERIFIED, không suy diễn từ build. |
+| Independent review | Architect đã SOURCE_VERIFIED phần bổ sung view tại `e170d1d`. Head sau đồng bộ cần Architect rà lại diff, tái tạo ledger, đối chiếu Boundary Matrix, Coverage Report và Windows CI trước khi quyết định nghiệm thu. PC-LAN-007 chưa PASS ở mức closure. |
+
+Phase Gate **HOLD**. B00-R01 **OPEN**, B00 chưa nghiệm thu, B01 chưa mở. Founder duyệt merge.

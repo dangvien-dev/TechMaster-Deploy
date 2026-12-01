@@ -88,6 +88,25 @@ def architecture(row, scope, reviewed):
             else scope[file]["boundary"]), "In-scope site or lexical supporting operation."
 
 
+def matrix_section(row):
+    """Map each candidate to the boundary or evidence section that governs it."""
+    if row["boundary"] == "N/A":
+        return "structural-records"
+    if row["boundary"] == "OUT_OF_SCOPE":
+        return "exclusions"
+    if row["boundary"] == "BOOTSTRAP_DEPENDENCY":
+        return "bootstrap"
+    if row["category"] in {"WINDOWS_CMDLET", "NATIVE_API"}:
+        return "windows-and-native"
+    if row["boundary"] == "CONTRACT_DEPENDENCY":
+        return "contracts"
+    if row["file"] in {"App/Defaults.UI.ps1", "App/Defaults.Core.ps1"} or (
+        row["file"] == "App/TechMaster-Deploy.ps1" and row["line"] in {17, 119, 120}
+    ):
+        return "printer-defaults"
+    return "existing-core-flows"
+
+
 def shared_view_edges(engine, scope, candidates):
     """Record adjacent calls, property writes, and error flow absent from the command AST."""
     path = "App/Defaults.UI.ps1"
@@ -114,7 +133,8 @@ def shared_view_edges(engine, scope, candidates):
             raise ValueError(f"Shared-view call missing: {path}:{line} {callee}")
 
     defaults = dict(file=path, blob=blob, batch="B07",
-                    boundary="CORE_DEPENDENCY", modes="Printer/Cleanup/Apps")
+                    boundary="CORE_DEPENDENCY", modes="Printer/Cleanup/Apps",
+                    matrix_section="printer-defaults")
     return [
         dict(defaults, lines="110,154-155", caller="Timer after Receive-DeployWork",
              callee="Set-DeployDefaultsView",
@@ -173,6 +193,9 @@ def main():
                 raise ValueError(f"Historical site target changed: {site(row)}")
             seen.add(site(previous))
         boundary, rationale = architecture(row, scope, previous)
+        if row["kind"] in {"definition", "catch"}:
+            boundary = "N/A"
+            rationale = "Structural anchor; dependency calls inside it are mapped separately."
         row.update(boundary=boundary, boundary_rationale=rationale,
                    callee_locations=locations, callee_blobs=";".join(
                        blobs[path] for location in locations.split(";")
@@ -180,6 +203,7 @@ def main():
                    blob=blobs[row["file"]],
                    batch="B03/B06/B07" if row["file"] == "App/Defaults.UI.ps1" else engine.batches(row["file"]),
                    disposition=disposition)
+        row["matrix_section"] = matrix_section(row)
         result.append(row)
     if seen != historical_out:
         raise ValueError("One or more reviewed R3 sites are missing in R4")
@@ -198,8 +222,9 @@ def main():
     shared = shared_view_edges(engine, scope, result)
     engine.write_table(args.output / "SharedViewEdges.tsv", tuple(shared[0]), shared)
     engine.write_table(args.output / "Candidates.tsv", tuple(result[0]), result)
-    engine.write_table(args.output / "NativeBindings.tsv", (*native[0], "boundary"),
-                       [dict(row, boundary="CONTRACT_DEPENDENCY") for row in native])
+    engine.write_table(args.output / "NativeBindings.tsv", (*native[0], "boundary", "matrix_section"),
+                       [dict(row, boundary="CONTRACT_DEPENDENCY", matrix_section="windows-and-native")
+                        for row in native])
     engine.write_table(args.output / "Scope.tsv", tuple(next(iter(scope.values()))), scope.values())
     print("Scope:", Counter(row["method"] for row in scope.values()))
     print("AST:", len(result), Counter(row["kind"] for row in result))

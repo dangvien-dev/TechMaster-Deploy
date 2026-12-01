@@ -16,6 +16,8 @@ FOUNDER_CONFIRMED: [FOUNDER-DECISION-LAN-LESSONS-01](AGENT-GOVERNANCE.md#founder
 
 FOUNDER_CONFIRMED: [FOUNDER-DECISION-LAN-LESSONS-02](AGENT-GOVERNANCE.md#founder-decision-lan-lessons-02). Áp dụng LL-LAN-006 / PR-LAN-006 / PC-LAN-006 khi kiểm kê dependency; nguồn review R2 của PR #17, B00-R01 còn OPEN. Không thay đổi audit baseline hay NEXT của ARCH-02; checkpoint LAN mới nhất xem PR #17.
 
+FOUNDER_CONFIRMED: [FOUNDER-DECISION-LAN-LESSONS-03](AGENT-GOVERNANCE.md#founder-decision-lan-lessons-03). Áp dụng LL-LAN-007 / PR-LAN-007 / PC-LAN-007 trước khi giao và nghiệm thu inventory dependency. LAN-01 R3 tái tạo ledger theo báo cáo độc lập (REPORTED trong phiên cập nhật governance); B00-R01 vẫn OPEN, NEXT R4 hoàn thiện Dependency Boundary Matrix theo quyết định Architect. Xác minh head mới nhất PR #17; không mở B01 và không đổi baseline/NEXT ARCH-02. Phase Gate HOLD.
+
 ## LAN-01 / RV01-B00 — NEXT
 
 Architect kiểm diff, CI đúng head R1 và bằng chứng từng finding B00-R01–R04, rồi ghi quyết định nghiệm thu riêng. Xem [checkpoint R1 ghim theo head](https://github.com/dangvien-dev/TechMaster-Deploy/blob/35d050988826380a5777ae359567c0fcad04b02d/_architect/TechMaster-Deploy-Handoff.md#b00-r1--hồ-sơ-xử-lý-finding) và xác minh head mới nhất của [Draft PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17) khi tiếp tục. Phase Gate HOLD. B01–B08 chưa mở. ARCH-02 tiếp tục theo baseline và NEXT riêng bên dưới.
@@ -85,3 +87,10 @@ Checkpoint LAN hiện hành. Reviewed head R3 `c92bb8ded28e9227f1e10647d6081240d
 - EXECUTION_VERIFIED — [Coverage R4](LAN-01-RV01-B00-R4/Dependency-Coverage-Report.md) ghi bước tái tạo bằng PowerShell 7.6.0 trên audit baseline, 5.748 site AST, 74 quyết định loại trừ lịch sử và 44 site native. Project Sources gốc và hành vi máy thật vẫn UNVERIFIED.
 - Phase Gate **HOLD**. B00-R01 **OPEN**, B00 chưa nghiệm thu. B00-R02/R03/R04 giữ **CLOSED** theo review trước. B01–B08 chưa mở. [Resolution](LAN-01-RV01-B00-R4/Finding-Resolution-Matrix.md) · [Recurrence](LAN-01-RV01-B00-R4/Recurrence-Check.md).
 - NEXT LAN-01 — reviewer độc lập xác minh artifact R4 và CI đúng head, đối chiếu ranh giới B00.7, sau đó quyết định B00-R01 và B00. Giữ baseline và NEXT riêng của ARCH-02.
+
+### Checkpoint Architect — R4 sau đồng bộ PR #18/#19
+
+- PR #17 được Architect xác minh OPEN, chưa merge, có xung đột trước đồng bộ, tại head `e170d1dbafc2adff0814a95b68e0238e6db7aeab`. Nhánh tài liệu đã tích hợp governance main `445805ffda297167129a4fe9f930aabecca41324`. Head mới là commit chứa checkpoint này. Audit baseline LAN giữ `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`.
+- Architect SOURCE_VERIFIED cạnh view dùng chung tại e170d1d. Hai lần tái chạy ledger trước đó vẫn REPORTED đối với Architect. Bản đồng bộ lưu [recurrence LL-LAN-007](LAN-01-RV01-B00-R4/Recurrence-Check.md) và mapping ledger; kiểm độc lập và [Windows CI theo head mới](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17/checks) là bằng chứng riêng. Project Sources chưa đồng bộ.
+- NEXT LAN-01: Architect kiểm đúng head, mapping, bằng chứng thực thi và CI trước quyết định nghiệm thu. B00-R01 **OPEN**; B00 chưa nghiệm thu; B01 chưa mở; Phase Gate **HOLD**. Founder duyệt merge.
+- ARCH-02 giữ baseline `057b1ff264302adad25b31d7224727870318d85e`, NEXT **RV03-B01 / TC-06B**. B02 chưa mở.
