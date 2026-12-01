@@ -41,3 +41,62 @@ ARCH-01 MERGED (PR #12); ARCH-02 OPEN; ARCH-03 OPEN Worker Runspace Lifecycle; A
 Windows PowerShell 5.1, WPF/STA, UTF-8 BOM + LF; DESIGN.md, RELEASING.md, metadata và index gates. Không sửa lõi, commit main hoặc merge thiếu phê duyệt. Phân biệt SOURCE_VERIFIED, EXECUTION_VERIFIED, INHERITED, REPORTED, UNVERIFIED và FOUNDER_CONFIRMED. CI xanh không nâng Phase Gate.
 PR #11 head 1d3c0fa537a6249922c9415928bcaa9b5e6c1587; merge f266002e641fe930aac647e1812778ac206f4295; CI 46347616826. PR #12 CI main lịch sử 46352225664; sync job 141628706279 theo hồ sơ kế thừa.
 Thư mục _architect nằm ngoài whitelist updater theo source Assert-DeployPath và Build-UpdateIndex.ps1; chưa chạy gate trên nhánh tài liệu.
+
+## LAN-01 / RV01-B00 — checkpoint ngày 01/12/2026
+
+- FOUNDER_CONFIRMED: Founder phê duyệt LAN-01 và yêu cầu bắt đầu B00. Báo cáo [B00](LAN-01-RV01-B00.md) và [inventory có dòng/SHA](LAN-01-RV01-B00-Inventory.md) đã lập, chờ nghiệm thu. B01–B08 chưa mở.
+- SOURCE_VERIFIED: LAN baseline main `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`. [PR #14](https://github.com/dangvien-dev/TechMaster-Deploy/pull/14) đã merge tại SHA trên, head `979711ef335315d09abd9f90a3992dad34e79b0a`, [CI PR success](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46497380632). PR #15 và #16 đang mở, CI đúng head ghi trong báo cáo.
+- EXECUTION_VERIFIED: [CI push main 46498644363](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46498644363) success đúng SHA LAN baseline. Windows thật, Toshiba `0x000003eb` và độ phủ E2E còn cần bằng chứng.
+- Blocker: chưa đọc được file gốc hoặc xác nhận quyền ghi Project Sources. Hai tệp có trên repo là bản checkpoint phục vụ lần này. Handoff này được cập nhật ở nhánh tài liệu cục bộ.
+- NEXT LAN-01: nghiệm thu inventory B00 và đối chiếu Project Sources trước khi mở B01. Phase Gate HOLD. ARCH-02 / RV03-B01 tiếp tục theo NEXT và baseline riêng ở trên.
+
+### Architect review PR #17 — 01/12/2026
+
+- LAN-01 / RV01-B00 chưa nghiệm thu (0/9). Phase Gate HOLD. B01–B08 chưa mở. [Review GitHub](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17#pullrequestreview-6129646287) đăng dưới dạng COMMENT do GitHub giới hạn REQUEST_CHANGES trên PR của cùng tài khoản.
+- SOURCE_VERIFIED — Draft PR #17, head 498547cd1ac8ac1dc7918403d361e3874a156125, main/base 47e60088296aad8634c5867e7dbd0b516169dad6, version 2.2.31.0. Ba blob tài liệu khớp GitHub. 43 mục inventory khớp tree và số dòng tại baseline. PR chưa merge.
+- EXECUTION_VERIFIED — CI push 46498644363 thành công, log checkout đúng baseline. CI PR 46628770104 thành công theo truy vấn head của PR #17. Máy thật và căn nguyên Toshiba 0x000003eb vẫn UNVERIFIED.
+- NEXT LAN-01 — cập nhật dependency chung và blob SHA trong inventory (B00-R01), bản đồ mutation theo action (B00-R02), nguồn phạm vi Founder duyệt (B00-R03) và độ phủ Worker (B00-R04). Architect kiểm tra lại head đã sửa trước khi nghiệm thu. Project Sources chưa truy cập được bản gốc và chưa đồng bộ checkpoint.
+
+### B00-R1 — Hồ sơ xử lý finding
+
+- Đã lập [Finding Resolution Matrix và Lessons Learned](LAN-01-RV01-B00-R1.md), [Mutation Matrix](LAN-01-RV01-B00-Mutation-Matrix.md), cập nhật báo cáo và inventory. B00-R01–R04 vẫn OPEN, chờ Architect đánh giá lại trên head R1 của [Draft PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17).
+- FOUNDER-DECISION-LAN-01 xác nhận phạm vi roadmap qua chỉ thị R1 của Architect. Allowlist là phân rã kỹ thuật. Bằng chứng máy thật và đồng bộ Project Sources vẫn chưa xác nhận.
+- NEXT LAN-01: kiểm diff và CI đúng head R1, kiểm bằng chứng từng finding và ghi quyết định nghiệm thu. HOLD, B01–B08 chưa mở. ARCH-02 theo baseline và NEXT riêng ở trên.
+
+### B00-R2 — Recurrence Resolution
+
+- Governance main `1193852711759a665cfcf1e3c6d4aee411e90e01` sau PR #15. Audit baseline LAN `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`. Diff baseline → main chỉ gồm tám tệp `_architect`. Handoff là tệp chung duy nhất giữa hai diff. Mô phỏng hợp nhất ba chiều cho handoff ghép được mà vẫn giữ phần quản trị, checkpoint LAN và NEXT ARCH-02.
+- [B00-R2 Resolution Matrix và Recurrence Check](LAN-01-RV01-B00-R2.md), [Inventory](LAN-01-RV01-B00-Inventory.md#r2--đối-chiếu-dependency-cấp-hàm) và [Mutation Matrix](LAN-01-RV01-B00-Mutation-Matrix.md#r2--thứ-tự-thay-đổi-theo-source) chờ Architect tái nghiệm thu trên head R2 của [Draft PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17).
+- NEXT LAN-01: đối chiếu hai finding OPEN và CI theo head R2. B00-R03/R04 giữ CLOSED theo review R1. Phase Gate HOLD. B01–B08 chưa mở. ARCH-02 / RV03-B01 tiếp tục với baseline và NEXT riêng ở trên. Đối chiếu Project Sources vẫn chưa xác minh.
+
+## LAN-01 / RV01-B00-R3 — NEXT
+
+Checkpoint LAN hiện hành. Mục NEXT R1 ở trên và các mục R1/R2 ngay trước checkpoint này là lịch sử.
+
+- Phase Gate **HOLD**. B00 chưa nghiệm thu. B00-R01 **OPEN**. B00-R02 **CLOSED** theo R2, B00-R03/R04 **CLOSED** theo R1. B01–B08 chưa mở.
+- SOURCE_VERIFIED — Audit baseline LAN `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`. Governance main `150e7c354e91ae31d90dff78aa4f2bbaf8f4c3a6` gồm PR #18. Reviewed head của [PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17) là `a450ac5c5a6aa8138452cd1bf643e09124c5ebcd`. [Review R2](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17#pullrequestreview-6130028993).
+- EXECUTION_VERIFIED — [CI PR Windows R2](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46632457888) PASS theo GitHub Checks. R3 chạy bộ phân tích AST trên Linux, xác minh 52 blob, phân loại 5.562 bản ghi AST và đối chiếu 44 call site native. [Inventory R3](LAN-01-RV01-B00-R3/Inventory.md) · [Coverage](LAN-01-RV01-B00-R3/Dependency-Coverage-Report.md).
+- [Finding Resolution Matrix](LAN-01-RV01-B00-R3/Finding-Resolution-Matrix.md) · [Recurrence Check](LAN-01-RV01-B00-R3/Recurrence-Check.md). LL-LAN-001 đạt ở kiểm tra hồ sơ R3 cục bộ. LL-LAN-005 vẫn UNVERIFIED cho chính hồ sơ R3 trên remote. Project Sources gốc, Windows CI của R3 và test máy thật vẫn UNVERIFIED.
+- NEXT LAN-01 — Architect đọc lại artifact từ remote ở đúng head, tái tạo ledger, đối chiếu các cạnh Init/catch, A4 và ranh giới động, kiểm CI đúng head rồi quyết định B00-R01 và nghiệm thu B00. ARCH-02 tiếp tục theo baseline và NEXT riêng bên dưới.
+
+## LAN-01 / RV01-B00-R4 — NEXT
+
+Checkpoint LAN hiện hành. Reviewed head R3 `c92bb8ded28e9227f1e10647d6081240dc375f89` tại [PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17). Audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`, governance main `150e7c354e91ae31d90dff78aa4f2bbaf8f4c3a6`, version `2.2.31.0`. R4 head là commit chứa checkpoint này. Theo dõi [CI theo head PR](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17/checks).
+
+- SOURCE_VERIFIED — [Dependency Boundary Matrix](LAN-01-RV01-B00-R4/Dependency-Boundary-Matrix.md) ghi Printer/Cleanup, bootstrap và contract theo bốn nhóm kiến trúc. [Scope Inventory](LAN-01-RV01-B00-R4/Scope-Inventory.md) ghim các blob và nêu điểm dừng; Apps và ARCH-02 Update Engine giữ ở ranh giới.
+- EXECUTION_VERIFIED — [Coverage R4](LAN-01-RV01-B00-R4/Dependency-Coverage-Report.md) ghi bước tái tạo bằng PowerShell 7.6.0 trên audit baseline, 5.748 site AST, 74 quyết định loại trừ lịch sử và 44 site native. Project Sources gốc và hành vi máy thật vẫn UNVERIFIED.
+- Phase Gate **HOLD**. B00-R01 **OPEN**, B00 chưa nghiệm thu. B00-R02/R03/R04 giữ **CLOSED** theo review trước. B01–B08 chưa mở. [Resolution](LAN-01-RV01-B00-R4/Finding-Resolution-Matrix.md) · [Recurrence](LAN-01-RV01-B00-R4/Recurrence-Check.md).
+- NEXT LAN-01 — reviewer độc lập xác minh artifact R4 và CI đúng head, đối chiếu ranh giới B00.7, sau đó quyết định B00-R01 và B00. Giữ baseline và NEXT riêng của ARCH-02.
+
+### Checkpoint Architect — R4 sau đồng bộ PR #18/#19
+
+- PR #17 được Architect xác minh OPEN, chưa merge, có xung đột trước đồng bộ, tại head `e170d1dbafc2adff0814a95b68e0238e6db7aeab`. Nhánh tài liệu đã tích hợp governance main `445805ffda297167129a4fe9f930aabecca41324`. Head mới là commit chứa checkpoint này. Audit baseline LAN giữ `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`.
+- Architect SOURCE_VERIFIED cạnh view dùng chung tại e170d1d. Hai lần tái chạy ledger trước đó vẫn REPORTED đối với Architect. Bản đồng bộ lưu [recurrence LL-LAN-007](LAN-01-RV01-B00-R4/Recurrence-Check.md) và mapping ledger; kiểm độc lập và [Windows CI theo head mới](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17/checks) là bằng chứng riêng. Project Sources chưa đồng bộ.
+- NEXT LAN-01: Architect kiểm đúng head, mapping, bằng chứng thực thi và CI trước quyết định nghiệm thu. B00-R01 **OPEN**; B00 chưa nghiệm thu; B01 chưa mở; Phase Gate **HOLD**. Founder duyệt merge.
+- ARCH-02 giữ baseline `057b1ff264302adad25b31d7224727870318d85e`, NEXT **RV03-B01 / TC-06B**. B02 chưa mở.
+
+### Bổ sung R4 — lỗi tiến độ Cleanup trước Receive
+
+Architect xác nhận đường Browser/Pdf tại L155 và yêu cầu ghi riêng L150 sau review head `4694900235961092d43ed79c0a0f7608b1875547`. [Boundary Matrix](LAN-01-RV01-B00-R4/Dependency-Boundary-Matrix.md#printer-defaults) và [recurrence](LAN-01-RV01-B00-R4/Recurrence-Check.md) ghi đường thoát lỗi trước try/finally và điểm giao Dispatcher. Hành vi Windows UNVERIFIED. Architect đã đọc Project Sources và lưu bản handoff thay thế theo checkpoint; việc đồng bộ Project Sources vẫn chờ thực hiện.
+
+NEXT LAN-01: Architect đối chiếu ledger, source và CI của commit chứa bổ sung này trước quyết định nghiệm thu. B00-R01 OPEN, B00 chưa nghiệm thu, B01 chưa mở, Phase Gate HOLD. Merge cần Founder phê duyệt. ARCH-02 giữ baseline `057b1ff264302adad25b31d7224727870318d85e` và NEXT **RV03-B01 / TC-06B**.

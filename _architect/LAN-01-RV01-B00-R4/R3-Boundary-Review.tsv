@@ -1,0 +1,75 @@
+file	line	column	kind	context	callee	boundary	rationale
+App/Info.UI.ps1	3	1	dot-source		App/Update.Core.ps1	CONTRACT_DEPENDENCY	Help version lookup through Update.Core.
+App/Info.UI.ps1	36	76	command		Get-DeployVersion	CONTRACT_DEPENDENCY	Help version lookup through Update.Core.
+App/TechMaster-Deploy.ps1	15	1	dot-source		App/CustomApps.UI.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	17	1	dot-source		App/Defaults.UI.ps1	CORE_DEPENDENCY	Printer Defaults import or direct Printer/Cleanup entry.
+App/TechMaster-Deploy.ps1	28	1	dot-source		App/Overview.Core.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	29	1	dot-source		App/Overview.UI.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	30	1	dot-source		App/AV.Repair.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	31	1	dot-source		App/AV.Repair.UI.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	32	1	dot-source		App/Report.Identity.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	33	1	dot-source		App/Logo.Preview.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	34	1	dot-source		App/LicenseConfirmation.UI.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	35	1	dot-source		App/Startup.UI.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	58	1	dot-source		App/Deploy.Actions.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	78	5	command		Set-DeployOverviewBusy	OUT_OF_SCOPE	feature-overview: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	79	47	dot-source	worker:79	App/Overview.Core.ps1	OUT_OF_SCOPE	feature-overview: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	79	56	command	worker:79	Get-DeployOverviewSnapshot	OUT_OF_SCOPE	feature-overview: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	83	9	command	scriptblock:79	Set-DeployOverviewView	OUT_OF_SCOPE	feature-overview: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	109	47	command	scriptblock:109	Request-DeployUpdateNotification	OUT_OF_SCOPE	feature-updater: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	112	55	command	scriptblock:112	Show-DeployUpdater	OUT_OF_SCOPE	feature-updater: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	113	32	command	scriptblock:113	Start-Tool	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	114	150	command	scriptblock:114	Start-Tool	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	117	28	command	scriptblock:117	Start-Tool	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	118	26	command	scriptblock:118	Start-Tool	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	119	27	command	scriptblock:119	Show-DeployDefaults	CORE_DEPENDENCY	Printer Defaults import or direct Printer/Cleanup entry.
+App/TechMaster-Deploy.ps1	120	33	command	scriptblock:120	Show-DeployDefaults	CORE_DEPENDENCY	Printer Defaults import or direct Printer/Cleanup entry.
+App/TechMaster-Deploy.ps1	123	30	command	scriptblock:123	Show-DeployDefaults	OUT_OF_SCOPE	Apps mode business logic belongs to default application configuration.
+App/TechMaster-Deploy.ps1	133	41	command	scriptblock:132	Format-DeployOverviewText	OUT_OF_SCOPE	feature-overview: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	138	28	command	scriptblock:138	Start-Tool	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	171	21	dot-source	worker:171	FixClone/UltraViewer.Diagnostics.ps1	OUT_OF_SCOPE	feature-remote-support: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	171	37	command	worker:171	Format-UltraViewerDiagnostic	OUT_OF_SCOPE	feature-remote-support: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	171	67	command	worker:171	Get-UltraViewerDiagnostic	OUT_OF_SCOPE	feature-remote-support: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	211	22	command	scriptblock:205	Get-AvRunningScan	OUT_OF_SCOPE	feature-av: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	227	99	dot-source	worker:227	App/AV.Diagnostics.ps1	OUT_OF_SCOPE	feature-av: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	227	125	command	worker:227	Get-AvDiagnostic	OUT_OF_SCOPE	feature-av: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	227	184	command	worker:227	Format-AvDiagnostic	OUT_OF_SCOPE	feature-av: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	251	36	command	scriptblock:248	New-DeployAvRepairWindow	OUT_OF_SCOPE	feature-av: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	278	35	command	scriptblock:278	Start-Tool	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	284	35	command	scriptblock:284	Start-Tool	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	285	25	command	scriptblock:285	Start-OfficeCleanup	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	286	34	command	scriptblock:286	Start-Tool	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	301	29	command		Get-DeployLogoPreview	OUT_OF_SCOPE	feature-report: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	316	9	command	scriptblock:314	Remove-DeployReportLogo	OUT_OF_SCOPE	feature-report: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	322	5	command		Save-DeployReportIdentity	OUT_OF_SCOPE	feature-report: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	332	5	command	scriptblock:330	Reset-DeployReportIdentity	OUT_OF_SCOPE	feature-report: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	362	1	dot-source	worker:360	BienBan/LicenseConfirmation.Core.ps1	OUT_OF_SCOPE	feature-report: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	363	1	command	worker:360	Get-DeployConfirmationSnapshot	OUT_OF_SCOPE	feature-report: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	367	17	command	scriptblock:364	New-DeployLicenseConfirmationWindow	OUT_OF_SCOPE	feature-report: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	382	22	command	scriptblock:382	Update-OffInfo	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	389	35	command	scriptblock:389	Update-OffInfo	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	389	72	command	scriptblock:389	Update-OffInfo	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	389	109	command	scriptblock:389	Update-OffInfo	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	393	63	command	scriptblock:390	Finish-ODT	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	397	20	command	scriptblock:397	Start-ODT	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	397	64	command	scriptblock:397	Start-ODT	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	397	110	command	scriptblock:397	Start-ODT	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	398	30	command	scriptblock:398	Start-OfficeCleanup	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	401	1	command		Update-OffInfo	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	406	11	command	scriptblock:402	Complete-MediaCreationTool	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	412	25	command	scriptblock:412	Start-MediaCreationTool	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	412	81	command	scriptblock:412	Start-MediaCreationTool	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	418	30	command	scriptblock:418	Open-WindowsOldCleanup	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	419	31	command	scriptblock:419	Set-ExplorerMenuChoice	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	420	31	command	scriptblock:420	Set-ExplorerMenuChoice	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	425	56	dot-source	worker:425	App/Deploy.Actions.ps1	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	425	68	command	worker:425	Start-WindowsSetup	OUT_OF_SCOPE	feature-deployment: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	427	1	dot-source		App/BasicApps.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	431	23	command		Get-DeployBasicApps	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	441	8	command	scriptblock:440	Show-DeployCustomApps	OUT_OF_SCOPE	feature-custom-apps: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	444	35	command	scriptblock:444	Start-BasicApps	OUT_OF_SCOPE	feature-custom-apps: feature handler or worker outside B00.7.
+App/TechMaster-Deploy.ps1	447	1	dot-source		App/Update.Notifications.UI.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	448	1	dot-source		App/Update-UI.ps1	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	457	69	command	scriptblock:457	Start-DeployUpdateNotifications	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	467	1	command		Wait-DeployUpdaterBeforeShow	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
+App/TechMaster-Deploy.ps1	471	5	command		Stop-DeployUpdateProbe	BOOTSTRAP_DEPENDENCY	Shell import, initialization, ContentRendered, pre-show wait or close cleanup.
