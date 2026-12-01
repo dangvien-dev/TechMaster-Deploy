@@ -1,0 +1,6 @@
+# ARCH-GOV-03 handoff addendum — 2026-12-01
+Read with TechMaster-Deploy-Handoff.md and SKILL.md. This addendum updates MCP status only; it does not replace the historical handoff or alter ARCH-02 NEXT.
+FOUNDER_CONFIRMED: design and inventory approved. SOURCE_VERIFIED: main 47e60088296aad8634c5867e7dbd0b516169dad6, version 2.2.31.0; PR15 open/mergeable, head d2f62f2fdab39b72a4b2571734d483cbc5fe7d31; PR CI 46499439524 success. Main push CI not verified. Desktop Commander device list empty. Context7 connection and Serena compatibility unverified.
+MCP-01 inventory complete for available connectors; MCP-02 blocked; MCP-03 pending; MCP-04 draft spec committed f5e867b62994ef486198009d565f127bf9f9edc9; MCP-05 threat model drafted, independent review pending; MCP-06 benchmark plan only; MCP-07 pending.
+Design decisions proposed: separate repository, stdio, read-only, no run_validation in MVP, six bounded tools, 20% benchmark target subject to approval. No runtime implementation or tests.
+NEXT: review PR15 and MCP spec; obtain separate merge approval, reconcile addendum into canonical handoff after PR15; connect isolated Windows lab; approve implementation scope for Claude. No Gemini assignment. Phase HOLD; B01 not accepted; no B02. No changes to Project Sources. Addendum chosen to avoid concurrent edits to PR15 handoff.
