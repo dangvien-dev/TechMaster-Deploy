@@ -45,3 +45,9 @@ Thư mục _architect nằm ngoài whitelist updater theo source Assert-DeployPa
 - Đã lập [Finding Resolution Matrix và Lessons Learned](LAN-01-RV01-B00-R1.md), [Mutation Matrix](LAN-01-RV01-B00-Mutation-Matrix.md), cập nhật báo cáo và inventory. B00-R01–R04 vẫn OPEN, chờ Architect đánh giá lại trên head R1 của [Draft PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17).
 - FOUNDER-DECISION-LAN-01 xác nhận phạm vi roadmap qua chỉ thị R1 của Architect. Allowlist là phân rã kỹ thuật. Bằng chứng máy thật và đồng bộ Project Sources vẫn chưa xác nhận.
 - NEXT LAN-01: kiểm diff và CI đúng head R1, kiểm bằng chứng từng finding và ghi quyết định nghiệm thu. HOLD, B01–B08 chưa mở. ARCH-02 theo baseline và NEXT riêng ở trên.
+
+### B00-R2 — Recurrence Resolution
+
+- Governance main `1193852711759a665cfcf1e3c6d4aee411e90e01` sau PR #15. Audit baseline LAN `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`. Diff baseline → main chỉ gồm tám tệp `_architect`. Handoff là tệp chung duy nhất giữa hai diff. Mô phỏng hợp nhất ba chiều cho handoff ghép được mà vẫn giữ phần quản trị, checkpoint LAN và NEXT ARCH-02.
+- [B00-R2 Resolution Matrix và Recurrence Check](LAN-01-RV01-B00-R2.md), [Inventory](LAN-01-RV01-B00-Inventory.md#r2--đối-chiếu-dependency-cấp-hàm) và [Mutation Matrix](LAN-01-RV01-B00-Mutation-Matrix.md#r2--thứ-tự-thay-đổi-theo-source) chờ Architect tái nghiệm thu trên head R2 của [Draft PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17).
+- NEXT LAN-01: đối chiếu hai finding OPEN và CI theo head R2. B00-R03/R04 giữ CLOSED theo review R1. Phase Gate HOLD. B01–B08 chưa mở. ARCH-02 / RV03-B01 tiếp tục với baseline và NEXT riêng ở trên. Đối chiếu Project Sources vẫn chưa xác minh.
