@@ -2,6 +2,13 @@
 
 Cập nhật 01/12/2026. Bản checkpoint quản trị trên repo; hồ sơ lịch sử đầy đủ và bằng chứng RV03 vẫn cần đối chiếu trong Project Sources.
 
+## Checkpoint hiện hành — LAN-01 / RV01-B01
+
+- **FOUNDER_CONFIRMED** — Founder duyệt mở B01. B00 ACCEPTED trong phạm vi kiểm kê nguồn. B00-R01 CLOSED trong phạm vi đó. Phase Gate HOLD.
+- **SOURCE_VERIFIED** — [PR #17](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17) đã squash merge tại `239d74051e342380b0896662a0eed4e098b35edf`; head `d6224eb0452f7d09b43a6635c52a76b9786e88d2`, version 2.2.31.0. [CI PR](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46667684686) và [CI push main](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46668684260) success trên đúng SHA.
+- **NEXT LAN-01** — thực hiện [chỉ thị B01](LAN-01-RV01-B01-DIRECTIVE.md) trên baseline audit `47e60088296aad8634c5867e7dbd0b516169dad6`; chờ Claude Code nộp bằng chứng để Architect review. Project Sources chưa cập nhật trực tiếp. Khả năng WPF phục hồi ở tick sau lỗi tiến độ vẫn UNVERIFIED.
+- **NEXT ARCH-02** — RV03-B01 / TC-06B, baseline `057b1ff264302adad25b31d7224727870318d85e`. Các checkpoint LAN B00 bên dưới là lịch sử.
+
 ## Quyết định hiện hành
 FOUNDER_CONFIRMED: ba quyết định CONTEXT-BUDGET-01, AGENT-ALLOCATION-01, AGENT-RECOVERY-01 theo [AGENT-GOVERNANCE.md](AGENT-GOVERNANCE.md). Đọc cùng [SKILL.md](SKILL.md) khi bootstrap. Claude Code là Lead Developer và Primary Executor; ChatGPT Architect và Independent Reviewer; Antigravity STANDBY; Gemini CLI SUSPENDED. Không giao Gemini batch chính thức. Quyền hạn ARCH-SCOPE-01 giữ nguyên.
 
