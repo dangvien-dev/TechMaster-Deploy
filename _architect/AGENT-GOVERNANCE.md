@@ -15,5 +15,9 @@ Gemini CLI receives no official batch while suspended. Founder reports three FAI
 
 FOUNDER_CONFIRMED, 01/12/2026. Mọi Agent áp dụng [bài học](LESSONS_LEARNED.md), [quy tắc](PROCESS_RULES.md) và [checklist](PREVENTION_CHECKLIST.md) theo phạm vi batch. Đọc khi bootstrap, lưu hồ sơ và chuỗi Lesson ID → Rule ID → Checklist ID → Evidence theo phiên bản Git. Executor ghi kết quả recurrence check trước khi nộp. Architect kiểm tra độc lập theo head và ghi kết luận trong handoff. Repository là nguồn quản trị chính thức. Project Sources phục vụ bootstrap và tra cứu lịch sử.
 
+## FOUNDER-DECISION-LAN-LESSONS-02
+
+FOUNDER_CONFIRMED, 01/12/2026. Áp dụng LL-LAN-006, [PR-LAN-006](PROCESS_RULES.md#pr-lan-006) và [PC-LAN-006](PREVENTION_CHECKLIST.md#pc-lan-006) cho mọi workstream có kiểm kê dependency. Executor nộp Dependency Coverage Report; Architect kiểm độc lập. Không thay đổi quyền hạn, allowlist, phân công hoặc Phase Gate.
+
 ## Current state
 Read TechMaster-Deploy-Handoff.md for current gate, baseline, evidence and NEXT. Use TASK-DIRECTIVE-TEMPLATE.md for bounded tasks. Historical evidence is retrieved on demand, not loaded by default. Preserve lessons learned and recurrence checks under FOUNDER-DECISION-CONTINUOUS-IMPROVEMENT-01.

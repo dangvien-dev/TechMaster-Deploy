@@ -32,6 +32,10 @@ Lưu báo cáo, inventory, ma trận, checkpoint và kết quả recurrence tron
 
 Thực hiện [PC-LAN-005](PREVENTION_CHECKLIST.md#pc-lan-005).
 
+## PR-LAN-006
+
+Theo FOUNDER-DECISION-LAN-LESSONS-02, mọi batch có kiểm kê dependency phải kiểm tra tính đầy đủ trong allowlist đã duyệt, không chỉ xác minh các cạnh đã liệt kê. Dùng AST hoặc công cụ phân tích tĩnh tương đương không thực thi production script; ghi phiên bản công cụ, lệnh, baseline, entry point và phạm vi. Trích xuất candidate từ định nghĩa hàm, lời gọi, import/dot-source và nhánh lỗi; đối chiếu inventory và phân loại INTERNAL, WINDOWS_CMDLET, NATIVE_API, DYNAMIC, EXTERNAL hoặc OUT_OF_SCOPE. Kiểm tra thủ công lời gọi động, reflection, native API và ranh giới; ghi lý do loại trừ hoặc chưa phân giải. Không tự mở rộng allowlist; báo blocker nếu dependency thiết yếu vượt phạm vi. Không tuyên bố AST chứng minh toàn bộ runtime call graph. Không nghiệm thu khi còn candidate chưa xem xét hoặc dependency thiết yếu chưa giải quyết. Thực hiện [PC-LAN-006](PREVENTION_CHECKLIST.md#pc-lan-006).
+
 ## Quản lý phiên bản và kiểm tra tái diễn
 
 Repository là nguồn chính thức cho quy tắc và hồ sơ phiên bản. Project Sources dùng để bootstrap và tra cứu lịch sử. Đối chiếu theo SHA và workstream khi hai nguồn khác nhau. Ghi chênh lệch vào handoff và giữ HOLD nếu chênh lệch ảnh hưởng phạm vi, bằng chứng hoặc gate.
