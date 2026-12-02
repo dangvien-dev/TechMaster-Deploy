@@ -4,7 +4,7 @@ Người lập: Claude Code (Executor), 02/12/2026. Execution commit `ba9166ff3e
 
 | Lesson | Kết quả R7 | Bằng chứng |
 |---|---|---|
-| LL-LAN-004 | PASS (phân tách) | Generator/test EXECUTION_VERIFIED (Executor); independent rerun EXECUTION_VERIFIED (máy `Ky-Thuat`, lệnh thủ công; danh tính reviewer chưa điền) |
+| LL-LAN-004 | PASS (phân tách) | Generator/test EXECUTION_VERIFIED (Executor); independent rerun EXECUTION_VERIFIED (Founder, máy `Ky-Thuat`, lệnh thủ công) |
 | LL-LAN-006 | PASS (Executor + independent rerun) | Run 1/run 2 và rerun `Ky-Thuat` trên `ba9166f` khớp; 138 site đều có phân loại, 0 UNVERIFIED |
 | LL-LAN-007 | PASS (Executor) | Năm ledger trùng byte R6; invariant chạy trên ledger R6 và R5 |
 

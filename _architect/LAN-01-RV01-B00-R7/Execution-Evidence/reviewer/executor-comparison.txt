@@ -9,5 +9,10 @@ environment differs from Executor: WSL2 6.18.58.1-microsoft-standard-WSL2, Pytho
 diff run-1 vs reviewer: ledger-sha256.txt empty; inputs.txt empty; input-blobs.txt empty
 raw ledgers: sha256 of the five .tsv == reviewer ledger-sha256.txt; cmp with R7 ledgers: 5/5 byte-identical
 generator.txt: exit=0, F-02 verdict PROVEN_APPS_ONLY (138 sites); tests.txt: Ran 55 tests, OK, exit=0
-reviewer-identity.txt: present; the "Reviewer:" line still holds the template placeholder "<Họ tên / Vai trò>",
-        so reviewer name and role are NOT recorded in the bundle. Executor did not fill them in.
+reviewer-identity.txt: the bundle copy held the template placeholder "<Họ tên / Vai trò>" on the "Reviewer:" line.
+        Replaced by the reviewer's own file from LAN-01-RV01-B00-R7.zip uploaded by Founder
+        (sha256 1ee66e305126b056fc4fc6c6ba1f919e24aec864bff95792ff34cc2aec89f6d3): only line 1 differs, now
+        "Reviewer: Nguyễn Đăng Viên / Founder (Independent Execution Rerun Operator)". Executor did not edit it.
+LAN-01-RV01-B00-R7.zip: the other six reviewer/*.txt are byte-identical to the bundle copies; every generator input
+        and test file in the zip is byte-identical to execution commit ba9166f. The zip's Execution-Evidence/README.md
+        is the reviewer's own run note, stored unchanged as reviewer/reviewer-notes.md.

@@ -11,7 +11,7 @@ Ngày 02/12/2026. Executor: Claude Code. R7 chỉ đổi luật kiểm `target` 
 | Input blobs | 137 `.ps1` baseline, SHA-256 danh sách `a4a987080144f91de2ab53e5237c098aa72290b3a036c2ff621d04812fcf16ed` (không đổi) |
 | Hash generator/input | [run-1/inputs.txt](Execution-Evidence/run-1/inputs.txt) |
 | Run 1 / Run 2 (Executor) | exit 0 / 0; tests 55/55; 5/5 ledger trùng từng byte |
-| Independent rerun | host `Ky-Thuat` WSL2, Python 3.14.4, cùng binary pwsh; chạy **thủ công** `run-evidence.sh reviewer` (không dùng `lan-r7-rerun.sh`) → generator `exit=0`, `PROVEN_APPS_ONLY`; tests 55/55 `exit=0`; `ledger-sha256.txt`, `inputs.txt`, `input-blobs.txt` trùng run 1; 5 `.tsv` thô trùng từng byte ledger R7. `reviewer-identity.txt` còn placeholder ở dòng `Reviewer:` (chưa ghi họ tên/vai trò) ([reviewer/](Execution-Evidence/reviewer/)) |
+| Independent rerun | Nguyễn Đăng Viên (Founder / Independent Execution Rerun Operator), host `Ky-Thuat` WSL2, Python 3.14.4, cùng binary pwsh; chạy **thủ công** `run-evidence.sh reviewer` (không dùng `lan-r7-rerun.sh`) → generator `exit=0`, `PROVEN_APPS_ONLY`; tests 55/55 `exit=0`; `ledger-sha256.txt`, `inputs.txt`, `input-blobs.txt` trùng run 1; 5 `.tsv` thô trùng từng byte ledger R7 ([reviewer/](Execution-Evidence/reviewer/)) |
 
 ## Ledger
 
