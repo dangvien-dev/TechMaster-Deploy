@@ -28,8 +28,20 @@ process {
     if ($null -ne $InputObject) { [void]$piped.AppendLine($InputObject) }
 }
 end {
-    $uri = [Uri]$Url
+    # OLLAMA_HOST thường ở dạng "127.0.0.1:11434" hoặc "0.0.0.0" (không có scheme/port) -> chuẩn hóa.
+    $raw = $Url.Trim()
+    if ($raw -notmatch '^[a-zA-Z][a-zA-Z0-9+.-]*://') { $raw = "http://$raw" }
+    $uri = $null
+    if (-not [Uri]::TryCreate($raw, [UriKind]::Absolute, [ref]$uri) -or $uri.Scheme -notin 'http', 'https') {
+        throw "Địa chỉ Ollama không hợp lệ: $Url"
+    }
+    $hostName = $uri.Host
+    if ($hostName -in '0.0.0.0', '[::]', '::') { $hostName = '127.0.0.1' }  # địa chỉ bind của server, client gọi qua loopback
+    $port = if ($raw -match '://(\[[^\]]*\]|[^/:\[]*):\d+') { $uri.Port } else { 11434 }
+    $builder = New-Object UriBuilder($uri.Scheme, $hostName, $port)
+    $uri = $builder.Uri
     if (-not $uri.IsLoopback) { throw "Chỉ cho phép Ollama local (localhost/127.0.0.1), nhận được: $Url" }
+    $Url = $uri.GetLeftPart([UriPartial]::Authority)
 
     $parts = New-Object System.Collections.Generic.List[string]
     $parts.Add($Prompt)
