@@ -1,0 +1,105 @@
+{
+    "runStartedLocal":  "2026-12-02T15:59:45.3736901+07:00",
+    "runStartedUtc":  "2026-12-02T08:59:45.3766591Z",
+    "windowsCaption":  "Microsoft Windows 11 Pro",
+    "windowsVersion":  "10.0.26200",
+    "displayVersion":  "25H2",
+    "build":  "26200.9974",
+    "psVersion":  "5.1.26100.9818",
+    "psEdition":  "Desktop",
+    "clrVersion":  "4.0.30319.42000",
+    "processArchitecture":  "AMD64",
+    "is64BitProcess":  true,
+    "is64BitOs":  true,
+    "elevated":  false,
+    "userInteractive":  true,
+    "windowsBaseFileVersion":  "4.8.9363.0 built by: NET481REL1LAST_25H2_B",
+    "dispatcherTimerFireTick":  {
+                                    "ilBytes":  "02-14-7D-D1-12-00-04-02-7B-CB-12-00-04-2C-11-02-7B-CB-12-00-04-02-7E-D2-00-00-0A-6F-D3-00-00-0A-02-7B-D2-12-00-04-2C-06-02-28-95-10-00-06-14-2A",
+                                    "exceptionHandlingClauses":  0
+                                },
+    "baselineCommit":  "6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7",
+    "headCommit":  "6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7",
+    "branch":  "claude/lan-01-rv03-g03",
+    "gitStatusOutsideEvidence":  [
+
+                                 ],
+    "testedFiles":  [
+                        {
+                            "path":  "App/Defaults.UI.ps1",
+                            "sha256":  "77f8de3917adc17c9176d9a98842428a6c6899462705213c1b82a2495194a113",
+                            "baselineBlob":  "32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15",
+                            "diskBlob":  "32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15",
+                            "matchesBaseline":  true
+                        },
+                        {
+                            "path":  "App/Wpf.Runtime.ps1",
+                            "sha256":  "c1f6dcd7bf267acee4809d9c56e143d6f7a3e423beb8794c49d8594dfead8411",
+                            "baselineBlob":  "6703ea442f0d8ca6dfa6c6c8fb7e73fe8c84cf5b",
+                            "diskBlob":  "6703ea442f0d8ca6dfa6c6c8fb7e73fe8c84cf5b",
+                            "matchesBaseline":  true
+                        },
+                        {
+                            "path":  "App/Defaults.Core.ps1",
+                            "sha256":  "84db58413dd902fa21b8ba705b67062ae0e1b4534af4f16bb9ba46c5b67e017f",
+                            "baselineBlob":  "416d9bbe23ca9bd2614e3e2f4d63f729acd211ff",
+                            "diskBlob":  "416d9bbe23ca9bd2614e3e2f4d63f729acd211ff",
+                            "matchesBaseline":  true
+                        },
+                        {
+                            "path":  "App/Windows.Tools.ps1",
+                            "sha256":  "8a0290736c1e54ec7f1ac27842088fc0cd6f195d27ebb23dd4dcd2585ff91b79",
+                            "baselineBlob":  "81a2e3958f73df9f7553bfcea41b4894189e87ac",
+                            "diskBlob":  "81a2e3958f73df9f7553bfcea41b4894189e87ac",
+                            "matchesBaseline":  true
+                        },
+                        {
+                            "path":  "App/DefaultsWindow.xml",
+                            "sha256":  "fdf968d98b014a36f2712baeeaf9008a27a55997f3e27b511a90af8633ce1daa",
+                            "baselineBlob":  "106d45b9e2772d5dd59864f945d55f8f0ef18984",
+                            "diskBlob":  "106d45b9e2772d5dd59864f945d55f8f0ef18984",
+                            "matchesBaseline":  true
+                        },
+                        {
+                            "path":  "App/ConfirmWindow.xml",
+                            "sha256":  "12136ccac3ba3ceb384f9c974b0089305656c769a8165f434503f70af9f2bb02",
+                            "baselineBlob":  "600e1dd5dbca9e40b92ee06382e89af5f19381f6",
+                            "diskBlob":  "600e1dd5dbca9e40b92ee06382e89af5f19381f6",
+                            "matchesBaseline":  true
+                        },
+                        {
+                            "path":  "App/DesktopIdentity.cs",
+                            "sha256":  "9d86eb764fb6db2c908f976c00191635579d65c43f99828c9eb5852d80acc1ab",
+                            "baselineBlob":  "bb34f93c55a2f04be740191d3f4bc657db4e4642",
+                            "diskBlob":  "bb34f93c55a2f04be740191d3f4bc657db4e4642",
+                            "matchesBaseline":  true
+                        },
+                        {
+                            "path":  "App/TechMaster-Deploy.ps1",
+                            "sha256":  "861ce19957134d943879d56d19fed09418e36663d6a5a4febd39278df0194fcb",
+                            "baselineBlob":  "f77567b23703be4e977a65b82673284b6ffe0759",
+                            "diskBlob":  "f77567b23703be4e977a65b82673284b6ffe0759",
+                            "matchesBaseline":  true
+                        }
+                    ],
+    "harness":  [
+                    {
+                        "path":  "_architect/LAN-01-RV03-G03/Harness-G03.ps1",
+                        "sha256":  "8ac89b82a6f6693a53bca4c654d6546c74731398647985199c9e155bcec1446a"
+                    },
+                    {
+                        "path":  "_architect/LAN-01-RV03-G03/Run-G03.ps1",
+                        "sha256":  "78414f1ecbe087dde643fa2afc202a20740b9f87d57a8e9081df0d67b74b1898"
+                    },
+                    {
+                        "path":  "_architect/LAN-01-RV03-G03/Probe-EndInvokeIndicator.ps1",
+                        "sha256":  "06fd3919125f38c8c38b8de22a30639eebf0662b1d8e0e440d440cbab5d0b276"
+                    },
+                    {
+                        "path":  "_architect/LAN-01-RV03-G03/TEST-PLAN.md",
+                        "sha256":  "02c3b709087921f507b71a74e31a105b2493b73218c8fbdc89f7e8b93fd31674"
+                    }
+                ],
+    "iterations":  3,
+    "timeoutSeconds":  60
+}
