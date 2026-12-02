@@ -1,0 +1,12 @@
+F-02 caller sites: 138 Counter({('REVIEWED_NOT_CALLER', 'VERIFIED'): 98, ('TEST_ONLY', 'VERIFIED'): 12, ('TEST_CALLER', 'VERIFIED'): 11, ('PRODUCTION_CALLER', 'VERIFIED'): 8, ('DEFINITION', 'VERIFIED'): 5, ('TEST_DOUBLE_DEFINITION', 'VERIFIED'): 3, ('APPS_BRANCH_CALLER', 'VERIFIED'): 1})
+F-02 verdict: PROVEN_APPS_ONLY
+Scope: Counter({'BOUNDARY': 37, 'AST': 37, 'NATIVE': 4, 'RUNTIME': 3})
+AST: 5748 Counter({'command': 3260, 'member': 1757, 'definition': 454, 'catch': 164, 'dot-source': 82, 'invoke': 22, 'import': 9})
+AST categories: Counter({'INTERNAL': 2799, 'EXTERNAL': 2758, 'WINDOWS_CMDLET': 83, 'OUT_OF_SCOPE': 53, 'NATIVE_API': 33, 'DYNAMIC': 22})
+AST boundaries: Counter({'CORE_DEPENDENCY': 4702, 'N/A': 618, 'CONTRACT_DEPENDENCY': 242, 'BOOTSTRAP_DEPENDENCY': 114, 'OUT_OF_SCOPE': 72})
+Historical exclusions: Counter({'OUT_OF_SCOPE': 52, 'BOOTSTRAP_DEPENDENCY': 17, 'CORE_DEPENDENCY': 3, 'CONTRACT_DEPENDENCY': 2})
+Catch child records: 206
+Native calls: 44
+Shared view edges: 7
+command: python3 -I -B _architect/LAN-01-RV01-B00-R7/audit.py --pwsh /tmp/claude-0/-home-user-TechMaster-Deploy/9aa0eff1-b2c5-5dc9-8752-0e8827a35033/scratchpad/pwsh-7.6.0/pwsh --output /tmp/claude-0/-home-user-TechMaster-Deploy/9aa0eff1-b2c5-5dc9-8752-0e8827a35033/scratchpad/r7-run-1
+exit=0
