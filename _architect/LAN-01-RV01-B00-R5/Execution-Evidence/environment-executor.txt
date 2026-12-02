@@ -1,0 +1,8 @@
+head: 8aa284e9a9ab6fd5e7060ce938b2f459a8c8698d
+date: 2026-12-02T00:50:13Z
+Linux vm 6.18.44-fc-v1045 #1 SMP PREEMPT_DYNAMIC @0 x86_64 x86_64 x86_64 GNU/Linux
+Python 3.13.18
+PowerShell 7.6.0
+pwsh tarball sha256: 04517472cf57d7f9cbd93897da9bed467c73ca6063c29d7655ebc20aa1d6023f (matches official hashes.sha256 v7.6.0)
+pwsh binary sha256: d1f628127a6f1e93cee55c0304031519a2c6ae977e7b6bfd26dbd0f76e69182b
+audit.py sha256: c7eed3746195c2d10d3486fb2d4c4731298b9118f03820788df0e614ad569f29

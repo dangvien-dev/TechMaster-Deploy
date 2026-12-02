@@ -1,0 +1,28 @@
+helper	file	line	blob	site	boundary	note
+Get-DeployAssociationLabel	App/Defaults.Core.ps1	80	416d9bbe23ca9bd2614e3e2f4d63f729acd211ff	definition	N/A	Ledger boundary of this site.
+Get-DeployAssociationLabel	App/Defaults.UI.ps1	23	32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15	production-call	CORE_DEPENDENCY	Ledger boundary of this site.
+Get-DeployAssociationLabel	App/Defaults.UI.ps1	24	32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15	production-call	CORE_DEPENDENCY	Ledger boundary of this site.
+Get-DeployAssociationLabel	App/Test-Defaults.ps1	79	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Get-DeployCurrentAssociation	App/Defaults.Core.ps1	63	416d9bbe23ca9bd2614e3e2f4d63f729acd211ff	definition	N/A	Ledger boundary of this site.
+Get-DeployCurrentAssociation	App/Defaults.Core.ps1	75	416d9bbe23ca9bd2614e3e2f4d63f729acd211ff	production-call	CORE_DEPENDENCY	Ledger boundary of this site.
+Get-DeployCurrentAssociation	App/Test-Defaults.ps1	69	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Get-DeployCurrentAssociation	App/Test-Defaults.ps1	81	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Get-DeployRegisteredDefaultApps	App/Defaults.Core.ps1	29	416d9bbe23ca9bd2614e3e2f4d63f729acd211ff	definition	N/A	Ledger boundary of this site.
+Get-DeployRegisteredDefaultApps	App/Defaults.Core.ps1	72	416d9bbe23ca9bd2614e3e2f4d63f729acd211ff	production-call	CORE_DEPENDENCY	Ledger boundary of this site.
+Get-DeployRegisteredDefaultApps	App/Defaults.Core.ps1	97	416d9bbe23ca9bd2614e3e2f4d63f729acd211ff	production-call	OUT_OF_SCOPE	Ledger boundary of this site.
+Get-DeployRegisteredDefaultApps	App/Test-Defaults.ps1	59	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Open-DeployDefaultAppSettings	App/Defaults.Core.ps1	95	416d9bbe23ca9bd2614e3e2f4d63f729acd211ff	definition	N/A	Ledger boundary of this site.
+Open-DeployDefaultAppSettings	App/Defaults.UI.ps1	103	32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15	production-call	OUT_OF_SCOPE	Ledger boundary of this site.
+Open-DeployDefaultAppSettings	App/Test-Defaults.ps1	61	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Open-DeployDefaultAppSettings	App/Test-Defaults.ps1	63	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Open-DeployDefaultAppSettings	App/Test-Defaults.ps1	66	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Open-DeployDefaultAppSettings	App/Test-Defaults.ps1	67	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Open-DeployDefaultAppSettings	App/Test-Defaults.ps1	85	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Test-DeployDefaultAppChoice	App/Defaults.Core.ps1	87	416d9bbe23ca9bd2614e3e2f4d63f729acd211ff	definition	N/A	Ledger boundary of this site.
+Test-DeployDefaultAppChoice	App/Defaults.UI.ps1	18	32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15	production-call	CORE_DEPENDENCY	Ledger boundary of this site.
+Test-DeployDefaultAppChoice	App/Defaults.UI.ps1	168	32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15	production-call	OUT_OF_SCOPE	Ledger boundary of this site.
+Test-DeployDefaultAppChoice	App/Test-Defaults.ps1	71	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Test-DeployDefaultAppChoice	App/Test-Defaults.ps1	73	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Test-DeployDefaultAppChoice	App/Test-Defaults.ps1	75	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Test-DeployDefaultAppChoice	App/Test-Defaults.ps1	76	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
+Test-DeployDefaultAppChoice	App/Test-Defaults.ps1	78	12ce394818f4506a0dd9f9543c556cbc7d71fab3	test-fixture	N/A	Windows fixture caller; evidence only, not a product dependency.
