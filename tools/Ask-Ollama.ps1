@@ -60,6 +60,8 @@ end {
         stream  = $false
         options = @{ num_ctx = $ContextSize; temperature = 0.2 }
     } | ConvertTo-Json -Depth 4
+    # Escape ký tự ngoài ASCII thành \uXXXX để tiếng Việt không bị lỗi bảng mã trên PowerShell 5.1.
+    $body = [regex]::Replace($body, '[^\x00-\x7F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
     $bytes = [Text.Encoding]::UTF8.GetBytes($body)
 
     try {
