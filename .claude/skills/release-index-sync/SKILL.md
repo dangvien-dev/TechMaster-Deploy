@@ -20,9 +20,13 @@ description: Quy trình chạy App/Test-DesignRules.ps1, App/Build-UpdateIndex.p
    ```
    - `-Check` đối chiếu `schema`, `product`, `repository`, `branch`, `version` và từng tệp (`path`, `mode`, `size`, `sha`); không so khoảng trắng JSON vì Windows PowerShell 5.1 và PowerShell 7 serialize khác nhau.
    - Báo `Danh sách cập nhật chưa khớp mã nguồn` thì chạy lại lệnh tạo ở bước 1 rồi `-Check` lại. **Không sửa tay `update-source.json`.**
-3. Phạm vi index (theo `Assert-DeployPath` trong `App/Update.Core.ps1`):
+3. Phạm vi index, theo `Assert-DeployPath` trong `App/Update.Core.ps1` (allowlist này cũng được `Build-Release.ps1` và các hàm cập nhật trong `Update.Core.ps1` dùng). `Build-UpdateIndex.ps1` bỏ qua im lặng mọi tệp không qua được hàm này:
+   - **Cú pháp đường dẫn:** dùng `/`; không rỗng, không bắt đầu bằng `/`, không chứa `\` hoặc `:`. Mỗi phần tử không rỗng, không phải `.` hoặc `..`, không kết thúc bằng dấu chấm hay khoảng trắng, không chứa ký tự điều khiển hoặc `<>"|?*`, không trùng tên thiết bị Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, kể cả khi có đuôi). Riêng chế độ `-Manifest` chấp nhận thêm `update-package.json`.
    - **Có:** tệp nằm trực tiếp (không thư mục con) trong `App/`, `Office/`, `KichHoat/`, `FixClone/`, `BienBan/` với đuôi `ps1`, `cs`, `ico`, `svg`, `html`, `bat`, `xml`, `manifest`, `md`; cùng `README.md`, `PROGRESS.md`, `CHANGELOG.md`, `RELEASING.md`, `version.txt`.
-   - **Không:** `.claude/`, `.github/`, `_architect/`, `plugins/`, `update-source.json`. Chỉ đổi các tệp này thì không cần tạo lại index.
+   - **Loại dù khớp mẫu trên:** `BienBan/Logo.*` và `App/desktop.ini`.
+   - **Ngoại lệ `TechMaster Deploy.exe`:** có trong allowlist (launcher do `Build-Launcher.ps1` tạo ở gốc repo, `Build-Release.ps1` đưa vào gói ZIP) nhưng `Build-UpdateIndex.ps1` luôn bỏ qua và `.gitignore` loại nó, nên không bao giờ xuất hiện trong `update-source.json`.
+   - **Không:** `.claude/`, `.github/`, `_architect/`, `plugins/`, `update-source.json` và mọi đường dẫn khác ngoài các mục trên. Chỉ đổi các tệp này thì không cần tạo lại index.
+   - **Symbolic link / junction:** tệp trong phạm vi mà đường dẫn đi qua symbolic link hoặc junction làm `Build-UpdateIndex.ps1` dừng với lỗi (không bị bỏ qua).
 4. Tránh xung đột Git:
    - Job `sync-index` (chỉ chạy khi `push` lên `main`) tự commit `chore: update update-source.json [skip ci]` khi index lệch, nên `update-source.json` trên `main` có thể đã đổi sau khi nhánh của bạn tách ra.
    - Tạo index là bước **cuối cùng** trước khi commit/push. Nếu còn sửa bất kỳ tệp nào trong phạm vi index sau đó (kể cả `version.txt`, `CHANGELOG.md`, `PROGRESS.md`), chạy lại cả hai lệnh.
