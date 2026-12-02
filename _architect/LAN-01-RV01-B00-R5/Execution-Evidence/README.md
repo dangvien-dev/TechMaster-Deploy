@@ -30,7 +30,7 @@ F-03: **OPEN / UNVERIFIED**. Không có ledger authoritative cho generator hiệ
 
 ## 2. Quy trình chạy (Executor run 1, run 2; reviewer độc lập)
 
-Từ gốc repo, trên checkout sạch của execution commit, với PowerShell 7.6.0 đã đối chiếu SHA-256 tarball như trên:
+Điều kiện: có object `a450ac5c5a6aa8138452cd1bf643e09124c5ebcd` (head R2 PR #17, scanner R3 đọc inventory tại đó; không nằm trong lịch sử main do squash) — `git fetch origin a450ac5c5a6aa8138452cd1bf643e09124c5ebcd`. Từ gốc repo, trên checkout sạch của execution commit, với PowerShell 7.6.0 đã đối chiếu SHA-256 tarball như trên:
 
 ```bash
 git rev-parse HEAD   # phải bằng execution commit ghi trong Coverage Report

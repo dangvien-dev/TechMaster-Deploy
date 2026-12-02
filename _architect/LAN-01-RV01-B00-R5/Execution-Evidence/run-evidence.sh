@@ -10,6 +10,10 @@ label=$1; pwsh=$2; keep=$3
 r5=_architect/LAN-01-RV01-B00-R5; r3=_architect/LAN-01-RV01-B00-R3
 ev=$r5/Execution-Evidence/$label; base=47e60088296aad8634c5867e7dbd0b516169dad6
 mkdir -p "$ev" "$keep"
+# The R3 scanner reads its inventory at PR #17 head a450ac5 (squash-merged, not in main history).
+if ! git cat-file -e a450ac5c5a6aa8138452cd1bf643e09124c5ebcd^{commit} 2>/dev/null; then
+  echo "Missing commit a450ac5; run: git fetch origin a450ac5c5a6aa8138452cd1bf643e09124c5ebcd" >&2; exit 2
+fi
 if [ -n "$(git status --porcelain -- "$r5" "$r3" ':!'"$r5/Execution-Evidence")" ]; then
   echo "Generator inputs differ from HEAD; run on a clean checkout of the execution commit." >&2; exit 2
 fi
