@@ -3,7 +3,7 @@
 # Usage (from the repository root, on a clean checkout of the execution commit):
 #   bash _architect/LAN-01-RV01-B00-R5/Execution-Evidence/run-evidence.sh <label> <pwsh-7.6.0> <keep-dir>
 # <label>: run-1 | run-2 | reviewer   <keep-dir>: directory that keeps the five ledgers of this run.
-# Writes Execution-Evidence/<label>/{environment,inputs,input-blobs,generator.log,tests.log,ledger-sha256}.txt
+# Writes Execution-Evidence/<label>/{environment,inputs,input-blobs,generator.txt,tests.txt,ledger-sha256}.txt
 # Runs PowerShell 7.6.0 through audit.py only; never substitutes a projection or an older artifact.
 set -u
 label=$1; pwsh=$2; keep=$3
@@ -32,10 +32,10 @@ fi
 git ls-tree -r "$base" | awk '$4 ~ /\.ps1$/ {print $3 "  " $4}' > "$ev/input-blobs.txt"
 echo "input_blobs_sha256: $(sha256sum "$ev/input-blobs.txt" | cut -d' ' -f1)" >> "$ev/environment.txt"
 command="python3 -I -B $r5/audit.py --pwsh $pwsh --output $keep"
-python3 -I -B "$r5/audit.py" --pwsh "$pwsh" --output "$keep" > "$ev/generator.log" 2>&1; code=$?
-{ echo "command: $command"; echo "exit=$code"; } >> "$ev/generator.log"
-LAN_R5_PWSH="$pwsh" python3 -I -B -m unittest discover -s "$r5/tests" -v > "$ev/tests.log" 2>&1; tcode=$?
-{ echo "command: LAN_R5_PWSH=$pwsh python3 -I -B -m unittest discover -s $r5/tests -v"; echo "exit=$tcode"; } >> "$ev/tests.log"
+python3 -I -B "$r5/audit.py" --pwsh "$pwsh" --output "$keep" > "$ev/generator.txt" 2>&1; code=$?
+{ echo "command: $command"; echo "exit=$code"; } >> "$ev/generator.txt"
+LAN_R5_PWSH="$pwsh" python3 -I -B -m unittest discover -s "$r5/tests" -v > "$ev/tests.txt" 2>&1; tcode=$?
+{ echo "command: LAN_R5_PWSH=$pwsh python3 -I -B -m unittest discover -s $r5/tests -v"; echo "exit=$tcode"; } >> "$ev/tests.txt"
 (cd "$keep" && for f in Scope.tsv Candidates.tsv NativeBindings.tsv SharedViewEdges.tsv AppsCallSites.tsv; do
   if [ -f "$f" ]; then sha256sum "$f"; else echo "MISSING  $f"; fi; done) > "$ev/ledger-sha256.txt"
 echo "generator exit=$code tests exit=$tcode"

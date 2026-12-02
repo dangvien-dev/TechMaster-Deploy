@@ -51,8 +51,8 @@ bash $ev reviewer /path/to/pwsh-7.6.0 /tmp/lan-r5-reviewer
 | `environment.txt` | commit, thời điểm UTC, OS, Python, đường dẫn/phiên bản/SHA-256 binary `pwsh`, SHA-256 danh sách blob input |
 | `inputs.txt` | SHA-256 của `audit.py`, `callers.py`, `Extract-Callers.ps1`, `Source-Roles.tsv`, `Caller-Review.tsv`, `Scope-Inventory.tsv`, `R3-Boundary-Review.tsv`, `Boundary-Exclusions.tsv`, `Dependency-Boundary-Matrix.md`, scanner R3 (`audit.py`, `Extract-Ast.ps1`, `Candidates.tsv`, `Scope.tsv`), test và fixture |
 | `input-blobs.txt` | blob + đường dẫn của mọi `.ps1` tại audit baseline (không gian tìm caller F-02) |
-| `generator.log` | đầu ra generator, lệnh đầy đủ, `exit=` |
-| `tests.log` | `unittest` với `LAN_R5_PWSH` (gồm test extractor), lệnh, `exit=` |
+| `generator.txt` | đầu ra generator, lệnh đầy đủ, `exit=` |
+| `tests.txt` | `unittest` với `LAN_R5_PWSH` (gồm test extractor), lệnh, `exit=` |
 | `ledger-sha256.txt` | SHA-256 của `Scope.tsv`, `Candidates.tsv`, `NativeBindings.tsv`, `SharedViewEdges.tsv`, `AppsCallSites.tsv` (`MISSING` nếu generator dừng) |
 
 Reviewer độc lập thêm `reviewer-identity.txt` (danh tính/vai trò, môi trường) và tự so sánh với `run-1`. Reviewer không được chỉ đọc log của Executor.
