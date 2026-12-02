@@ -1,4 +1,4 @@
-## Delta checkpoint — PR #26 merged / post-merge CI (02/12/2026)
+**Documentation follow-up:** this delta is submitted as [Draft PR #28](https://github.com/dangvien-dev/TechMaster-Deploy/pull/28), branch `architect/handoff-post-pr26-2026-12-02`. CI for the latest PR head must be rechecked before review; no merge is authorized.\n\n## Delta checkpoint — PR #26 merged / post-merge CI (02/12/2026)
 
 - Main SHA: `8454b2d0f1633b469f4a509c69e213b51831f07e`; `version.txt` = `2.2.31.0`.
 - PR #26 merged (squash) from head `276dd69ed98febef019204c44760900049b6d3d6` to main `8454b2d0f1633b469f4a509c69e213b51831f07e`.
