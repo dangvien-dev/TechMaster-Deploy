@@ -1,3 +1,35 @@
+# Latest checkpoint — PR #31 synchronized with main (03/12/2026)
+
+> Branch synchronization commit. Main changes are preserved; PR #31 documentation is integrated without rewriting or dropping the PR's commits.
+
+## PR #31 — ARCH-02 provenance gap
+
+- Branch: `architect/arch02-provenance-gap-resolution-2026-12-03`.
+- Sync base: `022d78eed6bedf8a2de089470cc850f90f7f2105` (main after PR #32).
+- Merge commit parents: main `022d78eed6bedf8a2de089470cc850f90f7f2105` and PR branch pre-sync `8b0fb6da8c1ab68fb88a7adcbcc5bb34cf310def`.
+- Provenance inventory, evidence classification matrix and replacement scope record are included under `_architect/ARCH-02-PROVENANCE-01/`.
+- **Correction verified:** the R3 RunnerReview archive is nested in `TechMaster-Deploy-Audit.zip` at `TechMaster-Deploy-Audit/_architect/RV03-B01-R3-RunnerReview.zip`; nested SHA-256 `61fd0d1db1c1d15f6028eaaf3033b9ba6f9d6eca918b2ed0e3bfd653608d7f13`, 23,728 bytes, ZIP CRC PASS, 11 entries. It contains the R3 runner-development package/checkpoint and records NOT EXECUTED / awaiting Architect Runner Review.
+- The verbatim approved R3 directive and original Architect review conclusion remain unrecovered and unreconstructed. Founder-approved controlled provenance process is prospective only; it does not recreate or authenticate missing historical approval.
+- No product source, Update Engine, Worker Runspace, security logic, harness, test matrix or version was changed. No Runner, Fixture Builder, Supervisor, HSV or TC-06B execution occurred.
+
+## Governance — unchanged
+
+- ARCH-02 / RV03-B01-R4: **REJECT**.
+- Runner Review Gate: **NOT APPROVED**.
+- Phase Gate: **HOLD**.
+- TC-06B: **UNVERIFIED / NOT EXECUTED**.
+- R5: **NOT AUTHORIZED**.
+- B02–B06: **HOLD**.
+- PR #31 synchronization does not constitute acceptance of R4, close findings, authorize execution or lift any gate.
+
+## NEXT
+
+1. Verify CI on the synchronized PR #31 head; do not reuse workflow results from earlier heads.
+2. Perform independent Architect review of the complete PR diff, including the merged handoff.
+3. Only after those checks, proceed under the Founder’s existing explicit PR #31 merge approval. Do not execute audit runners or production changes.
+
+---
+
 # Latest checkpoint — PR #32 / RV03-B01-R4 Remediation package (02/12/2026)
 
 > Newest checkpoint. Sections below (including the PR #29 checkpoint) are retained as history.
@@ -265,3 +297,26 @@ NEXT LAN-01: Architect đối chiếu ledger, source và CI của commit chứa 
 - Canonical policy: [AUDIT-EXECUTOR-GOVERNANCE.md](AUDIT-EXECUTOR-GOVERNANCE.md); supporting controls: [PR-AUDIT-001](PROCESS_RULES.md#pr-audit-001), [PC-AUDIT-001](PREVENTION_CHECKLIST.md#pc-audit-001).
 - Evidence: Founder approval in ChatGPT session, 02/12/2026; implementation merged by PR #29 at `d73d25f95c565fe95493c3f77d633191d3eb656a` (SOURCE_VERIFIED).
 - This governance update does not change product version, ARCH-02 disposition, Phase Gate or current NEXT. ARCH-02 / RV03-B01-R4 remains REJECT; R5 preparation NOT AUTHORIZED; TC-06B UNVERIFIED; Phase Gate HOLD.
+
+
+## ARCH-02 provenance gap resolution — Founder decision and replacement records (2026-12-03)
+
+**FOUNDER_CONFIRMED:** Founder states the original approved R3 directive cannot be recovered and approves a controlled alternative provenance process. This does not reconstruct or authenticate the missing R3 text and does not change any technical gate.
+
+**SOURCE_VERIFIED repository baseline:** main at start of this documentation batch: `96f38598a80b72789c562afcf7dec14515d26aad`; product version remains `2.2.31.0`; canonical handoff blob before this batch: `b4f31410b534229bf6c6c3f0636e32c557eec434`. Documentation branch: `architect/arch02-provenance-gap-resolution-2026-12-03`.
+
+**Direct archive verification:** `RV03-B01-R4-Remediation(5).zip` SHA-256 `7cc62e125f9696d273c63c8b785b16b37989eeea92684ae87d9f48f3c85c6771`; ZIP CRC PASS; 21 entries; 20/20 payload hashes match embedded manifest. Two supplied `RV03-B01-R4-RunnerReview(1/2).zip` files are byte-identical, SHA-256 `bf67dcd8b0713e5dcf36fa0802d3367bf4632c9e30a0a23da5b5db188e698fe3`; they are duplicate copies, not independent corroboration. The R3 RunnerReview archive bytes were found inside `TechMaster-Deploy-Audit.zip` at `TechMaster-Deploy-Audit/_architect/RV03-B01-R3-RunnerReview.zip` (23,728 bytes; SHA-256 `61fd0d1db1c1d15f6028eaaf3033b9ba6f9d6eca918b2ed0e3bfd653608d7f13`; ZIP CRC PASS; 11 entries). The archive contains the R3 runner-development package and checkpoint, which explicitly records NOT EXECUTED / awaiting Architect Runner Review. It does not contain the verbatim approved R3 directive or the original Architect review conclusion.
+
+**R3 provenance disposition:** the available `ARCHITECT-DIRECTIVE-RV03-B01-R3-01.md` is a provenance/disk-status note (SHA-256 `45549a28df9b8eb7cf07c486b28abdf90a37545b7427b0ba6221f0a8120cef59`), explicitly not the verbatim directive. The original R3 directive is now declared unrecoverable by Founder. It remains missing and unreconstructed.
+
+**Replacement records added on this branch:**
+- `_architect/ARCH-02-PROVENANCE-01/Provenance-Inventory.md`
+- `_architect/ARCH-02-PROVENANCE-01/Evidence-Classification-Matrix.md`
+- `_architect/ARCH-02-PROVENANCE-01/Replacement-Scope-Record.md`
+
+The replacement scope record is DRAFT FOR FOUNDER RATIFICATION, not an execution authorization. It preserves TC-06B-only scope and the existing 12-test matrix as described by surviving R4 artifacts; it does not claim the missing R3 wording is reproduced. Static report states three AST parses PASS with 0 errors on Windows PowerShell 5.1.26100.4768 Desktop, parse-only; runtime remains NOT EXECUTED. Known Supervisor stdout/stderr reopen TOCTOU residual remains documented.
+
+**Disposition unchanged:** R4 REJECT; Runner Review Gate NOT APPROVED; Phase Gate HOLD; TC-06B UNVERIFIED / NOT EXECUTED; R5 preparation NOT AUTHORIZED; B02–B06 HOLD; LL-004 OPEN; RV01-01 HIGH OPEN; RV01-02 HIGH OPEN; RV01-03 MEDIUM OPEN; ARCH-08 DEFERRED.
+
+**NEXT:** Architect completes exact-source static review of Remediation(5) against the surviving R4 scope and this replacement record. Founder then ratifies or returns the replacement scope. Any later runner review is for an exact immutable revision; runtime execution still requires separate explicit Founder authorization. No runner, fixture builder, supervisor, HSV or product test was run in this batch. No production code was changed.
+
