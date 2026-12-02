@@ -100,3 +100,14 @@ Checkpoint LAN hiện hành. Reviewed head R3 `c92bb8ded28e9227f1e10647d6081240d
 Architect xác nhận đường Browser/Pdf tại L155 và yêu cầu ghi riêng L150 sau review head `4694900235961092d43ed79c0a0f7608b1875547`. [Boundary Matrix](LAN-01-RV01-B00-R4/Dependency-Boundary-Matrix.md#printer-defaults) và [recurrence](LAN-01-RV01-B00-R4/Recurrence-Check.md) ghi đường thoát lỗi trước try/finally và điểm giao Dispatcher. Hành vi Windows UNVERIFIED. Architect đã đọc Project Sources và lưu bản handoff thay thế theo checkpoint; việc đồng bộ Project Sources vẫn chờ thực hiện.
 
 NEXT LAN-01: Architect đối chiếu ledger, source và CI của commit chứa bổ sung này trước quyết định nghiệm thu. B00-R01 OPEN, B00 chưa nghiệm thu, B01 chưa mở, Phase Gate HOLD. Merge cần Founder phê duyệt. ARCH-02 giữ baseline `057b1ff264302adad25b31d7224727870318d85e` và NEXT **RV03-B01 / TC-06B**.
+
+## LAN-01 / RV01-B00-R5 — NEXT
+
+Checkpoint LAN hiện hành; các mục R4 ở trên là lịch sử trước merge. PR #17 đã merge: main `239d74051e342380b0896662a0eed4e098b35edf` (parent `445805ffda297167129a4fe9f930aabecca41324`), version `2.2.31.0`, CI push `46668684260` success (chỉ chứng minh các bước workflow). Audit baseline LAN giữ `47e60088296aad8634c5867e7dbd0b516169dad6`.
+
+- Post-merge review (Draft PR #21, [báo cáo ghim 916610d](https://github.com/dangvien-dev/TechMaster-Deploy/blob/916610dffa8afe7cbfedf780572a00262ccfc1e1/_architect/LAN-01-RV01-B00-POST-MERGE-REVIEW.md)): **REJECT, HOLD**; F-01, F-02, F-03, G-03, G-06, G-07.
+- R5 theo Architect Directive LAN-01 / RV01-B00-R5 (FOUNDER_APPROVED), Executor Claude Code: [hồ sơ R5](LAN-01-RV01-B00-R5/Finding-Resolution-Matrix.md). Generator sửa F-01/F-02, thêm invariant chống tái diễn, kiểm caller Apps và anchor G-03. **F-03 BLOCKED**: PowerShell 7.6.0 bị permission classifier chặn; ledger R5 chưa sinh; reproducibility UNVERIFIED. O-01 (L132, L184/185/190) chờ Architect quyết định.
+- R5 **chờ**: môi trường được phép chạy PowerShell 7.6.0 → sinh ledger → reviewer độc lập chạy lại → Architect review trên head PR R5. Executor không tự nghiệm thu.
+- G-06 (vai trò Codex / Work Cloud chưa có trong AGENT-GOVERNANCE) chờ Founder/Architect; R5 không coi hai tên này là vai trò đã phê duyệt.
+- Phase Gate **HOLD**. B00-R01 **OPEN**; B00-R02/R03/R04 **CLOSED** theo hồ sơ trước. B01–B08 chưa mở; mở B01 cần Architect ACCEPT B00 và chỉ thị Founder riêng.
+- ARCH-02 không đổi: baseline `057b1ff264302adad25b31d7224727870318d85e`, NEXT **RV03-B01 / TC-06B**.

@@ -1,0 +1,21 @@
+# LAN-01 / RV01-B00-R5 — Finding Resolution Matrix
+
+Ngày 02/12/2026. Executor: Claude Code theo Architect Directive LAN-01 / RV01-B00-R5 (FOUNDER_APPROVED). Base main `239d74051e342380b0896662a0eed4e098b35edf`, audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`. Nguồn finding: [post-merge review](https://github.com/dangvien-dev/TechMaster-Deploy/blob/916610dffa8afe7cbfedf780572a00262ccfc1e1/_architect/LAN-01-RV01-B00-POST-MERGE-REVIEW.md) (Draft PR #21, head 916610d).
+
+Executor không tự nghiệm thu. Cột "Disposition đề xuất" chờ Architect review độc lập trên head R5.
+
+| Finding | Thay đổi R5 | Bằng chứng | Nhãn | Disposition đề xuất |
+|---|---|---|---|---|
+| F-01 · L15–19 / `Test-DeployDefaultAppChoice` | `architecture()` xét luật shared-view (L13–26) trước tập Apps-only; bỏ L15/17/18/19 khỏi tập Apps-only. `check_invariants()` fail nếu site L13–26 không CORE. Cạnh L13–26 trong SharedViewEdges ghi rõ `Test-DeployDefaultAppChoice` (`Defaults.Core.ps1:87`). | [audit.py](audit.py), [Boundary Matrix — Quyết định R5](Dependency-Boundary-Matrix.md#quyết-định-r5--shared-view--apps-founder_approved-theo-directive-r5), projection: 7 hàng OUT_OF_SCOPE → CORE ([Projected-Row-Diff](Execution-Evidence/Projection/Projected-Row-Diff.tsv)). | SOURCE_VERIFIED (logic + anchor); ledger R5 UNVERIFIED | **Chờ ledger R5**; sau đó chờ Architect |
+| F-02 · `Open-DeployDefaultAppSettings` | Phân loại theo caller: site có `caller = Open-DeployDefaultAppSettings` trong `Defaults.Core.ps1` → OUT_OF_SCOPE. `apps_call_sites()` quét `git grep` toàn cây baseline cho 5 helper Apps, ghi `AppsCallSites.tsv`, và **fail BLOCKER** nếu caller production khác `{Defaults.UI.ps1:103}`. Anchor xác nhận L103 là nhánh `else` cuối, ValidateSet L67, trigger Browser/Pdf L184–185. | Projection: 8 hàng thân hàm → OUT_OF_SCOPE (6 từ CORE, 2 `Start-Process` từ CONTRACT); caller production duy nhất `App/Defaults.UI.ps1:103`; caller khác chỉ ở `App/Test-Defaults.ps1` (fixture). Không có blocker. | SOURCE_VERIFIED (git grep + anchor); ledger R5 UNVERIFIED | **Chờ ledger R5**; sau đó chờ Architect |
+| F-03 · Generator reproducibility | Tải PowerShell 7.6.0 chính thức, SHA-256 khớp `hashes.sha256` của release. Chạy `pwsh` bị permission classifier chặn (2 lần); không né kiểm soát. | [Execution Evidence](Execution-Evidence/README.md) | **UNVERIFIED / BLOCKED** | **OPEN** — cần môi trường được phép chạy PowerShell 7.6.0 |
+| G-03 · L150 Cleanup exception | Bổ sung bảng SOURCE_VERIFIED/UNVERIFIED trong Boundary Matrix; generator ghim anchor timer/Closing/Closed/Receive-Dispose/Dispatcher, thêm 3 cạnh SharedViewEdges (timer state, Closing/Closed, dispose) với cột `evidence` = "SOURCE_VERIFIED control flow; runtime behaviour UNVERIFIED (hypothesis)". Không kết luận chắc chắn về đóng cửa sổ, lặp timer hay rò rỉ runspace. | [Boundary Matrix — G-03](Dependency-Boundary-Matrix.md#g-03--cleanup-exception-tại-defaultsuips1150), [Projected-SharedViewEdges](Execution-Evidence/Projection/Projected-SharedViewEdges.tsv) | Cấu trúc SOURCE_VERIFIED; runtime UNVERIFIED | Tài liệu đủ để review; runtime chuyển RV03 |
+| O-01 (mới) · L132, L184/185/190 | Không đổi phân loại (ngoài quyết định đã duyệt). | [Boundary Matrix — O-01](Dependency-Boundary-Matrix.md#quan-sát-cần-architect-quyết-định-o-01-chưa-đổi-phân-loại) | Chờ quyết định Architect | **OPEN** — Architect |
+| B00-R01 | Phụ thuộc F-01/F-02/F-03/O-01. | — | — | **OPEN** |
+| B00-R02 | Không phát hiện bằng chứng mới. | Post-merge review mục 2 | — | **CLOSED** (giữ) |
+| B00-R03 | Không phát hiện bằng chứng mới. | — | — | **CLOSED** (giữ) |
+| B00-R04 | Không phát hiện bằng chứng mới; G-03 bổ sung gap test timer/L150 cho RV03. | — | — | **CLOSED** (giữ) |
+
+Historical exclusions: `R3-Boundary-Review.tsv` sao nguyên từ R4 (SHA-256 `a590c345…`); 74 site R3 giữ disposition. Không site R3 nào thuộc `Defaults.UI.ps1` L13–26 hay thân `Open-DeployDefaultAppSettings`, nên quyết định R5 không chạm review lịch sử.
+
+Phase Gate **HOLD**. B00-R01 **OPEN**. B01–B08 chưa mở. Theo Directive mục 6, R5 **chưa đủ điều kiện chuyển Architect review nghiệm thu** vì generator chưa chạy bằng PowerShell 7.6.0; Draft PR chỉ phục vụ review tooling/tài liệu.
