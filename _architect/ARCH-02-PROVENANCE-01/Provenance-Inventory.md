@@ -31,6 +31,8 @@ Founder confirmed that the verbatim approved R3 directive cannot be recovered an
 
 | Archive | Size | SHA-256 | Integrity / meaning |
 |---|---:|---|---|
+| `TechMaster-Deploy-Audit.zip` | 5,437,706 B | `ecb0290a306f1cb4e05520b26e65619dd5cdb90ffc7129033958088a29b9fc0a` | Outer ZIP CRC PASS. Contains the nested original R3 RunnerReview archive at `TechMaster-Deploy-Audit/_architect/RV03-B01-R3-RunnerReview.zip`; see nested hash below. |
+| `RV03-B01-R3-RunnerReview.zip` (nested member) | 23,728 B | `61fd0d1db1c1d15f6028eaaf3033b9ba6f9d6eca918b2ed0e3bfd653608d7f13` | ZIP CRC PASS; 11 entries. R3 runner-development package only; checkpoint explicitly says NOT EXECUTED / awaiting Architect Runner Review. Not the original directive or review conclusion. |
 | `RV03-B01-R4-Remediation(5).zip` | 72,824 B | `7cc62e125f9696d273c63c8b785b16b37989eeea92684ae87d9f48f3c85c6771` | ZIP CRC PASS; 21 entries; all 20 payload hashes match embedded manifest. Latest Remediation(5), not original R3 directive. |
 | `RV03-B01-R4-RunnerReview(1).zip` | 53,992 B | `bf67dcd8b0713e5dcf36fa0802d3367bf4632c9e30a0a23da5b5db188e698fe3` | ZIP CRC PASS; 17 entries. |
 | `RV03-B01-R4-RunnerReview(2).zip` | 53,992 B | Same SHA as (1) | Byte-identical duplicate; not independent corroboration. |
@@ -54,7 +56,7 @@ Founder confirmed that the verbatim approved R3 directive cannot be recovered an
 ## Missing historical sources
 
 - The available R3-named Markdown file is only a provenance/disk-status note.
-- No original R3 RunnerReview archive bytes were supplied in this session. The note references its historical location but cannot establish its contents.
+- The original R3 RunnerReview archive bytes **were found** inside the supplied `TechMaster-Deploy-Audit.zip`, at `TechMaster-Deploy-Audit/_architect/RV03-B01-R3-RunnerReview.zip`. The nested archive is byte-verified (23,728 B; SHA-256 `61fd0d1db1c1d15f6028eaaf3033b9ba6f9d6eca918b2ed0e3bfd653608d7f13`; ZIP CRC PASS; 11 entries). It contains the R3 runner-development package, checkpoint, fixture builder/inputs, mock dependencies, runner design, baseline verification, lessons, prevention checklist, manifest, and test matrix. Its checkpoint says the package was **NOT EXECUTED** and awaited Architect Runner Review. This archive is not the verbatim approved R3 directive and does not contain the original Architect review conclusion.
 - The expected unnumbered `RV03-B01-R4-RunnerReview.zip` is absent as that exact filename; the two numbered copies are byte-identical.
 - Founder now formally declares the original R3 directive unrecoverable. It remains missing and unreconstructed.
 
