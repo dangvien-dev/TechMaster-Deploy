@@ -1,0 +1,10 @@
+reviewer_name: Nguyễn Đăng Viên
+reviewer_role: Founder / Independent Reviewer
+independence: Đã xác nhận — khác Executor (Claude Code), tự chạy run-evidence.sh trên môi trường độc lập, không chỉ đọc log của Executor
+tool_used: thủ công
+machine: Ky-Thuat (Windows + WSL Ubuntu)
+clone_path: /tmp/lan-r5-repo
+command: bash _architect/LAN-01-RV01-B00-R5/Execution-Evidence/run-evidence.sh reviewer /opt/pwsh-7.6.0/pwsh /tmp/lan-r5-reviewer
+pwsh_source: GitHub Releases PowerShell/PowerShell v7.6.0 (powershell-7.6.0-linux-x64.tar.gz), kiểm tra bằng sha256sum khớp 04517472cf57d7f9cbd93897da9bed467c73ca6063c29d7655ebc20aa1d6023f, giải nén vào /opt/pwsh-7.6.0
+date_utc: 2026-12-02T02:35:52Z
+compared_with: run-1 (ledger-sha256.txt, inputs.txt) — khớp

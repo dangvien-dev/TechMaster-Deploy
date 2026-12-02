@@ -21,7 +21,7 @@ Ngày 02/12/2026. Executor: Claude Code.
 |---|---|---|---|---|---|
 | Run 1 | Executor (Claude Code) | 7.6.0 | `run-evidence.sh run-1 <pwsh> <keep>` → `python3 -I -B _architect/LAN-01-RV01-B00-R5/audit.py --pwsh <pwsh> --output <keep>` | generator `0`, tests `0` (31/31, 0 skipped) | [run-1/](Execution-Evidence/run-1/) |
 | Run 2 | Executor (Claude Code) | 7.6.0 | như run 1 | generator `0`, tests `0` (31/31, 0 skipped) | [run-2/](Execution-Evidence/run-2/) |
-| Independent | Reviewer trên WSL `Ky-Thuat` — danh tính **UNVERIFIED** (thiếu `reviewer-identity.txt`) | 7.6.0 (`/opt/pwsh-7.6.0/pwsh`, SHA `d1f62812…`) | `run-evidence.sh reviewer /opt/pwsh-7.6.0/pwsh /tmp/lan-r5-reviewer` trên `16ebb9f` | generator `0`, tests `0` (31/31) | [reviewer/](Execution-Evidence/reviewer/) — 5 SHA-256, `inputs.txt`, `input-blobs.txt` trùng run 1 |
+| Independent | Nguyễn Đăng Viên — Founder / Independent Reviewer, WSL `Ky-Thuat`, chạy thủ công ([identity](Execution-Evidence/reviewer/reviewer-identity.txt)) | 7.6.0 (`/opt/pwsh-7.6.0/pwsh`, SHA `d1f62812…`) | `run-evidence.sh reviewer /opt/pwsh-7.6.0/pwsh /tmp/lan-r5-reviewer` trên `16ebb9f` | generator `0`, tests `0` (31/31) | [reviewer/](Execution-Evidence/reviewer/) — 5 SHA-256, `inputs.txt`, `input-blobs.txt` trùng run 1 |
 
 SHA-256 năm ledger (run 1 = run 2; `cmp` 5/5 trùng từng byte; diff `ledger-sha256.txt` rỗng):
 
@@ -65,7 +65,7 @@ Căn cứ visibility (SOURCE_VERIFIED): tại baseline chỉ `TechMaster-Deploy.
 
 ## Còn UNVERIFIED
 
-- **Danh tính reviewer**: rerun độc lập khớp run 1, nhưng `reviewer-identity.txt` chưa được nộp → tính độc lập UNVERIFIED, F-03 OPEN. File `.tsv` của reviewer không có trong zip; đối chiếu theo danh sách SHA-256.
+- **Tính độc lập**: reviewer là Founder (khác Executor); Architect quyết định vai trò này có đáp ứng yêu cầu reviewer độc lập của Directive §3 không. File `.tsv` của reviewer không có trong zip; đối chiếu theo danh sách SHA-256. `reviewer-identity.txt` được chép từ chat.
 - Review 121 site động là đánh giá của Executor (SOURCE_VERIFIED theo đọc source); cần Architect kiểm độc lập.
 - `App/Repair-Update.ps1:28` nạp `Update.Core.ps1` tải từ URL lúc chạy: nội dung runtime nằm ngoài baseline (site này không chạy trong session có helper).
 - Giới hạn R4 giữ nguyên: AST/lexical không chứng minh runtime call graph; WPF event/FindName, scope worker, wrapper native, progress callback, payload nâng quyền, host EXE/PowerShell, I/O treo, race đóng cửa sổ, máy thật, Toshiba `0x000003eb`, Printer/SMB mạng khách, Project Sources gốc; G-03 runtime.

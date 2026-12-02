@@ -13,4 +13,7 @@ tests.txt: Ran 31 tests, OK, exit=0
 zip inputs vs git show 16ebb9f: audit.py, callers.py, Extract-Callers.ps1, Caller-Review.tsv, Source-Roles.tsv,
         Dependency-Boundary-Matrix.md, Execution-Evidence/run-evidence.sh identical
 Ledger .tsv files of the reviewer run were not in the zip; comparison is by SHA-256 list only.
-reviewer-identity.txt: MISSING — reviewer identity/role UNVERIFIED until the reviewer provides it.
+reviewer-identity.txt: first zip had only a nano swap file. Content was later provided by the reviewer in chat
+        (output of `cat` in /tmp/lan-r5-repo) and transcribed verbatim by the Executor; not a byte copy of the file.
+        Reviewer: Nguyễn Đăng Viên, role Founder / Independent Reviewer, tool_used: thủ công.
+        Reviewer pwsh tarball SHA-256 stated: 04517472…6023f (matches official hashes.sha256).
