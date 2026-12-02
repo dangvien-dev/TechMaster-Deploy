@@ -1,6 +1,13 @@
 # Handoff phiên làm việc — TechMaster Deploy
 
-Cập nhật 01/12/2026. Bản checkpoint quản trị trên repo; hồ sơ lịch sử đầy đủ và bằng chứng RV03 vẫn cần đối chiếu trong Project Sources.
+Cập nhật 01/12/2026; checkpoint 02/12/2026 ở mục ngay dưới. Bản checkpoint quản trị trên repo; hồ sơ lịch sử đầy đủ và bằng chứng RV03 vẫn cần đối chiếu trong Project Sources.
+
+## Checkpoint 02/12/2026 — nguồn có thẩm quyền và disposition hiện hành
+
+- **Nguồn có thẩm quyền:** `TechMaster-Deploy-Handoff.md` trong Project Sources, cập nhật **02/12/2026**, do Architect đọc trực tiếp. Tệp này trên repository (`_architect/TechMaster-Deploy-Handoff.md`) là đường dẫn canonical mà Lead đọc được trong phiên, nhưng chỉ là bản sao checkpoint. Project Sources không tự đồng bộ vào máy Claude; không coi hai bản là đồng nhất.
+- **REPORTED** (Lead chưa truy cập Project Sources; nguồn: chỉ thị Architect trong [review PR #23](https://github.com/dangvien-dev/TechMaster-Deploy/pull/23#pullrequestreview-6150224512), 02/12/2026): ARCH-02 / RV03-B01-R4 = **REJECT**; Phase Gate = **HOLD**; chuẩn bị R5 = **NOT AUTHORIZED**; TC-06B = **UNVERIFIED**; B02–B06 = **HOLD**.
+- Phần còn lại của tệp là checkpoint 01/12/2026 và không phản ánh các disposition trên. Nếu có mâu thuẫn giữa khối này và phần bên dưới, không tự chọn bên nào để suy ra NEXT: dừng ở HOLD và hỏi Architect/Founder.
+- Việc đồng bộ nguyên văn bản Project Sources 02/12/2026 vào repository do Architect thực hiện. Khối này không đổi Phase Gate hay NEXT. Blob của tệp trước khi thêm khối này: `3963c091adf89be05ef9db0092417bb013823c5a`.
 
 ## Quyết định hiện hành
 FOUNDER_CONFIRMED: ba quyết định CONTEXT-BUDGET-01, AGENT-ALLOCATION-01, AGENT-RECOVERY-01 theo [AGENT-GOVERNANCE.md](AGENT-GOVERNANCE.md). Đọc cùng [SKILL.md](SKILL.md) khi bootstrap. Claude Code là Lead Developer và Primary Executor; ChatGPT Architect và Independent Reviewer; Antigravity STANDBY; Gemini CLI SUSPENDED. Không giao Gemini batch chính thức. Quyền hạn ARCH-SCOPE-01 giữ nguyên.
