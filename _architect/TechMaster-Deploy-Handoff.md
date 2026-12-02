@@ -1,3 +1,56 @@
+## Architect checkpoint — PR #27 merged / Open PR revalidation (02/12/2026)
+
+**Thời điểm:** 02/12/2026, Asia/Saigon. Đây là checkpoint mới nhất của phiên; các trạng thái cũ bên dưới chỉ là lịch sử.
+
+### Main và release baseline — SOURCE_VERIFIED
+
+- Repository default branch: `main`.
+- Main SHA: `600b0c5556f9bd84d450127f4f7fd5b7b628a612`.
+- `version.txt`: `2.2.31.0`.
+- PR #27 [docs(handoff): record G-03 Step 5 disposition and approved design](https://github.com/dangvien-dev/TechMaster-Deploy/pull/27) đã squash-merge. PR head `ce30632d978124558b58ef7030d53447e667a1d5`; merge commit/main SHA như trên.
+- CI PR #27: run #194 thành công trên PR head.
+- Post-merge CI: [Windows WPF validation #195](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46901149445), event `push`, branch `main`, exact SHA `600b0c5556f9bd84d450127f4f7fd5b7b628a612`, `completed/success`.
+- PR #27 chỉ cập nhật `_architect/TechMaster-Deploy-Handoff.md`; không thay production, test, harness hoặc version. PR #27 đã đóng/merged.
+
+### Các PR còn mở — SOURCE_VERIFIED tại lần kiểm tra này
+
+| PR | Head branch / SHA | Trạng thái | So với main 600b0c5 | CI PR trên head |
+|---|---|---|---|---|
+| [#22](https://github.com/dangvien-dev/TechMaster-Deploy/pull/22) | `claude/lan-01-rv01-b00-r5` / `3a7536e94fe063281dc137de0a78e87817bcd53c` | OPEN, Draft | 28 ahead / 13 behind; diverged; merge-base `9b438bc2ab7cfbe611e162df37bb8b8110c382a7` | #181 / `46867570157` SUCCESS |
+| [#26](https://github.com/dangvien-dev/TechMaster-Deploy/pull/26) | `architect/open-pr-audit-2026-12-02` / `9b1cf8fb216f6897019c693cd5af9e6d0521a69d` trước checkpoint này | OPEN, Draft | 2 ahead / 1 behind; diverged; merge-base `8270923ad18be6b1f873b75dab5ddf690d064f49` | #193 / `46882214745` SUCCESS trên head trước cập nhật |
+| [#20](https://github.com/dangvien-dev/TechMaster-Deploy/pull/20) | `docs/lan-01-rv01-b01-directive` / `33e4301719907de6c579ed3f0aab6f80e19fbbee` | OPEN, Draft | 2 ahead / 15 behind; diverged; merge-base `239d74051e342380b0896662a0eed4e098b35edf` | #151 / `46670402661` SUCCESS |
+| [#16](https://github.com/dangvien-dev/TechMaster-Deploy/pull/16) | `docs/arch-gov-03` / `5317efa864b8f42c9615ed3d3959814f48148e42` | OPEN, Ready for review | 2 ahead / 19 behind; diverged; merge-base `47e60088296aad8634c5867e7dbd0b516169dad6` | #135 / `46552297786` SUCCESS |
+
+Các kết quả compare ở trên được tính trực tiếp với main SHA `600b0c5...`. Metadata GitHub báo các PR mergeable tại thời điểm truy vấn; điều đó không thay thế review, đồng bộ nhánh hoặc Founder approval. PR #26 sẽ có head mới và cần CI mới sau checkpoint này; không dùng run #193 làm CI của head mới.
+
+### Disposition / việc còn thiếu theo từng PR
+
+- **PR #22 — HOLD, không merge.** Review R7 F-02 ACCEPT chỉ áp dụng head đã review `297715be...`, không tự động bao phủ head mới. Hồ sơ hiện tại còn blocker provenance directive G-03; CI #181 không chạy `Harness-G03.ps1`/`Run-G03.ps1`. PR đang Draft. Không chuẩn bị/nhận nghiệm thu R5 và không chạy TC-06B hoặc G-03 harness khi chưa có phê duyệt riêng.
+- **PR #20 — HOLD, giữ Draft.** Directive trên PR tuyên bố B01 OPEN/FOUNDER_CONFIRMED nhưng canonical governance/NEXT hiện hành trên main chưa cho phép tự mở B01; cần Founder xác nhận lại. Các file B00 được PR tham chiếu gồm `_architect/LAN-01-RV01-B00.md` và `_architect/LAN-01-RV01-B00-R4/Dependency-Boundary-Matrix.md` đã được xác nhận tồn tại trên main. Không có trigger thiếu file để chạy lại test trong lần kiểm tra này; nếu Lead đồng bộ/sửa branch thì phải chạy CI lại trên head cuối.
+- **PR #16 — RETURN FOR REVISION.** MCP spec vẫn là DRAFT; A01–A12 chưa thực thi. MCP-HANDOFF còn thông tin PR #15 OPEN dù PR #15 đã merge; cần sửa nội dung stale và cập nhật nhánh với main. Chưa có phê duyệt implementation, deployment hoặc pilot. CI #135 chỉ xác nhận workflow PR trên head cũ.
+- **PR #26 — bản ghi audit/handoff.** Báo cáo trước đó chụp main `8270923...` và chưa phản ánh merge PR #27. Checkpoint này cập nhật chênh lệch đó; cần CI lại trên head mới của PR #26. Không merge nếu chưa có Founder approval.
+
+### Governance và NEXT
+
+- PR #27 đã đồng bộ disposition G-03 Step 5 vào canonical handoff trên main: G-03 tại `App/Defaults.UI.ps1:150` = **CONFIRMED / OPEN**; Step 5 cross-check và whole evidence package = **ACCEPTED WITH CAVEATS**; Phase Gate vẫn **HOLD**. Remediation design được ghi nhận nhưng **implementation NOT AUTHORIZED** bởi phê duyệt đó.
+- ARCH-02 / RV03-B01 vẫn là NEXT có thẩm quyền: R4 **REJECT**; R5 preparation **NOT AUTHORIZED**; TC-06B **UNVERIFIED**; B02–B06 **HOLD**. Chờ Founder cung cấp nguyên văn directive R3/R4 đã duyệt và archive R4 để đối chiếu provenance. Không tự đổi NEXT.
+- Không PR nào trong #22/#26/#20/#16 được merge trong checkpoint này. Không có production edit, version bump, test/harness execution hoặc thay đổi Phase Gate.
+- **NEXT:** Founder làm rõ provenance directive R3/R4 và xác nhận có mở lại B01 hay không. Sau đó Lead đồng bộ các nhánh được chỉ định với main, sửa handoff/spec stale, chạy CI trên từng head cuối; Architect review độc lập. Không merge nếu chưa có Founder approval rõ ràng.
+- **Project Sources:** bản handoff trong Project Sources là bản bootstrap; canonical governance nằm tại `_architect/TechMaster-Deploy-Handoff.md` trên GitHub. Sau khi PR #26 được Founder duyệt merge, cập nhật/thay thế bản Project Sources để phiên mới đọc đúng trạng thái. Không tuyên bố Project Sources đã tự đồng bộ.
+
+---
+
+## Architect checkpoint — Open PR audit (02/12/2026)
+
+- **SOURCE_VERIFIED** — main at audit start: `8270923ad18be6b1f873b75dab5ddf690d064f49`; `version.txt` = `2.2.31.0`.
+- **SOURCE_VERIFIED** — open PRs: #22 head `3a7536e94fe063281dc137de0a78e87817bcd53c`, #20 head `33e4301719907de6c579ed3f0aab6f80e19fbbee`, #16 head `5317efa864b8f42c9615ed3d3959814f48148e42`. Exact CI runs #181/`46867570157`, #151/`46670402661`, #135/`46552297786` all SUCCESS on those heads; `sync-index` skipped as expected for PR workflows.
+- **Architect review posted** — #22 HOLD pending G-03 directive provenance and canonical handoff reconciliation; prior R7 F-02 acceptance remains bounded to reviewed head `297715b`. #20 HOLD pending current Founder confirmation for B01. #16 RETURN FOR REVISION: MCP spec and handoff are stale/incomplete; PR #15 is already merged.
+- **Branch state** — compare with main: #22 28 ahead / 12 behind; #20 2 ahead / 14 behind; #16 2 ahead / 18 behind. GitHub metadata currently reports all three mergeable; #22 Ready for review, #20 Draft, #16 Ready for review. Branch drift requires update and CI rerun on final heads; it is not itself proof of a merge conflict.
+- **Missing files** — the B00 source report and R4 Boundary Matrix referenced by #20 are present on main. No missing-file-triggered test rerun identified in the reviewed references.
+- **Governance** — Phase Gate HOLD. Do not merge any of these PRs without separate Founder approval. ARCH-02/RV03-B01-R4 remains REJECT; R5 NOT AUTHORIZED; TC-06B UNVERIFIED; B02–B06 HOLD. Do not run TC-06B or G-03 harness in this phase. The Project Sources handoff and canonical main handoff differ on G-03; repository remains official governance source under AGENT-GOVERNANCE and mismatch stays HOLD.
+- **Evidence report:** [PR-OPEN-AUDIT-2026-12-02.md](PR-OPEN-AUDIT-2026-12-02.md).
+- **NEXT:** Founder clarify G-03 directive provenance/disposition and B01 authorization; Lead sync #22/#20/#16 with current main, update stale handoffs/spec, rerun CI on each final head; Architect re-review. No merge or production changes.
+
 # Handoff phiên làm việc — TechMaster Deploy
 
 Cập nhật 01/12/2026; checkpoint 02/12/2026 ở mục ngay dưới. Bản checkpoint quản trị trên repo; hồ sơ lịch sử đầy đủ và bằng chứng RV03 vẫn cần đối chiếu trong Project Sources.
