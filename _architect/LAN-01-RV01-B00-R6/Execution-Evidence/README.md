@@ -42,4 +42,6 @@ diff _architect/LAN-01-RV01-B00-R6/Execution-Evidence/reviewer/ledger-sha256.txt
 
 Gửi lại cả thư mục `Execution-Evidence/reviewer/` kèm `reviewer-identity.txt` đã lưu và các file `.tsv` trong `/tmp/lan-r6-reviewer`. Architect ghi nhận gói R5 thiếu raw TSV.
 
+Có thể dùng [`lan-r6-rerun.sh`](lan-r6-rerun.sh) để làm trọn quy trình trên WSL/Ubuntu mà không cần sudo hay đăng nhập GitHub: tải và kiểm SHA PowerShell 7.6.0, clone, checkout `3ffdea9`, chạy `run-evidence.sh`, so với run-1, ghi `reviewer-identity.txt` (reviewer tự nhập), đóng gói zip kèm `.tsv`. Script do Executor soạn; reviewer nên đọc trước khi chạy, và `reviewer-identity.txt` ghi lại điều này.
+
 [`run-evidence.sh`](run-evidence.sh) dừng nếu input khác HEAD hoặc thiếu `a450ac5`. Script ghi `environment.txt`, `inputs.txt`, `input-blobs.txt`, `generator.txt`, `tests.txt` và `ledger-sha256.txt`.
