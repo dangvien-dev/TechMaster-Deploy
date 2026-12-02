@@ -1,0 +1,10 @@
+{
+  "name": "techmaster-planning",
+  "version": "0.1.0",
+  "description": "Quy trình lập kế hoạch bằng file Markdown trước khi sửa code và bám tiến độ từng bước cho TechMaster-Deploy.",
+  "author": {
+    "name": "dangvien-dev"
+  },
+  "repository": "https://github.com/dangvien-dev/TechMaster-Deploy",
+  "keywords": ["techmaster-deploy", "planning", "workflow", "powershell", "wpf"]
+}

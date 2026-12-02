@@ -1,0 +1,14 @@
+{
+  "name": "techmaster-deploy-tools",
+  "description": "Plugin Claude Code nội bộ cho quy trình làm việc trên TechMaster-Deploy.",
+  "owner": {
+    "name": "dangvien-dev"
+  },
+  "plugins": [
+    {
+      "name": "techmaster-planning",
+      "source": "./plugins/techmaster-planning",
+      "description": "Quy trình lập kế hoạch bằng file Markdown trước khi sửa code và bám tiến độ từng bước cho TechMaster-Deploy."
+    }
+  ]
+}
