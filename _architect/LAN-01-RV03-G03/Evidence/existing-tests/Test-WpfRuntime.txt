@@ -1,0 +1,7 @@
+utc=2026-12-02T09:05:31.8635207Z
+commit=6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7
+command=powershell.exe -NoLogo -NoProfile -NonInteractive -STA -File App\Test-WpfRuntime.ps1
+test_blob=5941c059b1f937f1fde5890cb005db092f4794f5
+exit=0
+--- output
+PASS: real background runspaces preserve Unicode arguments, return results, surface failures and cancel without UI-thread work.
