@@ -1,4 +1,65 @@
+# Latest checkpoint — PR #32 / RV03-B01-R4 Remediation package (02/12/2026)
+
+> Newest checkpoint. Sections below (including the PR #29 checkpoint) are retained as history.
+
+## Repository change — PR #32
+
+- [PR #32](https://github.com/dangvien-dev/TechMaster-Deploy/pull/32) `docs(claude)`: adds one rule to `CLAUDE.md` §2 — when a session lacks a tool needed for verification (PowerShell 5.1, AST parser, build…), give the Founder the exact command to run on the real Windows machine instead of recording UNVERIFIED for "missing tool"; UNVERIFIED only when the Founder cannot/declines to run it or a directive/Execution Authorization forbids it.
+- Scope: `CLAUDE.md` (+1 line) and this handoff. Documentation only; no product code, harness, Update Engine, Worker Runspace, security or version change. Product version `2.2.31.0` unchanged.
+- CI: no `windows-smoke` run had been created for the PR head at merge time; PR CI is **UNVERIFIED**, not PASS. Merged on explicit Founder instruction.
+
+## ARCH-02 / RV03-B01-R4 — Remediation package status (outside repository)
+
+- Package `RV03-B01-R4-Remediation.zip` (SHA-256 `7cc62e125f9696d273c63c8b785b16b37989eeea92684ae87d9f48f3c85c6771`) prepared by Claude Code under `ARCHITECT-DIRECTIVE-RV03-B01-R4-REMEDIATION-01`; not committed to the repository.
+- Static fixes: R4-REM-B1 (fixture and mock launcher writes use `FileMode::CreateNew`), R4-REM-B2 (Check-evidence persistence failure blocks PrepareOnline/Apply), R4-REM-B3 (supervisor stops before launch on preflight-evidence failure). `Mock-Dependencies.md` line references re-synchronised.
+- PowerShell AST: PASS, 0 errors for the three scripts (Founder-run `Parser::ParseFile`, Windows PowerShell 5.1.26100.4768 Desktop; SHA-256 match manifest). Syntax only.
+- Open residuals: supervisor stdout/stderr reopen TOCTOU (`Run-TC06B-Supervisor.ps1#L125-L126`); no runtime/HSV execution.
+- Runner Review Gate for R4: **REJECTED** 02/12/2026 (Architect). Runner, Fixture Builder, Supervisor and HSV **NOT EXECUTED**; no Execution Authorization.
+- Conditions before any run (Architect, 02/12/2026): (1) independent Architect review of the full Remediation source; (2) resolution or formal decision on `B01-R3-01..04`; (3) provenance/validity of the approved directive (verbatim R3 still missing); (4) Runner Review Gate re-approved; (5) separate Founder Execution Authorization with exact scope and stop conditions.
+- Unchanged: TC-06B **UNVERIFIED**; LL-004 OPEN; RV01-01/02 HIGH OPEN; RV01-03 MEDIUM OPEN; ARCH-08 DEFERRED; R5 **NOT AUTHORIZED**; B02–B06 **HOLD**; Phase Gate **HOLD**.
+
+## NEXT
+
+- Architect independent review of the Remediation package, list remaining conditions, submit gate decision to Founder. No runner execution is authorized by this handoff.
+
+---
+
+# Latest checkpoint — PR #29 merged / Governance v1.0.1 canonical (02/12/2026)
+
+> Checkpoint verified against GitHub after PR #29 merge. Historical checkpoints below are retained as history; use this section for the current repository/governance state.
+
+## Repository state — SOURCE_VERIFIED
+
+- Repository: `dangvien-dev/TechMaster-Deploy`; default branch: `main`.
+- Main SHA: `d73d25f95c565fe95493c3f77d633191d3eb656a` (Squash merge commit for PR #29).
+- Parent/base SHA: `8454b2d0f1633b469f4a509c69e213b51831f07e`.
+- Product version: `2.2.31.0`; unchanged by PR #29.
+- PR #29: [docs(governance): approve temporary Work audit executor governance v1.0.1](https://github.com/dangvien-dev/TechMaster-Deploy/pull/29) — CLOSED / MERGED; head `7aaadcc5934817c38f733784adb730b202bb3c13`; merge commit `d73d25f95c565fe95493c3f77d633191d3eb656a`.
+- Scope: five files, all under `_architect/`; 207 additions, 0 deletions. Documentation/governance only; no product code, harness, Update Engine, Worker Runspace, security, or version changes.
+
+## CI evidence
+
+- PR workflow checks on exact PR #29 head `7aaadcc5934817c38f733784adb730b202bb3c13`: `wpf` = SUCCESS; `sync-index` = SKIPPED.
+- Post-merge `push/main` workflow for merge commit `d73d25f...`: no workflow run was returned by the GitHub query at checkpoint time; post-merge CI is therefore **UNVERIFIED**, not PASS.
+- No runtime tests or audit harnesses were executed for PR #29.
+
+## Governance and NEXT — unchanged
+
+- Audit Executor Governance v1.0.1 is now canonical on `main`: ChatGPT = Software Architect; Claude Code = Lead Developer; ChatGPT Work = temporary Audit Executor; Antigravity = STANDBY (Founder-reported unavailable until 08/12/2026); Gemini CLI = SUSPENDED.
+- Work's role assignment does not authorize runner execution by itself. Exact-revision Runner Review Gate approval and separate explicit execution authorization remain mandatory. Work has no production logic, Update Engine, Worker Runspace, security, self-certification, commit, push or merge authority.
+- ARCH-02 / RV03-B01-R4 remains **REJECT**; R5 preparation **NOT AUTHORIZED**; TC-06B **UNVERIFIED**; B02–B06 **HOLD**; Phase Gate **HOLD**.
+- NEXT remains provenance resolution for the approved R3/R4 directive and R4 archive, followed by Architect static review only. Do not prepare R5 or run TC-06B/G-03 harness without separate approval.
+- This checkpoint corrects the stale PR #29 pending-review statement in the governance checkpoint below. It does not change any finding, test matrix, phase gate, product version, or approved NEXT.
+
+## Next action
+
+- Founder/Architect may proceed with the already-authorized static review after the missing provenance artifacts are available. No runner execution is authorized by this handoff update.
+
+---
+
 ## Architect checkpoint — PR #26 merged / post-merge validation (02/12/2026)
+
+> **HISTORICAL CHECKPOINT — superseded by the PR #29 and PR #32 checkpoints above** (merged into this branch from `main` after PR #26). Its NEXT on R3/R4 provenance is superseded by PR #31; status values below are as of main `8454b2d`.
 
 **Thời điểm kiểm chứng:** 02/12/2026 (Asia/Saigon). Checkpoint này supersedes mọi trạng thái PR #26 trước đó trong phần lịch sử bên dưới.
 
@@ -234,3 +295,37 @@ Checkpoint LAN hiện hành. Reviewed head R3 `c92bb8ded28e9227f1e10647d6081240d
 Architect xác nhận đường Browser/Pdf tại L155 và yêu cầu ghi riêng L150 sau review head `4694900235961092d43ed79c0a0f7608b1875547`. [Boundary Matrix](LAN-01-RV01-B00-R4/Dependency-Boundary-Matrix.md#printer-defaults) và [recurrence](LAN-01-RV01-B00-R4/Recurrence-Check.md) ghi đường thoát lỗi trước try/finally và điểm giao Dispatcher. Hành vi Windows UNVERIFIED. Architect đã đọc Project Sources và lưu bản handoff thay thế theo checkpoint; việc đồng bộ Project Sources vẫn chờ thực hiện.
 
 NEXT LAN-01: Architect đối chiếu ledger, source và CI của commit chứa bổ sung này trước quyết định nghiệm thu. B00-R01 OPEN, B00 chưa nghiệm thu, B01 chưa mở, Phase Gate HOLD. Merge cần Founder phê duyệt. ARCH-02 giữ baseline `057b1ff264302adad25b31d7224727870318d85e` và NEXT **RV03-B01 / TC-06B**.
+
+
+## Governance checkpoint — Founder approval of Audit Executor Governance v1.0.1 (02/12/2026)
+
+- **FOUNDER_CONFIRMED:** Founder approved Audit Executor Governance v1.0.1 in this session on 02/12/2026.
+- Role allocation: ChatGPT = Software Architect; Claude Code = Lead Developer; ChatGPT Work = temporary Audit Executor; Antigravity = STANDBY (Founder-reported unavailable until 08/12/2026); Gemini CLI = SUSPENDED.
+- This decision supersedes the prior Antigravity backup/executor assignment only for the temporary Audit Executor role. It does not change Claude's Lead Developer role or grant Work production-code, Update Engine, Worker Runspace, security, self-certification, commit, push or merge authority.
+- Runner execution requires Architect review of the exact runner revision and separate explicit execution authorization. Static review does not authorize execution.
+- Canonical policy: [AUDIT-EXECUTOR-GOVERNANCE.md](AUDIT-EXECUTOR-GOVERNANCE.md); supporting controls: [PR-AUDIT-001](PROCESS_RULES.md#pr-audit-001), [PC-AUDIT-001](PREVENTION_CHECKLIST.md#pc-audit-001).
+- Evidence: Founder approval in ChatGPT session, 02/12/2026; implementation merged by PR #29 at `d73d25f95c565fe95493c3f77d633191d3eb656a` (SOURCE_VERIFIED).
+- This governance update does not change product version, ARCH-02 disposition, Phase Gate or current NEXT. ARCH-02 / RV03-B01-R4 remains REJECT; R5 preparation NOT AUTHORIZED; TC-06B UNVERIFIED; Phase Gate HOLD.
+
+
+## ARCH-02 provenance gap resolution — Founder decision and replacement records (2026-12-03)
+
+**FOUNDER_CONFIRMED:** Founder states the original approved R3 directive cannot be recovered and approves a controlled alternative provenance process. This does not reconstruct or authenticate the missing R3 text and does not change any technical gate.
+
+**SOURCE_VERIFIED repository baseline:** main at start of this documentation batch: `96f38598a80b72789c562afcf7dec14515d26aad`; product version remains `2.2.31.0`; canonical handoff blob before this batch: `b4f31410b534229bf6c6c3f0636e32c557eec434`. Documentation branch: `architect/arch02-provenance-gap-resolution-2026-12-03`.
+
+**Direct archive verification:** `RV03-B01-R4-Remediation(5).zip` SHA-256 `7cc62e125f9696d273c63c8b785b16b37989eeea92684ae87d9f48f3c85c6771`; ZIP CRC PASS; 21 entries; 20/20 payload hashes match embedded manifest. Two supplied `RV03-B01-R4-RunnerReview(1/2).zip` files are byte-identical, SHA-256 `bf67dcd8b0713e5dcf36fa0802d3367bf4632c9e30a0a23da5b5db188e698fe3`; they are duplicate copies, not independent corroboration. The R3 RunnerReview archive bytes were found inside `TechMaster-Deploy-Audit.zip` at `TechMaster-Deploy-Audit/_architect/RV03-B01-R3-RunnerReview.zip` (23,728 bytes; SHA-256 `61fd0d1db1c1d15f6028eaaf3033b9ba6f9d6eca918b2ed0e3bfd653608d7f13`; ZIP CRC PASS; 11 entries). The archive contains the R3 runner-development package and checkpoint, which explicitly records NOT EXECUTED / awaiting Architect Runner Review. It does not contain the verbatim approved R3 directive or the original Architect review conclusion.
+
+**R3 provenance disposition:** the available `ARCHITECT-DIRECTIVE-RV03-B01-R3-01.md` is a provenance/disk-status note (SHA-256 `45549a28df9b8eb7cf07c486b28abdf90a37545b7427b0ba6221f0a8120cef59`), explicitly not the verbatim directive. The original R3 directive is now declared unrecoverable by Founder. It remains missing and unreconstructed.
+
+**Replacement records added on this branch:**
+- `_architect/ARCH-02-PROVENANCE-01/Provenance-Inventory.md`
+- `_architect/ARCH-02-PROVENANCE-01/Evidence-Classification-Matrix.md`
+- `_architect/ARCH-02-PROVENANCE-01/Replacement-Scope-Record.md`
+
+The replacement scope record is DRAFT FOR FOUNDER RATIFICATION, not an execution authorization. It preserves TC-06B-only scope and the existing 12-test matrix as described by surviving R4 artifacts; it does not claim the missing R3 wording is reproduced. Static report states three AST parses PASS with 0 errors on Windows PowerShell 5.1.26100.4768 Desktop, parse-only; runtime remains NOT EXECUTED. Known Supervisor stdout/stderr reopen TOCTOU residual remains documented.
+
+**Disposition unchanged:** R4 REJECT; Runner Review Gate NOT APPROVED; Phase Gate HOLD; TC-06B UNVERIFIED / NOT EXECUTED; R5 preparation NOT AUTHORIZED; B02–B06 HOLD; LL-004 OPEN; RV01-01 HIGH OPEN; RV01-02 HIGH OPEN; RV01-03 MEDIUM OPEN; ARCH-08 DEFERRED.
+
+**NEXT:** Architect completes exact-source static review of Remediation(5) against the surviving R4 scope and this replacement record. Founder then ratifies or returns the replacement scope. Any later runner review is for an exact immutable revision; runtime execution still requires separate explicit Founder authorization. No runner, fixture builder, supervisor, HSV or product test was run in this batch. No production code was changed.
+

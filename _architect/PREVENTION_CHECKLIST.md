@@ -49,3 +49,10 @@ Bằng chứng: Dependency Boundary Matrix ghim baseline, quyết định phạm
 ## Recurrence check
 
 Ghi một dòng cho mỗi mục với workstream/batch, baseline và head, Lesson ID, Rule ID, Checklist ID, link bằng chứng, người kiểm và ngày. Dùng PASS khi đã kiểm được, FAIL khi phát hiện lặp lại, UNVERIFIED khi thiếu bằng chứng và N/A kèm lý do khi ngoài phạm vi. So với vòng trước. Với FAIL hoặc UNVERIFIED ảnh hưởng nghiệm thu, ghi finding hoặc blocker, owner và NEXT trong handoff, giữ gate theo trạng thái hiện hành và kiểm lại trên head mới. Lưu cùng hồ sơ batch để reviewer mở trực tiếp từ PR.
+
+
+## PC-AUDIT-001 — Audit Executor authority and runner gate
+
+Before assigning or accepting an audit batch, verify the current Founder role decision and exact Architect directive. Confirm Work is acting only as temporary Audit Executor, Claude Code remains Lead Developer, and Architect retains independent review. Verify the approved file/action scope, baseline SHA, Test Matrix and stop conditions. Before any runner execution, verify Architect review applies to the exact runner revision and a separate explicit execution authorization exists. Verify original stdout/stderr, actual child exit status, timestamps and evidence persistence are captured without fabrication. Confirm fixture isolation and ownership before write/cleanup. Any missing authorization, baseline mismatch, uncertain ownership or evidence loss is a STOP / UNVERIFIED condition. Executor cannot self-certify, close findings or change Phase Gate.
+
+Rule: [PR-AUDIT-001](PROCESS_RULES.md#pr-audit-001).

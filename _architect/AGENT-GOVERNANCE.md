@@ -8,6 +8,10 @@ File allowlist, context isolation, evidence reuse only when baseline and scope r
 ## FOUNDER-DECISION-AGENT-ALLOCATION-01
 Claude Code: Lead Developer and Primary Executor (ACTIVE). ChatGPT: Software Architect and Independent Reviewer (ACTIVE). Antigravity: Backup Executor (STANDBY). Gemini CLI: SUSPENDED. Indicative workload allocation 70/25/5/0, not quota. No self-certification of implementation; existing architect scope and Founder merge approval remain mandatory.
 
+## FOUNDER-DECISION-AUDIT-EXECUTOR-02
+
+FOUNDER_CONFIRMED, 01/12/2026. Temporary allocation: ChatGPT Work = Audit Executor; ChatGPT remains Software Architect; Claude Code remains Lead Developer. Antigravity is STANDBY / unavailable until 08/12/2026 (Founder-reported); Gemini CLI remains SUSPENDED with no official batch. This decision supersedes the Antigravity backup/executor allocation only for the temporary Audit Executor assignment. Work may collect evidence, perform approved static review, build/remediate audit runner infrastructure within explicit Architect scope, and execute only after Runner Review Gate plus separate explicit execution authorization. Work cannot modify product logic, Update Engine, Worker Runspace or security mechanisms; cannot self-certify, change findings/matrix/gate, commit, push or merge. See [Audit Executor Governance v1.0.1](AUDIT-EXECUTOR-GOVERNANCE.md).
+
 ## FOUNDER-DECISION-AGENT-RECOVERY-01
 Gemini CLI receives no official batch while suspended. Founder reports three FAILs and prior suspension; underlying reports and causes not independently verified. Recovery requires root-cause analysis of all three, lessons learned, prevention measures, three consecutive independent qualification PASS results, Architect review and explicit Founder approval. Quota reset does not restore eligibility.
 
