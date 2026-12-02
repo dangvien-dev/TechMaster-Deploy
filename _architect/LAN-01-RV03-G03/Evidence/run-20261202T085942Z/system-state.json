@@ -1,0 +1,17 @@
+{
+    "before":  {
+                   "utc":  "2026-12-02T08:59:48.5273833Z",
+                   "spoolerState":  "Running",
+                   "spoolerProcessId":  4112,
+                   "printerCount":  10,
+                   "printerListSha256":  "026e24c639866d9dcbe26bb159453caa51a4d3c23d8b252b8a3650f02f2cd302"
+               },
+    "after":  {
+                  "utc":  "2026-12-02T09:04:13.8333171Z",
+                  "spoolerState":  "Running",
+                  "spoolerProcessId":  4112,
+                  "printerCount":  10,
+                  "printerListSha256":  "026e24c639866d9dcbe26bb159453caa51a4d3c23d8b252b8a3650f02f2cd302"
+              },
+    "unchanged":  true
+}
