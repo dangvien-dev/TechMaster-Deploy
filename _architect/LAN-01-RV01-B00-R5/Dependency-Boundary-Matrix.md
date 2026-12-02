@@ -35,9 +35,18 @@ Audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`. Base main `239d74051e
 
 Generator R5 kiểm bất biến: mọi site L13–26 phải CORE, mọi site trong thân `Open-DeployDefaultAppSettings` và call site của nó phải OUT_OF_SCOPE; vi phạm làm run fail.
 
-### Quan sát cần Architect quyết định (O-01, chưa đổi phân loại)
+### O-01 — Thiết lập cửa sổ dùng chung (quyết định Architect, 02/12/2026)
 
-Các site sau vẫn ở tập Apps-only của R4 nhưng thuộc mã dựng/chuyển mode chạy ở mọi mode: `Defaults.UI.ps1:132` (`FindName('DefaultsSettings').Visibility`, chạy trong `Set-DeployDefaultsMode`) và các member `FindName`/`Add_Click` ở L184, L185, L190 (đăng ký handler khi tạo cửa sổ; thân handler chỉ chạy khi bấm nút đã ẩn). Đây là cùng dạng với F-01 nhưng nằm ngoài quyết định đã phê duyệt, nên R5 **không** tự đổi. Đề xuất: Architect quyết định áp dụng luật shared-view cho phần đăng ký/visibility hay giữ OUT_OF_SCOPE kèm lý do.
+Quyết định: site cấp cao nhất chạy ở mọi mode là CORE; thân handler Apps giữ OUT_OF_SCOPE. Phân tách theo `context` của AST: rỗng = mã chạy khi dựng/chuyển mode; `scriptblock:<dòng>` = thân handler.
+
+| Site (`Defaults.UI.ps1`, blob `32ecd7c`) | Boundary | Căn cứ |
+|---|---|---|
+| L132 `$Window::FindName` (`DefaultsSettings`.Visibility) | CORE_DEPENDENCY | `Set-DeployDefaultsMode` chạy cho mọi mode từ L145; Printer/Cleanup đặt nút về Collapsed. |
+| L184, L185, L190 `$window::FindName` và `…::Add_Click` (6 site) | CORE_DEPENDENCY | `New-DeployDefaultsWindow` đăng ký handler khi tạo cửa sổ ở mọi mode; FindName trả null sẽ ném lỗi ngay khi mở Printer/Cleanup. |
+| `scriptblock:184/185`: `Start-DeployDefaultsTask` … `'Browser'`/`'Pdf'`, `[Windows.Window]::GetWindow` (4 site) | OUT_OF_SCOPE | Chỉ chạy khi bấm `OpenBrowser`/`OpenPdf`; các card này Collapsed ở Printer/Cleanup (L131). Đường thực thi tiếp theo là nhánh Apps đã ghi ở F-02. |
+| `scriptblock:190`: `Start-Process 'ms-settings:defaultapps'` (1 site) | OUT_OF_SCOPE | Chỉ chạy khi bấm `DefaultsSettings`, nút này chỉ Visible ở mode Apps (L132). |
+
+Generator ghim anchor L132/L184/L185/L190 và `check_invariants()` fail nếu site cấp cao nhất ở bốn dòng này khác CORE hoặc site trong scriptblock khác OUT_OF_SCOPE. Hành vi click/visibility thực tế trên Windows vẫn UNVERIFIED. Các hàng OUT_OF_SCOPE còn lại của `Defaults.UI.ps1` trong projection (12 hàng) đều nằm trong nhánh chỉ chạy ở Apps: L70, L72 (`if($Action -in 'Browser','Pdf')`), L103 (worker `else` → `Open-DeployDefaultAppSettings`), L138 (case `'Apps'`), L168 (vòng `Pending`, chỉ ghi ở L163 sau Browser/Pdf), và thân handler `scriptblock:184/185/190`.
 
 ## G-03 — Cleanup exception tại `Defaults.UI.ps1:150`
 

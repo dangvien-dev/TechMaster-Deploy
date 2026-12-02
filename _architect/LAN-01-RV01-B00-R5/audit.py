@@ -9,7 +9,9 @@ R5 changes against R4 (Architect directive LAN-01 / RV01-B00-R5, F-01/F-02/G-03)
 - every call site of the Defaults Apps helpers is written to AppsCallSites.tsv;
 - invariants fail the run if Candidates contradict SharedViewEdges or the Apps
   exclusion again;
-- the L150 Cleanup error path records the source anchors for G-03.
+- the L150 Cleanup error path records the source anchors for G-03;
+- O-01: top-level window setup at L132/L184/L185/L190 is CORE, the Apps
+  click-handler bodies on those lines stay OUT_OF_SCOPE.
 The R3 scanner and the R3 historical reviews are reused unchanged.
 """
 
@@ -75,6 +77,9 @@ CORE_FILE = "App/Defaults.Core.ps1"
 SHARED_VIEW = range(13, 27)
 # Apps-only sites in shared Defaults UI code. L15-19 left this set in R5 (F-01).
 APPS_ONLY_UI = {70, 72, 126, 132, 138, 163, 184, 185, 190, *range(164, 172)}
+# O-01 (Architect decision): window construction / mode setup on these lines runs in every
+# mode, so top-level sites are CORE; the Apps click-handler bodies (scriptblock:<line>) stay OUT_OF_SCOPE.
+SHARED_SETUP = {132, 184, 185, 190}
 # Function whose body is Apps-only once its production callers are verified (F-02).
 APPS_ONLY_FUNCTION = "Open-DeployDefaultAppSettings"
 APPS_HELPERS = ("Open-DeployDefaultAppSettings", "Test-DeployDefaultAppChoice",
@@ -94,6 +99,8 @@ def architecture(row, scope, reviewed):
     # Shared-view rule first: collapsed Apps controls do not stop this code from running.
     if file == UI and (line in SHARED_VIEW or line in {154, 155}):
         return "CORE_DEPENDENCY", "Shared timer snapshot rendering also runs in Printer/Cleanup with Apps controls collapsed."
+    if file == UI and line in SHARED_SETUP and not row["context"]:
+        return "CORE_DEPENDENCY", "Shared window construction or mode setup runs in Printer/Cleanup; the Apps handler body is excluded separately (O-01)."
     if file == UI and (line in APPS_ONLY_UI or row["callee"] == APPS_ONLY_FUNCTION):
         return "OUT_OF_SCOPE", "Apps business logic inside a shared UI/worker."
     if file == CORE_FILE and row["caller"] == APPS_ONLY_FUNCTION:
@@ -153,8 +160,10 @@ def apps_call_sites(engine, scope, candidates):
         67: "[ValidateSet('Inspect','Printer','Browser','Pdf','Cleanup')][string]$Action",
         100: "if($action -ne 'Inspect'){",
         103: "elseif($action -eq 'Cleanup'){Remove-DeployOfflinePrinters",
+        132: "$Window.FindName('DefaultsSettings').Visibility=if($Mode -ceq 'Apps')",
         184: "$window.FindName('OpenBrowser').Add_Click(",
         185: "$window.FindName('OpenPdf').Add_Click(",
+        190: "$window.FindName('DefaultsSettings').Add_Click({Start-Process 'ms-settings:defaultapps'",
     })
     if "}else{Open-DeployDefaultAppSettings $app $action $log}" not in ui[102]:
         raise ValueError("Open-DeployDefaultAppSettings is no longer the final else branch at Defaults.UI.ps1:103")
@@ -190,12 +199,16 @@ def apps_call_sites(engine, scope, candidates):
 
 
 def check_invariants(candidates):
-    """Fail if the R4 classification errors (F-01/F-02) recur."""
+    """Fail if the R4 classification errors (F-01/F-02) or the O-01 split recur."""
     for row in candidates:
         if row["boundary"] == "N/A":
             continue
         if row["file"] == UI and row["line"] in SHARED_VIEW and row["boundary"] != "CORE_DEPENDENCY":
             raise ValueError(f"F-01 recurrence: shared-view site not CORE: {site(row)}")
+        if row["file"] == UI and row["line"] in SHARED_SETUP:
+            expected = "OUT_OF_SCOPE" if row["context"] else "CORE_DEPENDENCY"
+            if row["boundary"] != expected:
+                raise ValueError(f"O-01 recurrence: {site(row)} is {row['boundary']}, expected {expected}")
         if row["file"] == CORE_FILE and row["caller"] == APPS_ONLY_FUNCTION and row["boundary"] != "OUT_OF_SCOPE":
             raise ValueError(f"F-02 recurrence: Apps-only body site not OUT_OF_SCOPE: {site(row)}")
         if row["file"] == UI and row["callee"] == APPS_ONLY_FUNCTION and row["boundary"] != "OUT_OF_SCOPE":

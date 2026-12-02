@@ -13,24 +13,37 @@ Ngày 02/12/2026. Executor: Claude Code. Base main `239d74051e342380b0896662a0ee
 
 Theo Directive R5 mục F-03: dừng bước execution. **Generator R5 chưa chạy.** Không có log PowerShell, exit code hay SHA-256 của ledger R5. Không tuyên bố R5 reproducible.
 
-Lệnh cần chạy khi có môi trường được phép (PowerShell 7.6.0, repo có object của baseline):
+### Quy trình bắt buộc khi có môi trường được phép
+
+Chỉ thực hiện khi PowerShell 7.6.0 thực sự chạy được mà không vượt kiểm soát. Không đưa tệp Projection thành ledger chính thức. F-03 giữ **BLOCKED** cho tới khi bước 1–3 hoàn tất.
+
+1. **Executor sinh ledger** từ gốc repo trên head R5, ghi các tệp trong `Execution-Evidence/`:
 
 ```bash
-set -e
-r5=_architect/LAN-01-RV01-B00-R5
-evidence=$(mktemp -d)
-python3 -I -B "$r5/audit.py" --pwsh /path/to/pwsh-7.6.0 --output "$evidence" | tee "$r5/Execution-Evidence/generator-run-1.log"
-echo "exit=$?" >> "$r5/Execution-Evidence/generator-run-1.log"
-sha256sum "$evidence"/*.tsv
-# chạy lần 2 vào thư mục khác, cmp từng tệp; reviewer độc lập chạy lại lần 3
+r5=_architect/LAN-01-RV01-B00-R5; ev=$r5/Execution-Evidence; pwsh=/path/to/pwsh-7.6.0
+{ git rev-parse HEAD; uname -a; python3 --version; "$pwsh" --version; sha256sum "$pwsh"; } > "$ev/environment-executor.txt"
+for run in 1 2; do
+  out=$(mktemp -d)
+  set +e; python3 -I -B "$r5/audit.py" --pwsh "$pwsh" --output "$out" > "$ev/generator-run-$run.log" 2>&1; code=$?; set -e
+  echo "command: python3 -I -B $r5/audit.py --pwsh <pwsh-7.6.0> --output <tmp>" >> "$ev/generator-run-$run.log"
+  echo "exit=$code" >> "$ev/generator-run-$run.log"
+  (cd "$out" && sha256sum Scope.tsv Candidates.tsv NativeBindings.tsv SharedViewEdges.tsv AppsCallSites.tsv) > "$ev/ledger-sha256-run-$run.txt"
+  [ "$run" = 1 ] && cp "$out"/{Scope,Candidates,NativeBindings,SharedViewEdges,AppsCallSites}.tsv "$r5/"
+done
+cmp "$ev/ledger-sha256-run-1.txt" "$ev/ledger-sha256-run-2.txt"
 ```
+
+2. **Executor đối chiếu**: số liệu boundary và diff từng hàng so với `R4/Candidates.tsv`; nếu khác Projection, ghi khác biệt và giải thích trong Coverage Report.
+3. **Reviewer độc lập** (khác Executor) chạy lại cùng lệnh trên cùng head, lưu `environment-reviewer.txt`, `reviewer-run.log` (kèm `exit=`) và `ledger-sha256-reviewer.txt`, `cmp` với run 1. Chỉ sau bước này mới chuyển Architect nghiệm thu.
+
+Đầu ra bắt buộc: `Scope.tsv`, `Candidates.tsv`, `NativeBindings.tsv`, `SharedViewEdges.tsv`, `AppsCallSites.tsv`.
 
 Đầu ra kỳ vọng: `Scope.tsv`, `Candidates.tsv`, `NativeBindings.tsv`, `SharedViewEdges.tsv`, `AppsCallSites.tsv`. Generator fail nếu: blob scope lệch baseline, site R3 lịch sử thiếu/đổi đích, anchor nguồn đổi, invariant F-01/F-02 tái diễn, hoặc `Open-DeployDefaultAppSettings` có caller production ngoài `Defaults.UI.ps1:103` (BLOCKER).
 
 ## 2. Hash đầu vào
 
 ```text
-016aa4394605e90b826ddb018cc5f4a5ea0645096b74a5233b516b3c415183bd  LAN-01-RV01-B00-R5/audit.py
+c7eed3746195c2d10d3486fb2d4c4731298b9118f03820788df0e614ad569f29  LAN-01-RV01-B00-R5/audit.py
 e86e9b782d6472e5c4330723379f96aa2efc3a77c2cdd0d40d5a2ab1a2f6bee9  LAN-01-RV01-B00-R5/Scope-Inventory.tsv
 a590c3451f03f37b4d0272cda90d0ad51d480c047ab88fe9a8721519c50ba2af  LAN-01-RV01-B00-R5/R3-Boundary-Review.tsv
 8a70639efc47fbc03f48b875b95ed9c5ca67d6b6c2a9f132695c0477ebccdde2  LAN-01-RV01-B00-R5/Boundary-Exclusions.tsv
@@ -48,11 +61,11 @@ Thư mục [Projection](Projection/) chứa kết quả chạy `project.py` (Pyt
 
 Giới hạn: không parse lại source, không chứng minh AST R5 trùng R4, không thay thế lần sinh bằng PowerShell 7.6.0, không dùng để PASS F-03 hay LL-LAN-006.
 
-Lệnh: `python3 -I -B Execution-Evidence/Projection/project.py _architect/LAN-01-RV01-B00-R5 <out>` từ gốc repo. Kết quả: 5.748 hàng, 15 hàng đổi boundary; invariant và mọi anchor qua; tập caller production của `Open-DeployDefaultAppSettings` = `{App/Defaults.UI.ps1:103}`.
+Lệnh: `python3 -I -B Execution-Evidence/Projection/project.py _architect/LAN-01-RV01-B00-R5 <out>` từ gốc repo. Kết quả (sau quyết định O-01): 5.748 hàng, 22 hàng đổi boundary (F-01 7, F-02 8, O-01 7); hai lần chạy khớp từng byte; invariant và mọi anchor qua; tập caller production của `Open-DeployDefaultAppSettings` = `{App/Defaults.UI.ps1:103}`.
 
 ```text
 3fa5c4aac5f9b30034936f806021e210a900f58c69081c333789f3eab23412ca  Projected-AppsCallSites.tsv
-23f318c533976b55fae84fb565711e4f9b9f1cd18eacf655a3b3199cde469326  Projected-Row-Diff.tsv
+4903c734f798828251dede595eac8ad0f5d9bec0fd80361b728c1c565d4ec3a8  Projected-Row-Diff.tsv
 d8aa9938f0fea0fbff4d18b1eca08e474b3d53026062c968c58c6f6c280c498b  Projected-SharedViewEdges.tsv
 f2da8d1fd69b197a415fb8276b2d34648e92d6ba4a507318d2fe6c002b934d89  project.py
 ```
