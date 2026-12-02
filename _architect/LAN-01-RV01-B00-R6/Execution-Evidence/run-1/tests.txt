@@ -1,0 +1,47 @@
+test_alias_and_dynamic_invocation_are_unverified (test_callers.Classification.test_alias_and_dynamic_invocation_are_unverified) ... ok
+test_comment_is_not_a_call (test_callers.Classification.test_comment_is_not_a_call) ... ok
+test_definition_is_not_an_invocation (test_callers.Classification.test_definition_is_not_an_invocation) ... ok
+test_dynamic_call_outside_the_helper_session_is_not_listed (test_callers.Classification.test_dynamic_call_outside_the_helper_session_is_not_listed) ... ok
+test_fixture_without_test_prefix_is_test_caller (test_callers.Classification.test_fixture_without_test_prefix_is_test_caller) ... ok
+test_inline_scriptblock_and_resolved_loads_are_not_sites (test_callers.Classification.test_inline_scriptblock_and_resolved_loads_are_not_sites) ... ok
+test_parse_error_in_production_is_unverified (test_callers.Classification.test_parse_error_in_production_is_unverified) ... ok
+test_production_file_named_test_prefix_is_blocker (test_callers.Classification.test_production_file_named_test_prefix_is_blocker) ... ok
+test_string_and_variable_references_are_unverified_not_out_of_scope (test_callers.Classification.test_string_and_variable_references_are_unverified_not_out_of_scope) ... ok
+test_unresolved_load_is_unverified_and_widens_visibility (test_callers.Classification.test_unresolved_load_is_unverified_and_widens_visibility) ... ok
+test_worker_literal_is_the_apps_branch (test_callers.Classification.test_worker_literal_is_the_apps_branch) ... ok
+test_all_sites_reviewed_proves_apps_only (test_callers.R6FailClosed.test_all_sites_reviewed_proves_apps_only) ... ok
+test_code_from_strings_is_listed_where_the_helper_is_not_visible (test_callers.R6FailClosed.test_code_from_strings_is_listed_where_the_helper_is_not_visible) ... ok
+test_non_literal_worker_code_is_unverified (test_callers.R6FailClosed.test_non_literal_worker_code_is_unverified) ... ok
+test_path_form_not_understood_does_not_resolve (test_callers.R6FailClosed.test_path_form_not_understood_does_not_resolve) ... ok
+test_review_targets_are_validated (test_callers.R6FailClosed.test_review_targets_are_validated) ... ok
+test_reviewed_load_decides_the_edge_and_stays_in_use (test_callers.R6FailClosed.test_reviewed_load_decides_the_edge_and_stays_in_use) ... ok
+test_script_invoked_by_a_helper_session_is_visible (test_callers.R6FailClosed.test_script_invoked_by_a_helper_session_is_visible) ... ok
+test_unresolved_script_target_is_unverified_and_its_review_adds_the_edge (test_callers.R6FailClosed.test_unresolved_script_target_is_unverified_and_its_review_adds_the_edge) ... ok
+test_without_the_invocation_edge_script_b_is_out_of_view (test_callers.R6FailClosed.test_without_the_invocation_edge_script_b_is_out_of_view) ... ok
+test_ci_entry_declared_production_is_rejected (test_callers.RoleManifest.test_ci_entry_declared_production_is_rejected) ... ok
+test_missing_or_stale_file_is_rejected (test_callers.RoleManifest.test_missing_or_stale_file_is_rejected) ... ok
+test_production_file_named_test_prefix_stays_production (test_callers.RoleManifest.test_production_file_named_test_prefix_stays_production) ... ok
+test_test_fixture_without_test_prefix_is_test_by_ci_evidence (test_callers.RoleManifest.test_test_fixture_without_test_prefix_is_test_by_ci_evidence) ... ok
+test_test_role_without_ci_evidence_is_rejected (test_callers.RoleManifest.test_test_role_without_ci_evidence_is_rejected) ... ok
+test_wrong_ci_line_is_rejected (test_callers.RoleManifest.test_wrong_ci_line_is_rejected) ... ok
+test_missing_apps_branch_caller_is_not_proven (test_callers.Verdict.test_missing_apps_branch_caller_is_not_proven) ... ok
+test_open_dynamic_sites_keep_verdict_unverified (test_callers.Verdict.test_open_dynamic_sites_keep_verdict_unverified) ... ok
+test_review_naming_the_helper_as_caller_is_blocker (test_callers.Verdict.test_review_naming_the_helper_as_caller_is_blocker) ... ok
+test_reviewed_sites_prove_apps_only (test_callers.Verdict.test_reviewed_sites_prove_apps_only) ... ok
+test_stale_review_is_rejected (test_callers.Verdict.test_stale_review_is_rejected) ... ok
+test_pipeline_classification (test_extractor.Extractor.test_pipeline_classification) ... ok
+test_records_match_expected (test_extractor.Extractor.test_records_match_expected) ... ok
+test_committed_ledgers_are_consistent (test_invariants.Recurrence.test_committed_ledgers_are_consistent) ... ok
+test_f01_shared_view_site_out_of_scope_fails (test_invariants.Recurrence.test_f01_shared_view_site_out_of_scope_fails) ... ok
+test_f02_apps_body_in_scope_fails (test_invariants.Recurrence.test_f02_apps_body_in_scope_fails) ... ok
+test_matrix_drift_fails (test_invariants.Recurrence.test_matrix_drift_fails) ... ok
+test_o01_inversion_fails (test_invariants.Recurrence.test_o01_inversion_fails) ... ok
+test_scope_disagreeing_with_edge_fails (test_invariants.Recurrence.test_scope_disagreeing_with_edge_fails) ... ok
+test_shared_edge_contradiction_fails (test_invariants.Recurrence.test_shared_edge_contradiction_fails) ... ok
+
+----------------------------------------------------------------------
+Ran 40 tests in 1.063s
+
+OK
+command: LAN_R5_PWSH=/tmp/claude-0/-home-user-TechMaster-Deploy/9aa0eff1-b2c5-5dc9-8752-0e8827a35033/scratchpad/pwsh-7.6.0/pwsh python3 -I -B -m unittest discover -s _architect/LAN-01-RV01-B00-R6/tests -v
+exit=0
