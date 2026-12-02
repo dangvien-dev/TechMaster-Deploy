@@ -1,0 +1,745 @@
+run	ms	event	detail
+Control-r1	598	shell-handler-loaded	
+Control-r1	3022	show-dialog	
+Control-r1	3346	start-work-intercepted	Inspect
+Control-r1	3611	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+Control-r1	3650	receive-enter	Inspect asyncCompleted=True
+Control-r1	3679	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+Control-r1	4308	tick-end	n=1 timerEnabled=False
+Control-r1	4450	inspect-complete	
+Control-r1	4766	confirm-answered-yes	
+Control-r1	4833	progress-update-call	callerLine=87 inject=False
+Control-r1	5036	start-work-intercepted	Cleanup
+Control-r1	5080	snapshot	before-fault job=True timerEnabled=True operationPending=True
+Control-r1	5086	fault-armed	
+Control-r1	5237	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+Control-r1	5246	progress-update-call	callerLine=150 inject=False
+Control-r1	5256	tick-end	n=2 timerEnabled=True
+Control-r1	5454	tick-begin	n=3 job=True asyncCompleted=False eap=Stop
+Control-r1	5456	progress-update-call	callerLine=150 inject=False
+Control-r1	5468	tick-end	n=3 timerEnabled=True
+Control-r1	5670	tick-begin	n=4 job=True asyncCompleted=False eap=Stop
+Control-r1	5700	progress-update-call	callerLine=150 inject=False
+Control-r1	5704	tick-end	n=4 timerEnabled=True
+Control-r1	5905	tick-begin	n=5 job=True asyncCompleted=False eap=Stop
+Control-r1	5906	progress-update-call	callerLine=150 inject=False
+Control-r1	5909	tick-end	n=5 timerEnabled=True
+Control-r1	6108	tick-begin	n=6 job=True asyncCompleted=False eap=Stop
+Control-r1	6109	progress-update-call	callerLine=150 inject=False
+Control-r1	6112	tick-end	n=6 timerEnabled=True
+Control-r1	6320	tick-begin	n=7 job=True asyncCompleted=False eap=Stop
+Control-r1	6321	progress-update-call	callerLine=150 inject=False
+Control-r1	6323	tick-end	n=7 timerEnabled=True
+Control-r1	6520	tick-begin	n=8 job=True asyncCompleted=False eap=Stop
+Control-r1	6522	progress-update-call	callerLine=150 inject=False
+Control-r1	6525	tick-end	n=8 timerEnabled=True
+Control-r1	6721	tick-begin	n=9 job=True asyncCompleted=True eap=Stop
+Control-r1	6722	progress-update-call	callerLine=150 inject=False
+Control-r1	6729	receive-enter	Cleanup asyncCompleted=True
+Control-r1	6733	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+Control-r1	6749	progress-update-call	callerLine=157 inject=False
+Control-r1	6756	tick-end	n=9 timerEnabled=False
+Control-r1	7805	snapshot	control-after-completion job=False timerEnabled=False operationPending=False
+Control-r1	7812	close-requested	
+Control-r1	7822	closing	cancel=False job=False
+Control-r1	7846	closed	
+Control-r1	8404	close-result	title-bar closed=True visible=False
+Control-r1	8414	verdict-facts	
+Control-r1	8421	scenario-finished	
+Control-r2	497	shell-handler-loaded	
+Control-r2	2345	show-dialog	
+Control-r2	2651	start-work-intercepted	Inspect
+Control-r2	2877	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+Control-r2	2891	receive-enter	Inspect asyncCompleted=True
+Control-r2	2902	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+Control-r2	3053	tick-end	n=1 timerEnabled=False
+Control-r2	3078	inspect-complete	
+Control-r2	3128	confirm-answered-yes	
+Control-r2	3153	progress-update-call	callerLine=87 inject=False
+Control-r2	3243	start-work-intercepted	Cleanup
+Control-r2	3303	snapshot	before-fault job=True timerEnabled=True operationPending=True
+Control-r2	3306	fault-armed	
+Control-r2	3437	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+Control-r2	3443	progress-update-call	callerLine=150 inject=False
+Control-r2	3449	tick-end	n=2 timerEnabled=True
+Control-r2	3653	tick-begin	n=3 job=True asyncCompleted=False eap=Stop
+Control-r2	3654	progress-update-call	callerLine=150 inject=False
+Control-r2	3662	tick-end	n=3 timerEnabled=True
+Control-r2	3869	tick-begin	n=4 job=True asyncCompleted=False eap=Stop
+Control-r2	3871	progress-update-call	callerLine=150 inject=False
+Control-r2	3874	tick-end	n=4 timerEnabled=True
+Control-r2	4086	tick-begin	n=5 job=True asyncCompleted=False eap=Stop
+Control-r2	4087	progress-update-call	callerLine=150 inject=False
+Control-r2	4089	tick-end	n=5 timerEnabled=True
+Control-r2	4288	tick-begin	n=6 job=True asyncCompleted=False eap=Stop
+Control-r2	4289	progress-update-call	callerLine=150 inject=False
+Control-r2	4291	tick-end	n=6 timerEnabled=True
+Control-r2	4487	tick-begin	n=7 job=True asyncCompleted=False eap=Stop
+Control-r2	4488	progress-update-call	callerLine=150 inject=False
+Control-r2	4497	tick-end	n=7 timerEnabled=True
+Control-r2	4687	tick-begin	n=8 job=True asyncCompleted=False eap=Stop
+Control-r2	4689	progress-update-call	callerLine=150 inject=False
+Control-r2	4692	tick-end	n=8 timerEnabled=True
+Control-r2	4903	tick-begin	n=9 job=True asyncCompleted=True eap=Stop
+Control-r2	4905	progress-update-call	callerLine=150 inject=False
+Control-r2	4908	receive-enter	Cleanup asyncCompleted=True
+Control-r2	4912	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+Control-r2	4931	progress-update-call	callerLine=157 inject=False
+Control-r2	4940	tick-end	n=9 timerEnabled=False
+Control-r2	5982	snapshot	control-after-completion job=False timerEnabled=False operationPending=False
+Control-r2	5989	close-requested	
+Control-r2	5998	closing	cancel=False job=False
+Control-r2	6018	closed	
+Control-r2	6605	close-result	title-bar closed=True visible=False
+Control-r2	6613	verdict-facts	
+Control-r2	6620	scenario-finished	
+Control-r3	667	shell-handler-loaded	
+Control-r3	1676	show-dialog	
+Control-r3	1904	start-work-intercepted	Inspect
+Control-r3	2129	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+Control-r3	2145	receive-enter	Inspect asyncCompleted=True
+Control-r3	2159	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+Control-r3	2342	tick-end	n=1 timerEnabled=False
+Control-r3	2359	inspect-complete	
+Control-r3	2401	confirm-answered-yes	
+Control-r3	2424	progress-update-call	callerLine=87 inject=False
+Control-r3	2495	start-work-intercepted	Cleanup
+Control-r3	2520	snapshot	before-fault job=True timerEnabled=True operationPending=True
+Control-r3	2522	fault-armed	
+Control-r3	2704	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+Control-r3	2712	progress-update-call	callerLine=150 inject=False
+Control-r3	2718	tick-end	n=2 timerEnabled=True
+Control-r3	2920	tick-begin	n=3 job=True asyncCompleted=False eap=Stop
+Control-r3	2922	progress-update-call	callerLine=150 inject=False
+Control-r3	2935	tick-end	n=3 timerEnabled=True
+Control-r3	3137	tick-begin	n=4 job=True asyncCompleted=False eap=Stop
+Control-r3	3139	progress-update-call	callerLine=150 inject=False
+Control-r3	3142	tick-end	n=4 timerEnabled=True
+Control-r3	3338	tick-begin	n=5 job=True asyncCompleted=False eap=Stop
+Control-r3	3359	progress-update-call	callerLine=150 inject=False
+Control-r3	3362	tick-end	n=5 timerEnabled=True
+Control-r3	3570	tick-begin	n=6 job=True asyncCompleted=False eap=Stop
+Control-r3	3572	progress-update-call	callerLine=150 inject=False
+Control-r3	3576	tick-end	n=6 timerEnabled=True
+Control-r3	3773	tick-begin	n=7 job=True asyncCompleted=False eap=Stop
+Control-r3	3775	progress-update-call	callerLine=150 inject=False
+Control-r3	3779	tick-end	n=7 timerEnabled=True
+Control-r3	3988	tick-begin	n=8 job=True asyncCompleted=False eap=Stop
+Control-r3	3989	progress-update-call	callerLine=150 inject=False
+Control-r3	3992	tick-end	n=8 timerEnabled=True
+Control-r3	4204	tick-begin	n=9 job=True asyncCompleted=True eap=Stop
+Control-r3	4206	progress-update-call	callerLine=150 inject=False
+Control-r3	4211	receive-enter	Cleanup asyncCompleted=True
+Control-r3	4216	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+Control-r3	4275	progress-update-call	callerLine=157 inject=False
+Control-r3	4369	tick-end	n=9 timerEnabled=False
+Control-r3	5425	snapshot	control-after-completion job=False timerEnabled=False operationPending=False
+Control-r3	5489	close-requested	
+Control-r3	5557	closing	cancel=False job=False
+Control-r3	5665	closed	
+Control-r3	6123	close-result	title-bar closed=True visible=False
+Control-r3	6167	verdict-facts	
+Control-r3	6180	scenario-finished	
+ThrowPersistent-r1	1151	shell-handler-loaded	
+ThrowPersistent-r1	3108	show-dialog	
+ThrowPersistent-r1	3477	start-work-intercepted	Inspect
+ThrowPersistent-r1	3712	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+ThrowPersistent-r1	3768	receive-enter	Inspect asyncCompleted=True
+ThrowPersistent-r1	3796	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+ThrowPersistent-r1	4658	tick-end	n=1 timerEnabled=False
+ThrowPersistent-r1	4702	inspect-complete	
+ThrowPersistent-r1	4844	confirm-answered-yes	
+ThrowPersistent-r1	4894	progress-update-call	callerLine=87 inject=False
+ThrowPersistent-r1	5131	start-work-intercepted	Cleanup
+ThrowPersistent-r1	5167	snapshot	before-fault job=True timerEnabled=True operationPending=True
+ThrowPersistent-r1	5170	fault-armed	
+ThrowPersistent-r1	5336	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+ThrowPersistent-r1	5343	progress-update-call	callerLine=150 inject=True
+ThrowPersistent-r1	5384	dispatcher-unhandled	System.InvalidOperationException: RV03-G03-INJECTED-THROW #1
+ThrowPersistent-r1	5394	shell-set-status	
+ThrowPersistent-r1	5549	error-dialog-created	
+ThrowPersistent-r1	6629	error-dialog-closed-by-harness	
+ThrowPersistent-r1	6646	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+ThrowPersistent-r1	12688	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+ThrowPersistent-r1	12689	observation-window	
+ThrowPersistent-r1	12694	close-requested	
+ThrowPersistent-r1	12704	closing	cancel=True job=True
+ThrowPersistent-r1	13302	close-result	title-bar closed=False visible=True
+ThrowPersistent-r1	13328	close-requested	
+ThrowPersistent-r1	13329	closing	cancel=True job=True
+ThrowPersistent-r1	13939	close-result	Window.Close closed=False visible=True
+ThrowPersistent-r1	13942	verdict-facts	
+ThrowPersistent-r1	14954	probe-start-only	
+ThrowPersistent-r1	15153	tick-begin	n=3 job=True asyncCompleted=True eap=Stop
+ThrowPersistent-r1	15154	progress-update-call	callerLine=150 inject=False
+ThrowPersistent-r1	15170	receive-enter	Cleanup asyncCompleted=True
+ThrowPersistent-r1	15180	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+ThrowPersistent-r1	15201	progress-update-call	callerLine=157 inject=False
+ThrowPersistent-r1	15209	tick-end	n=3 timerEnabled=False
+ThrowPersistent-r1	16454	probe-stop-start	
+ThrowPersistent-r1	16456	close-requested	
+ThrowPersistent-r1	16457	closing	cancel=False job=False
+ThrowPersistent-r1	16479	closed	
+ThrowPersistent-r1	17086	close-result	Window.Close closed=True visible=False
+ThrowPersistent-r1	17096	scenario-finished	
+ThrowPersistent-r2	1455	shell-handler-loaded	
+ThrowPersistent-r2	2452	show-dialog	
+ThrowPersistent-r2	2689	start-work-intercepted	Inspect
+ThrowPersistent-r2	2919	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+ThrowPersistent-r2	2935	receive-enter	Inspect asyncCompleted=True
+ThrowPersistent-r2	2947	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+ThrowPersistent-r2	3124	tick-end	n=1 timerEnabled=False
+ThrowPersistent-r2	3141	inspect-complete	
+ThrowPersistent-r2	3182	confirm-answered-yes	
+ThrowPersistent-r2	3203	progress-update-call	callerLine=87 inject=False
+ThrowPersistent-r2	3272	start-work-intercepted	Cleanup
+ThrowPersistent-r2	3293	snapshot	before-fault job=True timerEnabled=True operationPending=True
+ThrowPersistent-r2	3295	fault-armed	
+ThrowPersistent-r2	3479	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+ThrowPersistent-r2	3486	progress-update-call	callerLine=150 inject=True
+ThrowPersistent-r2	3530	dispatcher-unhandled	System.InvalidOperationException: RV03-G03-INJECTED-THROW #1
+ThrowPersistent-r2	3536	shell-set-status	
+ThrowPersistent-r2	3650	error-dialog-created	
+ThrowPersistent-r2	4726	error-dialog-closed-by-harness	
+ThrowPersistent-r2	4802	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+ThrowPersistent-r2	10829	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+ThrowPersistent-r2	10830	observation-window	
+ThrowPersistent-r2	10835	close-requested	
+ThrowPersistent-r2	10845	closing	cancel=True job=True
+ThrowPersistent-r2	11443	close-result	title-bar closed=False visible=True
+ThrowPersistent-r2	11444	close-requested	
+ThrowPersistent-r2	11445	closing	cancel=True job=True
+ThrowPersistent-r2	12062	close-result	Window.Close closed=False visible=True
+ThrowPersistent-r2	12069	verdict-facts	
+ThrowPersistent-r2	13085	probe-start-only	
+ThrowPersistent-r2	13291	tick-begin	n=3 job=True asyncCompleted=True eap=Stop
+ThrowPersistent-r2	13293	progress-update-call	callerLine=150 inject=False
+ThrowPersistent-r2	13340	receive-enter	Cleanup asyncCompleted=True
+ThrowPersistent-r2	13345	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+ThrowPersistent-r2	13368	progress-update-call	callerLine=157 inject=False
+ThrowPersistent-r2	13374	tick-end	n=3 timerEnabled=False
+ThrowPersistent-r2	14600	probe-stop-start	
+ThrowPersistent-r2	14601	close-requested	
+ThrowPersistent-r2	14602	closing	cancel=False job=False
+ThrowPersistent-r2	14625	closed	
+ThrowPersistent-r2	15237	close-result	Window.Close closed=True visible=False
+ThrowPersistent-r2	15243	scenario-finished	
+ThrowPersistent-r3	462	shell-handler-loaded	
+ThrowPersistent-r3	2261	show-dialog	
+ThrowPersistent-r3	2524	start-work-intercepted	Inspect
+ThrowPersistent-r3	2731	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+ThrowPersistent-r3	2749	receive-enter	Inspect asyncCompleted=True
+ThrowPersistent-r3	2764	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+ThrowPersistent-r3	2890	tick-end	n=1 timerEnabled=False
+ThrowPersistent-r3	2910	inspect-complete	
+ThrowPersistent-r3	2958	confirm-answered-yes	
+ThrowPersistent-r3	2984	progress-update-call	callerLine=87 inject=False
+ThrowPersistent-r3	3065	start-work-intercepted	Cleanup
+ThrowPersistent-r3	3086	snapshot	before-fault job=True timerEnabled=True operationPending=True
+ThrowPersistent-r3	3088	fault-armed	
+ThrowPersistent-r3	3263	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+ThrowPersistent-r3	3269	progress-update-call	callerLine=150 inject=True
+ThrowPersistent-r3	3344	dispatcher-unhandled	System.InvalidOperationException: RV03-G03-INJECTED-THROW #1
+ThrowPersistent-r3	3350	shell-set-status	
+ThrowPersistent-r3	3448	error-dialog-created	
+ThrowPersistent-r3	4450	error-dialog-closed-by-harness	
+ThrowPersistent-r3	4454	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+ThrowPersistent-r3	10470	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+ThrowPersistent-r3	10471	observation-window	
+ThrowPersistent-r3	10476	close-requested	
+ThrowPersistent-r3	10485	closing	cancel=True job=True
+ThrowPersistent-r3	11124	close-result	title-bar closed=False visible=True
+ThrowPersistent-r3	11125	close-requested	
+ThrowPersistent-r3	11126	closing	cancel=True job=True
+ThrowPersistent-r3	11724	close-result	Window.Close closed=False visible=True
+ThrowPersistent-r3	11727	verdict-facts	
+ThrowPersistent-r3	12725	probe-start-only	
+ThrowPersistent-r3	12932	tick-begin	n=3 job=True asyncCompleted=True eap=Stop
+ThrowPersistent-r3	12933	progress-update-call	callerLine=150 inject=False
+ThrowPersistent-r3	12948	receive-enter	Cleanup asyncCompleted=True
+ThrowPersistent-r3	12952	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+ThrowPersistent-r3	12976	progress-update-call	callerLine=157 inject=False
+ThrowPersistent-r3	12983	tick-end	n=3 timerEnabled=False
+ThrowPersistent-r3	14238	probe-stop-start	
+ThrowPersistent-r3	14239	close-requested	
+ThrowPersistent-r3	14240	closing	cancel=False job=False
+ThrowPersistent-r3	14258	closed	
+ThrowPersistent-r3	14868	close-result	Window.Close closed=True visible=False
+ThrowPersistent-r3	14882	scenario-finished	
+DotNetPersistent-r1	452	shell-handler-loaded	
+DotNetPersistent-r1	2443	show-dialog	
+DotNetPersistent-r1	2761	start-work-intercepted	Inspect
+DotNetPersistent-r1	2981	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+DotNetPersistent-r1	2999	receive-enter	Inspect asyncCompleted=True
+DotNetPersistent-r1	3013	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+DotNetPersistent-r1	3181	tick-end	n=1 timerEnabled=False
+DotNetPersistent-r1	3231	inspect-complete	
+DotNetPersistent-r1	3286	confirm-answered-yes	
+DotNetPersistent-r1	3317	progress-update-call	callerLine=87 inject=False
+DotNetPersistent-r1	3420	start-work-intercepted	Cleanup
+DotNetPersistent-r1	3446	snapshot	before-fault job=True timerEnabled=True operationPending=True
+DotNetPersistent-r1	3449	fault-armed	
+DotNetPersistent-r1	3622	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+DotNetPersistent-r1	3627	progress-update-call	callerLine=150 inject=True
+DotNetPersistent-r1	3671	dispatcher-unhandled	System.InvalidOperationException: RV03-G03-INJECTED-DOTNET #1
+DotNetPersistent-r1	3678	shell-set-status	
+DotNetPersistent-r1	3787	error-dialog-created	
+DotNetPersistent-r1	4801	error-dialog-closed-by-harness	
+DotNetPersistent-r1	4806	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+DotNetPersistent-r1	10807	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+DotNetPersistent-r1	10808	observation-window	
+DotNetPersistent-r1	10813	close-requested	
+DotNetPersistent-r1	10822	closing	cancel=True job=True
+DotNetPersistent-r1	11408	close-result	title-bar closed=False visible=True
+DotNetPersistent-r1	11409	close-requested	
+DotNetPersistent-r1	11410	closing	cancel=True job=True
+DotNetPersistent-r1	12014	close-result	Window.Close closed=False visible=True
+DotNetPersistent-r1	12017	verdict-facts	
+DotNetPersistent-r1	13014	probe-start-only	
+DotNetPersistent-r1	13220	tick-begin	n=3 job=True asyncCompleted=True eap=Stop
+DotNetPersistent-r1	13221	progress-update-call	callerLine=150 inject=False
+DotNetPersistent-r1	13258	receive-enter	Cleanup asyncCompleted=True
+DotNetPersistent-r1	13263	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+DotNetPersistent-r1	13285	progress-update-call	callerLine=157 inject=False
+DotNetPersistent-r1	13290	tick-end	n=3 timerEnabled=False
+DotNetPersistent-r1	14528	probe-stop-start	
+DotNetPersistent-r1	14529	close-requested	
+DotNetPersistent-r1	14530	closing	cancel=False job=False
+DotNetPersistent-r1	14547	closed	
+DotNetPersistent-r1	15157	close-result	Window.Close closed=True visible=False
+DotNetPersistent-r1	15168	scenario-finished	
+DotNetPersistent-r2	457	shell-handler-loaded	
+DotNetPersistent-r2	2284	show-dialog	
+DotNetPersistent-r2	2529	start-work-intercepted	Inspect
+DotNetPersistent-r2	2745	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+DotNetPersistent-r2	2760	receive-enter	Inspect asyncCompleted=True
+DotNetPersistent-r2	2772	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+DotNetPersistent-r2	2895	tick-end	n=1 timerEnabled=False
+DotNetPersistent-r2	2913	inspect-complete	
+DotNetPersistent-r2	2961	confirm-answered-yes	
+DotNetPersistent-r2	2981	progress-update-call	callerLine=87 inject=False
+DotNetPersistent-r2	3063	start-work-intercepted	Cleanup
+DotNetPersistent-r2	3084	snapshot	before-fault job=True timerEnabled=True operationPending=True
+DotNetPersistent-r2	3086	fault-armed	
+DotNetPersistent-r2	3264	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+DotNetPersistent-r2	3272	progress-update-call	callerLine=150 inject=True
+DotNetPersistent-r2	3348	dispatcher-unhandled	System.InvalidOperationException: RV03-G03-INJECTED-DOTNET #1
+DotNetPersistent-r2	3354	shell-set-status	
+DotNetPersistent-r2	3457	error-dialog-created	
+DotNetPersistent-r2	4470	error-dialog-closed-by-harness	
+DotNetPersistent-r2	4472	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+DotNetPersistent-r2	10475	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+DotNetPersistent-r2	10476	observation-window	
+DotNetPersistent-r2	10481	close-requested	
+DotNetPersistent-r2	10491	closing	cancel=True job=True
+DotNetPersistent-r2	11113	close-result	title-bar closed=False visible=True
+DotNetPersistent-r2	11114	close-requested	
+DotNetPersistent-r2	11115	closing	cancel=True job=True
+DotNetPersistent-r2	11728	close-result	Window.Close closed=False visible=True
+DotNetPersistent-r2	11731	verdict-facts	
+DotNetPersistent-r2	12732	probe-start-only	
+DotNetPersistent-r2	12946	tick-begin	n=3 job=True asyncCompleted=True eap=Stop
+DotNetPersistent-r2	12948	progress-update-call	callerLine=150 inject=False
+DotNetPersistent-r2	12965	receive-enter	Cleanup asyncCompleted=True
+DotNetPersistent-r2	12970	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+DotNetPersistent-r2	12991	progress-update-call	callerLine=157 inject=False
+DotNetPersistent-r2	13000	tick-end	n=3 timerEnabled=False
+DotNetPersistent-r2	14243	probe-stop-start	
+DotNetPersistent-r2	14244	close-requested	
+DotNetPersistent-r2	14246	closing	cancel=False job=False
+DotNetPersistent-r2	14263	closed	
+DotNetPersistent-r2	14882	close-result	Window.Close closed=True visible=False
+DotNetPersistent-r2	14891	scenario-finished	
+DotNetPersistent-r3	466	shell-handler-loaded	
+DotNetPersistent-r3	2250	show-dialog	
+DotNetPersistent-r3	2517	start-work-intercepted	Inspect
+DotNetPersistent-r3	2733	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+DotNetPersistent-r3	2747	receive-enter	Inspect asyncCompleted=True
+DotNetPersistent-r3	2759	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+DotNetPersistent-r3	2878	tick-end	n=1 timerEnabled=False
+DotNetPersistent-r3	2903	inspect-complete	
+DotNetPersistent-r3	2950	confirm-answered-yes	
+DotNetPersistent-r3	2975	progress-update-call	callerLine=87 inject=False
+DotNetPersistent-r3	3066	start-work-intercepted	Cleanup
+DotNetPersistent-r3	3094	snapshot	before-fault job=True timerEnabled=True operationPending=True
+DotNetPersistent-r3	3097	fault-armed	
+DotNetPersistent-r3	3264	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+DotNetPersistent-r3	3271	progress-update-call	callerLine=150 inject=True
+DotNetPersistent-r3	3361	dispatcher-unhandled	System.InvalidOperationException: RV03-G03-INJECTED-DOTNET #1
+DotNetPersistent-r3	3369	shell-set-status	
+DotNetPersistent-r3	3480	error-dialog-created	
+DotNetPersistent-r3	4502	error-dialog-closed-by-harness	
+DotNetPersistent-r3	4506	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+DotNetPersistent-r3	10508	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+DotNetPersistent-r3	10509	observation-window	
+DotNetPersistent-r3	10513	close-requested	
+DotNetPersistent-r3	10523	closing	cancel=True job=True
+DotNetPersistent-r3	11146	close-result	title-bar closed=False visible=True
+DotNetPersistent-r3	11147	close-requested	
+DotNetPersistent-r3	11148	closing	cancel=True job=True
+DotNetPersistent-r3	11761	close-result	Window.Close closed=False visible=True
+DotNetPersistent-r3	11764	verdict-facts	
+DotNetPersistent-r3	12761	probe-start-only	
+DotNetPersistent-r3	12967	tick-begin	n=3 job=True asyncCompleted=True eap=Stop
+DotNetPersistent-r3	12968	progress-update-call	callerLine=150 inject=False
+DotNetPersistent-r3	12989	receive-enter	Cleanup asyncCompleted=True
+DotNetPersistent-r3	12994	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+DotNetPersistent-r3	13018	progress-update-call	callerLine=157 inject=False
+DotNetPersistent-r3	13026	tick-end	n=3 timerEnabled=False
+DotNetPersistent-r3	14267	probe-stop-start	
+DotNetPersistent-r3	14267	close-requested	
+DotNetPersistent-r3	14268	closing	cancel=False job=False
+DotNetPersistent-r3	14286	closed	
+DotNetPersistent-r3	14888	close-result	Window.Close closed=True visible=False
+DotNetPersistent-r3	14899	scenario-finished	
+ThrowTransient-r1	468	shell-handler-loaded	
+ThrowTransient-r1	2259	show-dialog	
+ThrowTransient-r1	2540	start-work-intercepted	Inspect
+ThrowTransient-r1	2759	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+ThrowTransient-r1	2775	receive-enter	Inspect asyncCompleted=True
+ThrowTransient-r1	2788	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+ThrowTransient-r1	2914	tick-end	n=1 timerEnabled=False
+ThrowTransient-r1	2932	inspect-complete	
+ThrowTransient-r1	2981	confirm-answered-yes	
+ThrowTransient-r1	3005	progress-update-call	callerLine=87 inject=False
+ThrowTransient-r1	3088	start-work-intercepted	Cleanup
+ThrowTransient-r1	3109	snapshot	before-fault job=True timerEnabled=True operationPending=True
+ThrowTransient-r1	3111	fault-armed	
+ThrowTransient-r1	3291	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+ThrowTransient-r1	3296	progress-update-call	callerLine=150 inject=True
+ThrowTransient-r1	3365	dispatcher-unhandled	System.InvalidOperationException: RV03-G03-INJECTED-THROW #1
+ThrowTransient-r1	3373	shell-set-status	
+ThrowTransient-r1	3485	error-dialog-created	
+ThrowTransient-r1	4493	error-dialog-closed-by-harness	
+ThrowTransient-r1	4496	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+ThrowTransient-r1	10496	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+ThrowTransient-r1	10497	observation-window	
+ThrowTransient-r1	10502	close-requested	
+ThrowTransient-r1	10511	closing	cancel=True job=True
+ThrowTransient-r1	11144	close-result	title-bar closed=False visible=True
+ThrowTransient-r1	11145	close-requested	
+ThrowTransient-r1	11146	closing	cancel=True job=True
+ThrowTransient-r1	11736	close-result	Window.Close closed=False visible=True
+ThrowTransient-r1	11739	verdict-facts	
+ThrowTransient-r1	12751	probe-start-only	
+ThrowTransient-r1	12943	tick-begin	n=3 job=True asyncCompleted=True eap=Stop
+ThrowTransient-r1	12944	progress-update-call	callerLine=150 inject=False
+ThrowTransient-r1	12959	receive-enter	Cleanup asyncCompleted=True
+ThrowTransient-r1	12963	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+ThrowTransient-r1	12985	progress-update-call	callerLine=157 inject=False
+ThrowTransient-r1	12992	tick-end	n=3 timerEnabled=False
+ThrowTransient-r1	14268	probe-stop-start	
+ThrowTransient-r1	14269	close-requested	
+ThrowTransient-r1	14270	closing	cancel=False job=False
+ThrowTransient-r1	14286	closed	
+ThrowTransient-r1	14895	close-result	Window.Close closed=True visible=False
+ThrowTransient-r1	14903	scenario-finished	
+ThrowTransient-r2	475	shell-handler-loaded	
+ThrowTransient-r2	2262	show-dialog	
+ThrowTransient-r2	2532	start-work-intercepted	Inspect
+ThrowTransient-r2	2746	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+ThrowTransient-r2	2760	receive-enter	Inspect asyncCompleted=True
+ThrowTransient-r2	2772	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+ThrowTransient-r2	2894	tick-end	n=1 timerEnabled=False
+ThrowTransient-r2	2920	inspect-complete	
+ThrowTransient-r2	2967	confirm-answered-yes	
+ThrowTransient-r2	2990	progress-update-call	callerLine=87 inject=False
+ThrowTransient-r2	3083	start-work-intercepted	Cleanup
+ThrowTransient-r2	3108	snapshot	before-fault job=True timerEnabled=True operationPending=True
+ThrowTransient-r2	3109	fault-armed	
+ThrowTransient-r2	3278	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+ThrowTransient-r2	3285	progress-update-call	callerLine=150 inject=True
+ThrowTransient-r2	3355	dispatcher-unhandled	System.InvalidOperationException: RV03-G03-INJECTED-THROW #1
+ThrowTransient-r2	3361	shell-set-status	
+ThrowTransient-r2	3455	error-dialog-created	
+ThrowTransient-r2	4469	error-dialog-closed-by-harness	
+ThrowTransient-r2	4472	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+ThrowTransient-r2	10473	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+ThrowTransient-r2	10474	observation-window	
+ThrowTransient-r2	10479	close-requested	
+ThrowTransient-r2	10488	closing	cancel=True job=True
+ThrowTransient-r2	11113	close-result	title-bar closed=False visible=True
+ThrowTransient-r2	11114	close-requested	
+ThrowTransient-r2	11115	closing	cancel=True job=True
+ThrowTransient-r2	11728	close-result	Window.Close closed=False visible=True
+ThrowTransient-r2	11731	verdict-facts	
+ThrowTransient-r2	12728	probe-start-only	
+ThrowTransient-r2	12929	tick-begin	n=3 job=True asyncCompleted=True eap=Stop
+ThrowTransient-r2	12931	progress-update-call	callerLine=150 inject=False
+ThrowTransient-r2	12945	receive-enter	Cleanup asyncCompleted=True
+ThrowTransient-r2	12950	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+ThrowTransient-r2	12973	progress-update-call	callerLine=157 inject=False
+ThrowTransient-r2	12979	tick-end	n=3 timerEnabled=False
+ThrowTransient-r2	14244	probe-stop-start	
+ThrowTransient-r2	14245	close-requested	
+ThrowTransient-r2	14246	closing	cancel=False job=False
+ThrowTransient-r2	14271	closed	
+ThrowTransient-r2	14882	close-result	Window.Close closed=True visible=False
+ThrowTransient-r2	14894	scenario-finished	
+ThrowTransient-r3	453	shell-handler-loaded	
+ThrowTransient-r3	2199	show-dialog	
+ThrowTransient-r3	2490	start-work-intercepted	Inspect
+ThrowTransient-r3	2690	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+ThrowTransient-r3	2707	receive-enter	Inspect asyncCompleted=True
+ThrowTransient-r3	2720	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+ThrowTransient-r3	2840	tick-end	n=1 timerEnabled=False
+ThrowTransient-r3	2858	inspect-complete	
+ThrowTransient-r3	2906	confirm-answered-yes	
+ThrowTransient-r3	2931	progress-update-call	callerLine=87 inject=False
+ThrowTransient-r3	3011	start-work-intercepted	Cleanup
+ThrowTransient-r3	3034	snapshot	before-fault job=True timerEnabled=True operationPending=True
+ThrowTransient-r3	3037	fault-armed	
+ThrowTransient-r3	3221	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+ThrowTransient-r3	3226	progress-update-call	callerLine=150 inject=True
+ThrowTransient-r3	3262	dispatcher-unhandled	System.InvalidOperationException: RV03-G03-INJECTED-THROW #1
+ThrowTransient-r3	3270	shell-set-status	
+ThrowTransient-r3	3405	error-dialog-created	
+ThrowTransient-r3	4410	error-dialog-closed-by-harness	
+ThrowTransient-r3	4412	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+ThrowTransient-r3	10422	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+ThrowTransient-r3	10423	observation-window	
+ThrowTransient-r3	10428	close-requested	
+ThrowTransient-r3	10438	closing	cancel=True job=True
+ThrowTransient-r3	11040	close-result	title-bar closed=False visible=True
+ThrowTransient-r3	11041	close-requested	
+ThrowTransient-r3	11042	closing	cancel=True job=True
+ThrowTransient-r3	11652	close-result	Window.Close closed=False visible=True
+ThrowTransient-r3	11679	verdict-facts	
+ThrowTransient-r3	12668	probe-start-only	
+ThrowTransient-r3	12875	tick-begin	n=3 job=True asyncCompleted=True eap=Stop
+ThrowTransient-r3	12876	progress-update-call	callerLine=150 inject=False
+ThrowTransient-r3	12890	receive-enter	Cleanup asyncCompleted=True
+ThrowTransient-r3	12895	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+ThrowTransient-r3	12917	progress-update-call	callerLine=157 inject=False
+ThrowTransient-r3	12923	tick-end	n=3 timerEnabled=False
+ThrowTransient-r3	14182	probe-stop-start	
+ThrowTransient-r3	14183	close-requested	
+ThrowTransient-r3	14183	closing	cancel=False job=False
+ThrowTransient-r3	14200	closed	
+ThrowTransient-r3	14811	close-result	Window.Close closed=True visible=False
+ThrowTransient-r3	14818	scenario-finished	
+DataFault-r1	452	shell-handler-loaded	
+DataFault-r1	2178	show-dialog	
+DataFault-r1	2516	start-work-intercepted	Inspect
+DataFault-r1	2735	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+DataFault-r1	2751	receive-enter	Inspect asyncCompleted=True
+DataFault-r1	2763	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+DataFault-r1	2884	tick-end	n=1 timerEnabled=False
+DataFault-r1	2910	inspect-complete	
+DataFault-r1	2954	confirm-answered-yes	
+DataFault-r1	3076	start-work-intercepted	Cleanup
+DataFault-r1	3109	snapshot	before-fault job=True timerEnabled=True operationPending=True
+DataFault-r1	3115	fault-armed	
+DataFault-r1	3282	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+DataFault-r1	3342	dispatcher-unhandled	System.FormatException: Input string was not in a correct format.
+DataFault-r1	3353	shell-set-status	
+DataFault-r1	3460	error-dialog-created	
+DataFault-r1	4477	error-dialog-closed-by-harness	
+DataFault-r1	4481	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+DataFault-r1	10480	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+DataFault-r1	10493	observation-window	
+DataFault-r1	10500	close-requested	
+DataFault-r1	10511	closing	cancel=True job=True
+DataFault-r1	11096	close-result	title-bar closed=False visible=True
+DataFault-r1	11097	close-requested	
+DataFault-r1	11098	closing	cancel=True job=True
+DataFault-r1	11712	close-result	Window.Close closed=False visible=True
+DataFault-r1	11741	verdict-facts	
+DataFault-r1	12743	probe-start-only	
+DataFault-r1	12946	tick-begin	n=3 job=True asyncCompleted=True eap=Stop
+DataFault-r1	12959	receive-enter	Cleanup asyncCompleted=True
+DataFault-r1	12965	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+DataFault-r1	12986	tick-end	n=3 timerEnabled=False
+DataFault-r1	14235	probe-stop-start	
+DataFault-r1	14236	close-requested	
+DataFault-r1	14237	closing	cancel=False job=False
+DataFault-r1	14257	closed	
+DataFault-r1	14871	close-result	Window.Close closed=True visible=False
+DataFault-r1	14878	scenario-finished	
+DataFault-r2	462	shell-handler-loaded	
+DataFault-r2	2223	show-dialog	
+DataFault-r2	2564	start-work-intercepted	Inspect
+DataFault-r2	2778	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+DataFault-r2	2792	receive-enter	Inspect asyncCompleted=True
+DataFault-r2	2804	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+DataFault-r2	2923	tick-end	n=1 timerEnabled=False
+DataFault-r2	2941	inspect-complete	
+DataFault-r2	2982	confirm-answered-yes	
+DataFault-r2	3079	start-work-intercepted	Cleanup
+DataFault-r2	3102	snapshot	before-fault job=True timerEnabled=True operationPending=True
+DataFault-r2	3105	fault-armed	
+DataFault-r2	3281	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+DataFault-r2	3325	dispatcher-unhandled	System.FormatException: Input string was not in a correct format.
+DataFault-r2	3332	shell-set-status	
+DataFault-r2	3443	error-dialog-created	
+DataFault-r2	4456	error-dialog-closed-by-harness	
+DataFault-r2	4460	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+DataFault-r2	10460	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+DataFault-r2	10472	observation-window	
+DataFault-r2	10478	close-requested	
+DataFault-r2	10489	closing	cancel=True job=True
+DataFault-r2	11093	close-result	title-bar closed=False visible=True
+DataFault-r2	11094	close-requested	
+DataFault-r2	11095	closing	cancel=True job=True
+DataFault-r2	11696	close-result	Window.Close closed=False visible=True
+DataFault-r2	11730	verdict-facts	
+DataFault-r2	12725	probe-start-only	
+DataFault-r2	12932	tick-begin	n=3 job=True asyncCompleted=True eap=Stop
+DataFault-r2	12950	receive-enter	Cleanup asyncCompleted=True
+DataFault-r2	12954	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+DataFault-r2	12976	tick-end	n=3 timerEnabled=False
+DataFault-r2	14225	probe-stop-start	
+DataFault-r2	14226	close-requested	
+DataFault-r2	14227	closing	cancel=False job=False
+DataFault-r2	14249	closed	
+DataFault-r2	14862	close-result	Window.Close closed=True visible=False
+DataFault-r2	14869	scenario-finished	
+DataFault-r3	523	shell-handler-loaded	
+DataFault-r3	2542	show-dialog	
+DataFault-r3	2782	start-work-intercepted	Inspect
+DataFault-r3	3009	tick-begin	n=1 job=True asyncCompleted=True eap=Stop
+DataFault-r3	3034	receive-enter	Inspect asyncCompleted=True
+DataFault-r3	3058	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+DataFault-r3	3271	tick-end	n=1 timerEnabled=False
+DataFault-r3	3298	inspect-complete	
+DataFault-r3	3352	confirm-answered-yes	
+DataFault-r3	3472	start-work-intercepted	Cleanup
+DataFault-r3	3498	snapshot	before-fault job=True timerEnabled=True operationPending=True
+DataFault-r3	3501	fault-armed	
+DataFault-r3	3666	tick-begin	n=2 job=True asyncCompleted=False eap=Stop
+DataFault-r3	3704	dispatcher-unhandled	System.FormatException: Input string was not in a correct format.
+DataFault-r3	3710	shell-set-status	
+DataFault-r3	3811	error-dialog-created	
+DataFault-r3	4832	error-dialog-closed-by-harness	
+DataFault-r3	4860	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+DataFault-r3	10866	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+DataFault-r3	10869	observation-window	
+DataFault-r3	10882	close-requested	
+DataFault-r3	10893	closing	cancel=True job=True
+DataFault-r3	11504	close-result	title-bar closed=False visible=True
+DataFault-r3	11505	close-requested	
+DataFault-r3	11507	closing	cancel=True job=True
+DataFault-r3	12132	close-result	Window.Close closed=False visible=True
+DataFault-r3	12136	verdict-facts	
+DataFault-r3	13152	probe-start-only	
+DataFault-r3	13337	tick-begin	n=3 job=True asyncCompleted=True eap=Stop
+DataFault-r3	13359	receive-enter	Cleanup asyncCompleted=True
+DataFault-r3	13365	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+DataFault-r3	13393	tick-end	n=3 timerEnabled=False
+DataFault-r3	14652	probe-stop-start	
+DataFault-r3	14653	close-requested	
+DataFault-r3	14655	closing	cancel=False job=False
+DataFault-r3	14673	closed	
+DataFault-r3	15279	close-result	Window.Close closed=True visible=False
+DataFault-r3	15286	scenario-finished	
+ThrowBare-r1	466	shell-handler-loaded	
+ThrowBare-r1	2339	show-dialog	
+ThrowBare-r1	2599	start-work-intercepted	Inspect
+ThrowBare-r1	2826	receive-enter	Inspect asyncCompleted=True
+ThrowBare-r1	2838	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+ThrowBare-r1	2991	inspect-complete	
+ThrowBare-r1	3042	confirm-answered-yes	
+ThrowBare-r1	3066	progress-update-call	callerLine=87 inject=False
+ThrowBare-r1	3146	start-work-intercepted	Cleanup
+ThrowBare-r1	3173	snapshot	before-fault job=True timerEnabled=True operationPending=True
+ThrowBare-r1	3176	fault-armed	
+ThrowBare-r1	3346	progress-update-call	callerLine=150 inject=True
+ThrowBare-r1	3379	dispatcher-unhandled	System.InvalidOperationException: RV03-G03-INJECTED-THROW #1
+ThrowBare-r1	3385	shell-set-status	
+ThrowBare-r1	3517	error-dialog-created	
+ThrowBare-r1	4559	error-dialog-closed-by-harness	
+ThrowBare-r1	4612	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+ThrowBare-r1	10618	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+ThrowBare-r1	10621	observation-window	
+ThrowBare-r1	10650	close-requested	
+ThrowBare-r1	10660	closing	cancel=True job=True
+ThrowBare-r1	11271	close-result	title-bar closed=False visible=True
+ThrowBare-r1	11272	close-requested	
+ThrowBare-r1	11273	closing	cancel=True job=True
+ThrowBare-r1	11873	close-result	Window.Close closed=False visible=True
+ThrowBare-r1	11880	verdict-facts	
+ThrowBare-r1	12875	probe-start-only	
+ThrowBare-r1	13097	progress-update-call	callerLine=150 inject=False
+ThrowBare-r1	13110	receive-enter	Cleanup asyncCompleted=True
+ThrowBare-r1	13115	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+ThrowBare-r1	13131	progress-update-call	callerLine=157 inject=False
+ThrowBare-r1	14402	probe-stop-start	
+ThrowBare-r1	14403	close-requested	
+ThrowBare-r1	14404	closing	cancel=False job=False
+ThrowBare-r1	14423	closed	
+ThrowBare-r1	15035	close-result	Window.Close closed=True visible=False
+ThrowBare-r1	15041	scenario-finished	
+ThrowBare-r2	450	shell-handler-loaded	
+ThrowBare-r2	2294	show-dialog	
+ThrowBare-r2	2563	start-work-intercepted	Inspect
+ThrowBare-r2	2797	receive-enter	Inspect asyncCompleted=True
+ThrowBare-r2	2809	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+ThrowBare-r2	2940	inspect-complete	
+ThrowBare-r2	2988	confirm-answered-yes	
+ThrowBare-r2	3010	progress-update-call	callerLine=87 inject=False
+ThrowBare-r2	3090	start-work-intercepted	Cleanup
+ThrowBare-r2	3114	snapshot	before-fault job=True timerEnabled=True operationPending=True
+ThrowBare-r2	3116	fault-armed	
+ThrowBare-r2	3280	progress-update-call	callerLine=150 inject=True
+ThrowBare-r2	3317	dispatcher-unhandled	System.InvalidOperationException: RV03-G03-INJECTED-THROW #1
+ThrowBare-r2	3324	shell-set-status	
+ThrowBare-r2	3417	error-dialog-created	
+ThrowBare-r2	4430	error-dialog-closed-by-harness	
+ThrowBare-r2	4445	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+ThrowBare-r2	10462	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+ThrowBare-r2	10464	observation-window	
+ThrowBare-r2	10493	close-requested	
+ThrowBare-r2	10502	closing	cancel=True job=True
+ThrowBare-r2	11106	close-result	title-bar closed=False visible=True
+ThrowBare-r2	11107	close-requested	
+ThrowBare-r2	11108	closing	cancel=True job=True
+ThrowBare-r2	11717	close-result	Window.Close closed=False visible=True
+ThrowBare-r2	11723	verdict-facts	
+ThrowBare-r2	12720	probe-start-only	
+ThrowBare-r2	12916	progress-update-call	callerLine=150 inject=False
+ThrowBare-r2	12928	receive-enter	Cleanup asyncCompleted=True
+ThrowBare-r2	12933	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+ThrowBare-r2	12954	progress-update-call	callerLine=157 inject=False
+ThrowBare-r2	14218	probe-stop-start	
+ThrowBare-r2	14219	close-requested	
+ThrowBare-r2	14221	closing	cancel=False job=False
+ThrowBare-r2	14240	closed	
+ThrowBare-r2	14852	close-result	Window.Close closed=True visible=False
+ThrowBare-r2	14859	scenario-finished	
+ThrowBare-r3	472	shell-handler-loaded	
+ThrowBare-r3	2280	show-dialog	
+ThrowBare-r3	2564	start-work-intercepted	Inspect
+ThrowBare-r3	2794	receive-enter	Inspect asyncCompleted=True
+ThrowBare-r3	2805	receive-exit	Inspect pipelineDisposed=True runspace=Closed
+ThrowBare-r3	2938	inspect-complete	
+ThrowBare-r3	2989	confirm-answered-yes	
+ThrowBare-r3	3019	progress-update-call	callerLine=87 inject=False
+ThrowBare-r3	3102	start-work-intercepted	Cleanup
+ThrowBare-r3	3127	snapshot	before-fault job=True timerEnabled=True operationPending=True
+ThrowBare-r3	3130	fault-armed	
+ThrowBare-r3	3309	progress-update-call	callerLine=150 inject=True
+ThrowBare-r3	3381	dispatcher-unhandled	System.InvalidOperationException: RV03-G03-INJECTED-THROW #1
+ThrowBare-r3	3389	shell-set-status	
+ThrowBare-r3	3489	error-dialog-created	
+ThrowBare-r3	4527	error-dialog-closed-by-harness	
+ThrowBare-r3	4530	snapshot	after-first-exception job=True timerEnabled=True operationPending=False
+ThrowBare-r3	10533	snapshot	after-observation-window job=True timerEnabled=True operationPending=False
+ThrowBare-r3	10536	observation-window	
+ThrowBare-r3	10564	close-requested	
+ThrowBare-r3	10573	closing	cancel=True job=True
+ThrowBare-r3	11166	close-result	title-bar closed=False visible=True
+ThrowBare-r3	11167	close-requested	
+ThrowBare-r3	11168	closing	cancel=True job=True
+ThrowBare-r3	11779	close-result	Window.Close closed=False visible=True
+ThrowBare-r3	11784	verdict-facts	
+ThrowBare-r3	12796	probe-start-only	
+ThrowBare-r3	12989	progress-update-call	callerLine=150 inject=False
+ThrowBare-r3	13001	receive-enter	Cleanup asyncCompleted=True
+ThrowBare-r3	13017	receive-exit	Cleanup pipelineDisposed=True runspace=Closed
+ThrowBare-r3	13034	progress-update-call	callerLine=157 inject=False
+ThrowBare-r3	14307	probe-stop-start	
+ThrowBare-r3	14308	close-requested	
+ThrowBare-r3	14309	closing	cancel=False job=False
+ThrowBare-r3	14331	closed	
+ThrowBare-r3	14941	close-result	Window.Close closed=True visible=False
+ThrowBare-r3	14951	scenario-finished	

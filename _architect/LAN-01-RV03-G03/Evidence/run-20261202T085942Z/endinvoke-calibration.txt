@@ -1,0 +1,5 @@
+no-EndInvoke completed: commandInvokedSynchronously=False | <EndInvokeAsyncResult>k__BackingField=null | isDisposed=False
+no-EndInvoke after Dispose: commandInvokedSynchronously=False | <EndInvokeAsyncResult>k__BackingField=null | isDisposed=True
+with-EndInvoke completed: commandInvokedSynchronously=False | <EndInvokeAsyncResult>k__BackingField=null | isDisposed=False
+with-EndInvoke after EndInvoke (output=42): commandInvokedSynchronously=True | <EndInvokeAsyncResult>k__BackingField=null | isDisposed=False
+with-EndInvoke after Dispose: commandInvokedSynchronously=True | <EndInvokeAsyncResult>k__BackingField=null | isDisposed=True
