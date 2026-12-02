@@ -4,8 +4,8 @@ Người lập: Claude Code (Executor), 02/12/2026. Execution commit `3ffdea9ddf
 
 | Lesson | Kết quả R6 | Bằng chứng |
 |---|---|---|
-| LL-LAN-004 | PASS (phân tách) | Generator/test EXECUTION_VERIFIED (Executor); review site động và cạnh SOURCE_VERIFIED; independent rerun chưa chạy |
-| LL-LAN-006 | PASS (Executor); independent UNVERIFIED | Run 1/run 2 trên `3ffdea9` khớp; 138 site đều có phân loại, 0 UNVERIFIED |
+| LL-LAN-004 | PASS (phân tách) | Generator/test EXECUTION_VERIFIED (Executor); review site động và cạnh SOURCE_VERIFIED; independent rerun EXECUTION_VERIFIED (Founder, WSL2) |
+| LL-LAN-006 | PASS (Executor + independent rerun) | Run 1/run 2 và rerun Founder trên `3ffdea9` khớp; 138 site đều có phân loại, 0 UNVERIFIED |
 | LL-LAN-007 | PASS (Executor) | Ledger F-01/O-01 trùng byte R5; invariant chạy trên ledger R6 và R5 |
 
 ## Lỗi F-02 của R5 và cơ chế chặn tái diễn

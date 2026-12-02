@@ -12,7 +12,7 @@ Ngày 02/12/2026. Executor: Claude Code. R6 chỉ đổi F-02 so với [Coverage
 | Input blobs | 137 `.ps1` baseline, SHA-256 danh sách `a4a987080144f91de2ab53e5237c098aa72290b3a036c2ff621d04812fcf16ed` (không đổi) |
 | Hash generator/input | [run-1/inputs.txt](Execution-Evidence/run-1/inputs.txt) |
 | Run 1 / Run 2 (Executor) | exit 0 / 0; tests 40/40; 5/5 ledger trùng từng byte |
-| Independent rerun | **Chưa chạy** |
+| Independent rerun | Nguyen Dang Vien (Founder), host `DangVien` WSL2, Python 3.14.4, cùng binary pwsh; `lan-r6-rerun.sh` → generator `exit=0`, `PROVEN_APPS_ONLY`; tests 40/40 `exit=0`; `ledger-sha256.txt`, `inputs.txt`, `input-blobs.txt` trùng run 1; 5 `.tsv` thô trùng từng byte ledger R6 ([reviewer/](Execution-Evidence/reviewer/)) |
 
 ## Ledger
 
@@ -43,7 +43,6 @@ Tổng giảm từ 157 site (R5) xuống 138. Nguyên nhân: 11 site R5 nay là 
 
 ## Còn UNVERIFIED
 
-- Independent rerun trên `3ffdea9`.
 - Review 114 dòng (98 site + 16 cạnh) là đánh giá của Executor theo source (SOURCE_VERIFIED), chờ Architect kiểm. Đúng sai của 16 target cạnh quyết định phạm vi nên cần được kiểm riêng.
 - `App/Repair-Update.ps1:28` nạp `Update.Core.ps1` tải về lúc chạy; target ghi `App/Update.Core.ps1` theo URL của chính repo, còn nội dung runtime nằm ngoài baseline.
 - Giới hạn R4/R5 giữ nguyên: AST/lexical không chứng minh runtime call graph; G-03 runtime; máy thật; Project Sources gốc.

@@ -9,7 +9,7 @@ Ngày 02/12/2026. Executor: Claude Code. Execution commit `3ffdea9ddfc1b07ecc3fd
 | Run 1 | Executor (Claude Code), container Linux, Python 3.13.18, PowerShell 7.6.0 (binary `d1f628127a6f1e93cee55c0304031519a2c6ae977e7b6bfd26dbd0f76e69182b`) | generator `exit=0`, verdict `PROVEN_APPS_ONLY`; tests 40/40, 0 skipped, `exit=0` | [run-1/](run-1/) |
 | Run 2 | Executor, như run 1 | như run 1 | [run-2/](run-2/) |
 | So sánh | — | `cmp` 5/5 ledger trùng từng byte; `ledger-sha256.txt` và `inputs.txt` trùng | — |
-| Independent rerun | Founder / independent execution rerun operator (theo Architect review `6144982851`) | **CHƯA CHẠY** | `reviewer/` |
+| Independent rerun | Nguyen Dang Vien (Founder) | host `DangVien` WSL2, Python 3.14.4, cùng binary pwsh; `lan-r6-rerun.sh` → generator `exit=0`, `PROVEN_APPS_ONLY`; tests 40/40 `exit=0`; `ledger-sha256.txt`, `inputs.txt`, `input-blobs.txt` trùng run 1; 5 `.tsv` thô trùng từng byte ledger R6 | [reviewer/](reviewer/) (+ [ledgers/](reviewer/ledgers/), [đối chiếu](reviewer/executor-comparison.txt)) |
 
 SHA-256 năm ledger (run 1 = run 2):
 

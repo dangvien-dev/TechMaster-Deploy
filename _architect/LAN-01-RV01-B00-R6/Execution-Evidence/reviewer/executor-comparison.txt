@@ -1,0 +1,12 @@
+Executor-side comparison (Claude Code, Executor) — not the reviewer's own attestation.
+Source: zip uploaded by Founder in session, sha256 cbe564272cdb2a4291be7bc776c212e618bde962455700303c8de813b83cf8e6,
+        produced by lan-r6-rerun.sh (sha256 c1bcd528938fb0f1aaac6bb0860b449a05e998073320755aa73ba4fd13cfe4af) on host DangVien (WSL2).
+        Files copied unchanged: reviewer/*.txt (7) and the five raw ledgers to reviewer/ledgers/.
+commit (environment.txt): 3ffdea9ddfc1b07ecc3fd829ee245888285efe4e == R6 execution commit
+pwsh: PowerShell 7.6.0, binary sha256 d1f628127a6f1e93cee55c0304031519a2c6ae977e7b6bfd26dbd0f76e69182b == Executor binary
+environment differs from Executor: WSL2 6.18.40.1-microsoft-standard-WSL2, Python 3.14.4 (Executor: cloud Linux, Python 3.13.18)
+diff run-1 vs reviewer: ledger-sha256.txt empty; inputs.txt empty; input-blobs.txt empty
+raw ledgers: sha256 of the five .tsv == reviewer ledger-sha256.txt; cmp with R6 ledgers: 5/5 byte-identical
+generator.txt: exit=0, F-02 verdict PROVEN_APPS_ONLY; tests.txt: Ran 40 tests, OK, exit=0
+reviewer-identity.txt: present in the zip (written on the reviewer machine by the script prompt);
+        tool_used states the helper script was written by the Executor and read by the reviewer before running.

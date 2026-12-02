@@ -12,7 +12,7 @@ R6 chỉ sửa F-02. Hồ sơ R5 giữ nguyên ở [LAN-01-RV01-B00-R5](../LAN-0
 | 2 | Visibility graph theo cạnh gọi script, cả path literal lẫn động/không phân giải | Extractor sinh `script-invoke` cho lời gọi script theo tên `.ps1`. `load_graph()` trả hai loại cạnh `load` và `invoke`; `visible_files()` lan visibility tiến qua cả hai (script được gọi chạy ở scope con, thấy function của caller). Site gọi script không phân giải được là `UNVERIFIED`; review của nó phải ghi `target`, và graph đi theo target đó | `test_script_invoked_by_a_helper_session_is_visible`, `test_without_the_invocation_edge_script_b_is_out_of_view`, `test_unresolved_script_target_is_unverified_and_its_review_adds_the_edge` |
 | 3 | Script target/path/content không xác định phải UNVERIFIED | Resolver chỉ chấp nhận ba dạng đường dẫn hiểu trọn vẹn: `(Join-Path $PSScriptRoot '<x>.ps1')`, `(Join-Path (Split-Path -Parent $PSScriptRoot) '<x>.ps1')`, `"$PSScriptRoot\<x>.ps1"`, cộng bảng `LATE_IMPORTS` của R3. Dạng khác, như `Join-Path $directory …` hay `'x.ps1'` tương đối theo thư mục hiện hành, là không phân giải. **Lỗi fail-open của R5**: regex cũ lấy tên `.ps1` literal rồi ghép với thư mục của file, nên `Join-Path $directory 'X.ps1'` bị phân giải sai. Review cạnh phải có `target` là script baseline, hoặc `-` khi không phải script; dynamic load luôn phải có script | `test_path_form_not_understood_does_not_resolve`, `test_review_targets_are_validated`, `test_reviewed_load_decides_the_edge_and_stays_in_use` |
 | 4 | Regression tests | 9 test mới trong lớp `R6FailClosed` và fixture `lib/ScriptB.ps1`, `other/Runner.ps1`, `lib/Ui.ps1` L14–17. Tổng 40 test, gồm 2 test extractor chạy PowerShell 7.6.0 | [tests/](tests/) |
-| 5 | Chạy lại generator, toàn bộ tests, hai lần execution và independent rerun trên commit mới | Run 1/run 2 trên `3ffdea9`: exit 0, 40/40 test, 5 ledger trùng từng byte. Independent rerun: **chờ** | [Execution Evidence](Execution-Evidence/README.md) |
+| 5 | Chạy lại generator, toàn bộ tests, hai lần execution và independent rerun trên commit mới | Run 1/run 2 trên `3ffdea9`: exit 0, 40/40 test, 5 ledger trùng từng byte. Independent rerun (Founder, WSL2 `DangVien`): exit 0, 40/40, 5 SHA-256 và inputs trùng run 1, 5 `.tsv` thô trùng byte | [Execution Evidence](Execution-Evidence/README.md) |
 
 ## Kết quả F-02 trên baseline
 
@@ -36,8 +36,8 @@ Executor đọc source cho từng site và ghi review cùng `target`. Kết qu�
 | Finding | R6 | Trạng thái đề xuất |
 |---|---|---|
 | F-01 | Không đổi. Input (`Dependency-Boundary-Matrix.md`, `Scope-Inventory.tsv`, `R3-Boundary-Review.tsv`, `Boundary-Exclusions.tsv`, `Source-Roles.tsv`) trùng byte với R5; `Scope/Candidates/NativeBindings/SharedViewEdges.tsv` trùng byte với ledger R5 | Giữ ACCEPT |
-| F-02 | Như trên. AST/inventory EXECUTION_VERIFIED (Executor); review site động SOURCE_VERIFIED (Executor) | Chờ independent rerun, sau đó Architect review |
-| F-03 | Run 1/run 2 Executor trên `3ffdea9` khớp. Theo Architect, evidence R5 không áp cho R6 | Chờ independent rerun trên `3ffdea9` |
+| F-02 | Như trên. AST/inventory EXECUTION_VERIFIED (Executor); review site động SOURCE_VERIFIED (Executor) | Chờ Architect review |
+| F-03 | Run 1/run 2 Executor và independent rerun trên `3ffdea9` khớp; gói reviewer có raw TSV (caveat R5 về TSV đã xử lý) | Chờ Architect review |
 | O-01 | Không đổi (như F-01) | Giữ ACCEPT |
 | G-03 | Không đổi | UNVERIFIED |
 | B00-R01 | Phụ thuộc F-02 | OPEN |

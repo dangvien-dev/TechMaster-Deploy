@@ -1,0 +1,10 @@
+reviewer_name: Nguyen Dang Vien
+reviewer_role: Founder
+independence: khác Executor (Claude Code); tự chạy trên máy của mình, không chỉ đọc log của Executor
+tool_used: lan-r6-rerun.sh (Executor soạn, gọi run-evidence.sh tại commit R6); đã tự đọc script: co
+machine: DangVien (Linux 6.18.40.1-microsoft-standard-WSL2)
+clone_path: /home/dang_vien/lan-r6/repo
+command: bash _architect/LAN-01-RV01-B00-R6/Execution-Evidence/run-evidence.sh reviewer /home/dang_vien/lan-r6/pwsh-7.6.0/pwsh /home/dang_vien/lan-r6/out-reviewer
+pwsh_source: https://github.com/PowerShell/PowerShell/releases/download/v7.6.0/powershell-7.6.0-linux-x64.tar.gz, sha256sum khớp 04517472cf57d7f9cbd93897da9bed467c73ca6063c29d7655ebc20aa1d6023f, giải nén vào /home/dang_vien/lan-r6/pwsh-7.6.0
+date_utc: 2026-12-02T05:44:22Z
+compared_with: run-1 của Executor — ledger-sha256.txt: khớp; inputs.txt: khớp
