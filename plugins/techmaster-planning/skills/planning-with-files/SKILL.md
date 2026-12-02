@@ -8,8 +8,11 @@ description: Dùng khi bắt đầu task đa bước (chạm từ 2 file trở l
 ## 1. Nguyên tắc cốt lõi
 - **Không code khi chưa có kế hoạch trên đĩa:** Với mọi task chạm từ 2 file trở lên hoặc sửa logic lõi/giao diện, bắt buộc ghi kế hoạch thực thi ra file trước khi chỉnh sửa mã nguồn.
 - **Tôn trọng phân vai & Phase Gate:**
-  - Nếu có chỉ thị từ Architect (task directive theo `_architect/TASK-DIRECTIVE-TEMPLATE.md`, file PR spec, hoặc mục NEXT trong `_architect/TechMaster-Deploy-Handoff.md`), đọc và bám sát đúng phạm vi đó.
-  - Tuyệt đối tôn trọng trạng thái `HOLD` (Phase Gate hiện hành chỉ ghi trong `_architect/TechMaster-Deploy-Handoff.md`); không tự mở rộng phạm vi sang module/tính năng ngoài kế hoạch.
+  - **Nguồn handoff chuẩn:** `_architect/TechMaster-Deploy-Handoff.md` trong repository (working tree của phiên, sau khi đã `git fetch` và merge `origin/main`). Đây là nguồn duy nhất của Phase Gate (`HOLD`), baseline và NEXT mà Lead đọc được. Project Sources (phía Architect) có thể mới hơn và **không tự đồng bộ** vào máy Claude; ngày cập nhật và checkpoint ghi ở đầu tệp.
+  - **Trước khi lập kế hoạch**, đọc handoff và ghi vào file kế hoạch: đường dẫn, ngày cập nhật / checkpoint đang hiệu lực và blob SHA (`git hash-object _architect/TechMaster-Deploy-Handoff.md`).
+  - **Dừng ở `HOLD` và hỏi Architect/Founder** (không dùng tệp cũ, không dùng trí nhớ, không tự suy ra NEXT) khi: thiếu handoff; ngày / checkpoint trong handoff không khớp với ngày / checkpoint mà chỉ thị hoặc người giao việc nêu; hoặc trạng thái mâu thuẫn (giữa các phần của handoff, hoặc giữa handoff và chỉ thị).
+  - Nếu có chỉ thị từ Architect (task directive theo `_architect/TASK-DIRECTIVE-TEMPLATE.md`, file PR spec), đọc và bám sát đúng phạm vi đó. Mục NEXT trong handoff chỉ có giá trị khi không rơi vào điều kiện dừng ở trên.
+  - Tuyệt đối tôn trọng trạng thái `HOLD`; không tự mở rộng phạm vi sang module/tính năng ngoài kế hoạch.
 
 ## 2. Quy trình 3 bước bắt buộc
 
@@ -57,4 +60,4 @@ Trước khi kết thúc phiên làm việc, bắt buộc chạy các lệnh ki�
 
 ## Nguồn gốc nội dung
 - **Từ bản gốc còn lại:** mục 1, Bước 1 và Bước 2. Đã sửa tham chiếu `_architect/CURRENT-DIRECTIVE.md` (không tồn tại) sang `_architect/TASK-DIRECTIVE-TEMPLATE.md` và `_architect/TechMaster-Deploy-Handoff.md`.
-- **Viết mới (PR #23, 12/2026):** `description` (viết lại theo điều kiện kích hoạt) và toàn bộ Bước 3. Bản gốc bị cắt trong Bước 3 và lịch sử Git không có bản đầy đủ, nên coi cả Bước 3 là nội dung mới, viết theo `CLAUDE.md` §3, `RELEASING.md` và `.claude/skills/release-index-sync`; không phải bản gốc được khôi phục.
+- **Viết mới (PR #23, 12/2026):** `description` (viết lại theo điều kiện kích hoạt), quy tắc nguồn handoff chuẩn và điều kiện dừng ở `HOLD` trong mục 1 (theo review của Architect), và toàn bộ Bước 3. Bản gốc bị cắt trong Bước 3 và lịch sử Git không có bản đầy đủ, nên coi cả Bước 3 là nội dung mới, viết theo `CLAUDE.md` §3, `RELEASING.md` và `.claude/skills/release-index-sync`; không phải bản gốc được khôi phục.
