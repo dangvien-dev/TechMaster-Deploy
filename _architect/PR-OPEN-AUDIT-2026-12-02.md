@@ -1,3 +1,17 @@
+## Delta checkpoint — after PR #27 merge (02/12/2026)
+
+The snapshot below was prepared against main `8270923...` and is superseded for repository state by this delta.
+
+- Current main: `600b0c5556f9bd84d450127f4f7fd5b7b628a612`; version remains `2.2.31.0`.
+- PR #27 merged at `600b0c5...`; PR CI #194 and post-merge push-main CI [#195](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46901149445) both SUCCESS on their respective exact SHAs. The canonical handoff now records G-03 Step 5 as CONFIRMED/OPEN with caveats and keeps Phase Gate HOLD; remediation implementation is not authorized.
+- Revalidated open PR inventory: #22, #26, #20, #16. Their current pre-amendment heads and comparisons to main are listed in the canonical handoff checkpoint above. All four are branch-diverged; none is authorized for merge by this audit.
+- PR #22 is Draft/HOLD; R7 F-02 acceptance is bounded to older reviewed head `297715b...`; current PR head has G-03 provenance/harness caveats. PR CI #181 success does not execute G-03 harness.
+- PR #20 is Draft/HOLD pending Founder re-confirmation of B01 authorization. Its referenced B00 report and R4 Boundary Matrix exist on main; no missing-file-triggered test rerun is identified. Syncing or changing its branch requires CI on the final head.
+- PR #16 is Ready for review but RETURN FOR REVISION: MCP-HANDOFF contains stale PR #15 status; spec remains DRAFT and A01–A12 have not been executed. No implementation/deployment/pilot approval.
+- PR #26 is this audit/handoff delivery. Its prior snapshot is stale after PR #27; this update is being committed to its branch. Run #193 applies only to the previous head, not the amended head.
+- No tests or harnesses were run during this revalidation. No production code or version changes. No PR was merged in this phase.
+- Governance NEXT remains ARCH-02 / RV03-B01-R4 REJECT; R5 NOT AUTHORIZED; TC-06B UNVERIFIED; B02–B06 HOLD. Await Founder-supplied exact R3/R4 directive and R4 archive. Phase Gate HOLD.
+
 # Architect Audit — Open Pull Requests
 **Ngày:** 02/12/2026 (Asia/Saigon)  
 **Repository:** `dangvien-dev/TechMaster-Deploy`  
