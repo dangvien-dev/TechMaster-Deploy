@@ -1,6 +1,6 @@
 # LAN-01 / RV01-B00-R5 — Recurrence Check
 
-Người lập: Claude Code (Executor), 02/12/2026. Base main `239d74051e342380b0896662a0eed4e098b35edf`, audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`. Kết quả là tự kiểm của Executor, không phải nghiệm thu; Architect kiểm độc lập trên head R5.
+Người lập: Claude Code (Executor), 02/12/2026. Base main `6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7` (PR #21 merge; R5 tạo từ `239d74051e342380b0896662a0eed4e098b35edf`, diff giữa hai commit chỉ thêm báo cáo post-merge), audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`. Kết quả là tự kiểm của Executor, không phải nghiệm thu; Architect kiểm độc lập trên head R5.
 
 | Lesson | Rule / Checklist | Kết quả R5 | Bằng chứng |
 |---|---|---|---|

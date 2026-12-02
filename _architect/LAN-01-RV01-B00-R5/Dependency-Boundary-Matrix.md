@@ -1,6 +1,6 @@
 # LAN-01 / RV01-B00-R5 — Dependency Boundary Matrix
 
-Audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`. Base main `239d74051e342380b0896662a0eed4e098b35edf` (PR #17 merge), version `2.2.31.0`. R5 kế thừa Boundary Matrix R4 tại main; chỉ mục **Printer Defaults**, **Quyết định R5** và **G-03** thay đổi. Bootstrap, Contracts và ánh xạ ledger giữ nguyên nội dung R4. Mọi file:dòng theo audit baseline; 78/78 blob không đổi giữa baseline và main. [Scope Inventory](Scope-Inventory.tsv) ghim blob. **Ledger R5 chưa sinh** (PowerShell 7.6.0 bị chặn, xem [Execution Evidence](Execution-Evidence/README.md)); cột `matrix_section`/boundary dưới đây là quyết định và logic generator, chưa phải đầu ra đã tái tạo.
+Audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`. Base main `6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7` (PR #21 merge; R5 tạo từ `239d74051e342380b0896662a0eed4e098b35edf`, diff giữa hai commit chỉ thêm báo cáo post-merge), version `2.2.31.0`. R5 kế thừa Boundary Matrix R4 tại main; chỉ mục **Printer Defaults**, **Quyết định R5** và **G-03** thay đổi. Bootstrap, Contracts và ánh xạ ledger giữ nguyên nội dung R4. Mọi file:dòng theo audit baseline; 78/78 blob không đổi giữa baseline và main. [Scope Inventory](Scope-Inventory.tsv) ghim blob. **Ledger R5 chưa sinh** (PowerShell 7.6.0 bị chặn, xem [Execution Evidence](Execution-Evidence/README.md)); cột `matrix_section`/boundary dưới đây là quyết định và logic generator, chưa phải đầu ra đã tái tạo.
 
 | Nhóm | Căn cứ |
 |---|---|

@@ -1,6 +1,6 @@
 # LAN-01 / RV01-B00-R5 — Finding Resolution Matrix
 
-Ngày 02/12/2026. Executor: Claude Code theo Architect Directive LAN-01 / RV01-B00-R5 (FOUNDER_APPROVED). Base main `239d74051e342380b0896662a0eed4e098b35edf`, audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`. Nguồn finding: [post-merge review](https://github.com/dangvien-dev/TechMaster-Deploy/blob/916610dffa8afe7cbfedf780572a00262ccfc1e1/_architect/LAN-01-RV01-B00-POST-MERGE-REVIEW.md) (Draft PR #21, head 916610d).
+Ngày 02/12/2026. Executor: Claude Code theo Architect Directive LAN-01 / RV01-B00-R5 (FOUNDER_APPROVED). Base main `6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7` (PR #21 merge; R5 tạo từ `239d74051e342380b0896662a0eed4e098b35edf`, diff giữa hai commit chỉ thêm báo cáo post-merge), audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`. Nguồn finding: [post-merge review](../LAN-01-RV01-B00-POST-MERGE-REVIEW.md) (PR #21, đã merge vào main `6e4e0f4`).
 
 Executor không tự nghiệm thu. Cột "Disposition đề xuất" chờ Architect review độc lập trên head R5.
 

@@ -1,6 +1,6 @@
 # LAN-01 / RV01-B00-R5 — Dependency Coverage Report
 
-Ngày 02/12/2026. Base main `239d74051e342380b0896662a0eed4e098b35edf`, audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`. R5 được định danh bằng commit chứa báo cáo này trên Draft PR R5.
+Ngày 02/12/2026. Base main `6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7` (PR #21 merge; R5 tạo từ `239d74051e342380b0896662a0eed4e098b35edf`, diff giữa hai commit chỉ thêm báo cáo post-merge), audit baseline `47e60088296aad8634c5867e7dbd0b516169dad6`, version `2.2.31.0`. R5 được định danh bằng commit chứa báo cáo này trên Draft PR R5.
 
 ## Trạng thái thực thi
 
