@@ -62,3 +62,8 @@ Lưu Dependency Boundary Matrix có caller/site, đích, loại, lý do, điều
 Repository là nguồn chính thức cho quy tắc và hồ sơ phiên bản. Project Sources dùng để bootstrap và tra cứu lịch sử. Đối chiếu theo SHA và workstream khi hai nguồn khác nhau. Ghi chênh lệch vào handoff và giữ HOLD nếu chênh lệch ảnh hưởng phạm vi, bằng chứng hoặc gate.
 
 Sau mỗi vòng review, ghi bài học và nguyên nhân đã xác minh, cập nhật chuỗi Lesson → Rule → Checklist → Evidence qua PR và kiểm lại finding cũ trong phạm vi thay đổi. Giữ lại kết quả cũ theo SHA. Khi tái diễn, dẫn ID gốc, ghi điều kiện tái diễn, owner và NEXT, rồi bổ sung biện pháp phòng ngừa và yêu cầu kiểm tra lại.
+
+
+## PR-AUDIT-001 — Temporary Audit Executor governance
+
+Apply [FOUNDER-DECISION-AUDIT-EXECUTOR-02](AGENT-GOVERNANCE.md#founder-decision-audit-executor-02) and [Audit Executor Governance v1.0.1](AUDIT-EXECUTOR-GOVERNANCE.md). ChatGPT Work is the temporary Audit Executor; ChatGPT remains Architect and Claude Code remains Lead Developer. The executor may perform only the bounded evidence, static inspection, harness/runner-infrastructure and documentation work explicitly assigned by an Architect directive. Runner execution requires both review of the exact runner revision and separate explicit execution authorization. No role assignment implies permission to modify production logic, Update Engine, Worker Runspace or security mechanisms, change findings/Test Matrix/Phase Gate, self-certify, commit, push or merge. If source provenance, baseline, scope, isolation or authorization is uncertain, stop and report UNVERIFIED. Preserve original evidence and rejected artifacts. Apply [PC-AUDIT-001](PREVENTION_CHECKLIST.md#pc-audit-001).

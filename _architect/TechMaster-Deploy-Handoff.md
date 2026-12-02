@@ -195,3 +195,14 @@ Checkpoint LAN hiện hành. Reviewed head R3 `c92bb8ded28e9227f1e10647d6081240d
 Architect xác nhận đường Browser/Pdf tại L155 và yêu cầu ghi riêng L150 sau review head `4694900235961092d43ed79c0a0f7608b1875547`. [Boundary Matrix](LAN-01-RV01-B00-R4/Dependency-Boundary-Matrix.md#printer-defaults) và [recurrence](LAN-01-RV01-B00-R4/Recurrence-Check.md) ghi đường thoát lỗi trước try/finally và điểm giao Dispatcher. Hành vi Windows UNVERIFIED. Architect đã đọc Project Sources và lưu bản handoff thay thế theo checkpoint; việc đồng bộ Project Sources vẫn chờ thực hiện.
 
 NEXT LAN-01: Architect đối chiếu ledger, source và CI của commit chứa bổ sung này trước quyết định nghiệm thu. B00-R01 OPEN, B00 chưa nghiệm thu, B01 chưa mở, Phase Gate HOLD. Merge cần Founder phê duyệt. ARCH-02 giữ baseline `057b1ff264302adad25b31d7224727870318d85e` và NEXT **RV03-B01 / TC-06B**.
+
+
+## Governance checkpoint — Founder approval of Audit Executor Governance v1.0.1 (02/12/2026)
+
+- **FOUNDER_CONFIRMED:** Founder approved Audit Executor Governance v1.0.1 in this session on 02/12/2026.
+- Role allocation: ChatGPT = Software Architect; Claude Code = Lead Developer; ChatGPT Work = temporary Audit Executor; Antigravity = STANDBY (Founder-reported unavailable until 08/12/2026); Gemini CLI = SUSPENDED.
+- This decision supersedes the prior Antigravity backup/executor assignment only for the temporary Audit Executor role. It does not change Claude's Lead Developer role or grant Work production-code, Update Engine, Worker Runspace, security, self-certification, commit, push or merge authority.
+- Runner execution requires Architect review of the exact runner revision and separate explicit execution authorization. Static review does not authorize execution.
+- Canonical policy: [AUDIT-EXECUTOR-GOVERNANCE.md](AUDIT-EXECUTOR-GOVERNANCE.md); supporting controls: [PR-AUDIT-001](PROCESS_RULES.md#pr-audit-001), [PC-AUDIT-001](PREVENTION_CHECKLIST.md#pc-audit-001).
+- Evidence: Founder approval in ChatGPT session, 02/12/2026. Repository implementation is on the dedicated branch and pending PR review; approval does not imply merge.
+- This governance update does not change product version, ARCH-02 disposition, Phase Gate or current NEXT. ARCH-02 / RV03-B01-R4 remains REJECT; R5 preparation NOT AUTHORIZED; TC-06B UNVERIFIED; Phase Gate HOLD.
