@@ -1,3 +1,36 @@
+# Latest checkpoint — PR #29 merged / Governance v1.0.1 canonical (02/12/2026)
+
+> Checkpoint verified against GitHub after PR #29 merge. Historical checkpoints below are retained as history; use this section for the current repository/governance state.
+
+## Repository state — SOURCE_VERIFIED
+
+- Repository: `dangvien-dev/TechMaster-Deploy`; default branch: `main`.
+- Main SHA: `d73d25f95c565fe95493c3f77d633191d3eb656a` (Squash merge commit for PR #29).
+- Parent/base SHA: `8454b2d0f1633b469f4a509c69e213b51831f07e`.
+- Product version: `2.2.31.0`; unchanged by PR #29.
+- PR #29: [docs(governance): approve temporary Work audit executor governance v1.0.1](https://github.com/dangvien-dev/TechMaster-Deploy/pull/29) — CLOSED / MERGED; head `7aaadcc5934817c38f733784adb730b202bb3c13`; merge commit `d73d25f95c565fe95493c3f77d633191d3eb656a`.
+- Scope: five files, all under `_architect/`; 207 additions, 0 deletions. Documentation/governance only; no product code, harness, Update Engine, Worker Runspace, security, or version changes.
+
+## CI evidence
+
+- PR workflow checks on exact PR #29 head `7aaadcc5934817c38f733784adb730b202bb3c13`: `wpf` = SUCCESS; `sync-index` = SKIPPED.
+- Post-merge `push/main` workflow for merge commit `d73d25f...`: no workflow run was returned by the GitHub query at checkpoint time; post-merge CI is therefore **UNVERIFIED**, not PASS.
+- No runtime tests or audit harnesses were executed for PR #29.
+
+## Governance and NEXT — unchanged
+
+- Audit Executor Governance v1.0.1 is now canonical on `main`: ChatGPT = Software Architect; Claude Code = Lead Developer; ChatGPT Work = temporary Audit Executor; Antigravity = STANDBY (Founder-reported unavailable until 08/12/2026); Gemini CLI = SUSPENDED.
+- Work's role assignment does not authorize runner execution by itself. Exact-revision Runner Review Gate approval and separate explicit execution authorization remain mandatory. Work has no production logic, Update Engine, Worker Runspace, security, self-certification, commit, push or merge authority.
+- ARCH-02 / RV03-B01-R4 remains **REJECT**; R5 preparation **NOT AUTHORIZED**; TC-06B **UNVERIFIED**; B02–B06 **HOLD**; Phase Gate **HOLD**.
+- NEXT remains provenance resolution for the approved R3/R4 directive and R4 archive, followed by Architect static review only. Do not prepare R5 or run TC-06B/G-03 harness without separate approval.
+- This checkpoint corrects the stale PR #29 pending-review statement in the governance checkpoint below. It does not change any finding, test matrix, phase gate, product version, or approved NEXT.
+
+## Next action
+
+- Founder/Architect may proceed with the already-authorized static review after the missing provenance artifacts are available. No runner execution is authorized by this handoff update.
+
+---
+
 ## Architect checkpoint — PR #27 merged / Open PR revalidation (02/12/2026)
 
 **Thời điểm:** 02/12/2026, Asia/Saigon. Đây là checkpoint mới nhất của phiên; các trạng thái cũ bên dưới chỉ là lịch sử.
@@ -204,5 +237,5 @@ NEXT LAN-01: Architect đối chiếu ledger, source và CI của commit chứa 
 - This decision supersedes the prior Antigravity backup/executor assignment only for the temporary Audit Executor role. It does not change Claude's Lead Developer role or grant Work production-code, Update Engine, Worker Runspace, security, self-certification, commit, push or merge authority.
 - Runner execution requires Architect review of the exact runner revision and separate explicit execution authorization. Static review does not authorize execution.
 - Canonical policy: [AUDIT-EXECUTOR-GOVERNANCE.md](AUDIT-EXECUTOR-GOVERNANCE.md); supporting controls: [PR-AUDIT-001](PROCESS_RULES.md#pr-audit-001), [PC-AUDIT-001](PREVENTION_CHECKLIST.md#pc-audit-001).
-- Evidence: Founder approval in ChatGPT session, 02/12/2026. Repository implementation is on the dedicated branch and pending PR review; approval does not imply merge.
+- Evidence: Founder approval in ChatGPT session, 02/12/2026; implementation merged by PR #29 at `d73d25f95c565fe95493c3f77d633191d3eb656a` (SOURCE_VERIFIED).
 - This governance update does not change product version, ARCH-02 disposition, Phase Gate or current NEXT. ARCH-02 / RV03-B01-R4 remains REJECT; R5 preparation NOT AUTHORIZED; TC-06B UNVERIFIED; Phase Gate HOLD.
