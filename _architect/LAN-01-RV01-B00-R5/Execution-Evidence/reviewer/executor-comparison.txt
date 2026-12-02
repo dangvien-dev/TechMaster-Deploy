@@ -1,0 +1,16 @@
+Executor-side comparison (Claude Code, Executor) — NOT the reviewer's own attestation.
+Source: zip uploaded by Founder in session, sha256 ba5407fb3533e973f83672ce50b00b9ce9b9a6907a3b125aebe04ee17a31d887,
+        Founder stated it comes from the reviewer clone /tmp/lan-r5-repo (WSL, host Ky-Thuat). Copied unchanged;
+        nano swap file .reviewer-identity.txt.swp omitted (reviewer-identity.txt was never saved).
+commit (environment.txt): 16ebb9ffeedfc6cb7bed9c63946157c743fa7ae1 == execution commit
+pwsh: PowerShell 7.6.0, sha256 d1f628127a6f1e93cee55c0304031519a2c6ae977e7b6bfd26dbd0f76e69182b == Executor binary
+environment differs from Executor: WSL2 6.18.58.1-microsoft-standard-WSL2, Python 3.14.4, /opt/pwsh-7.6.0/pwsh
+diff run-1/ledger-sha256.txt reviewer/ledger-sha256.txt: empty (5/5 identical)
+diff run-1/inputs.txt reviewer/inputs.txt: empty
+diff run-1/input-blobs.txt reviewer/input-blobs.txt: empty
+generator.txt: exit=0, F-02 verdict PROVEN_APPS_ONLY
+tests.txt: Ran 31 tests, OK, exit=0
+zip inputs vs git show 16ebb9f: audit.py, callers.py, Extract-Callers.ps1, Caller-Review.tsv, Source-Roles.tsv,
+        Dependency-Boundary-Matrix.md, Execution-Evidence/run-evidence.sh identical
+Ledger .tsv files of the reviewer run were not in the zip; comparison is by SHA-256 list only.
+reviewer-identity.txt: MISSING — reviewer identity/role UNVERIFIED until the reviewer provides it.

@@ -23,11 +23,11 @@ Vòng này sửa generator (F-02 AST) nên ledger sinh tại `8aa284e` **không 
 | [Run 1](run-1/) (Executor) | generator `exit=0`, tests `exit=0` (31 test, 0 skipped, gồm extractor) |
 | [Run 2](run-2/) (Executor) | generator `exit=0`, tests `exit=0` (31 test, 0 skipped) |
 | So sánh run 1 / run 2 | `cmp` 5/5 ledger trùng từng byte; `ledger-sha256.txt` và `inputs.txt` trùng; diff rỗng |
-| Independent run (reviewer khác Executor) | **NOT EXECUTED** — chưa có reviewer |
+| Independent run (reviewer) | Evidence nhận ngày 02/12/2026 (zip `ba5407fb…`, Founder xác nhận lấy từ clone reviewer `/tmp/lan-r5-repo`, WSL host `Ky-Thuat`): commit `16ebb9f`, PowerShell 7.6.0 cùng binary SHA, môi trường khác Executor (WSL2, Python 3.14.4); generator `exit=0`, tests 31/31 `exit=0`; `ledger-sha256.txt`, `inputs.txt`, `input-blobs.txt` trùng run 1. **`reviewer-identity.txt` chưa có** (chỉ có file swap nano) → danh tính/vai trò reviewer UNVERIFIED. [reviewer/](reviewer/), [đối chiếu của Executor](reviewer/executor-comparison.txt) |
 
 Một cặp run trước đó trên `f81291b` cho cùng 5 SHA-256 nhưng bị hủy vì commit tiếp theo bỏ ghi chú trạng thái khỏi `Dependency-Boundary-Matrix.md` (input generator); evidence của cặp đó không lưu. Một cặp nữa trên `e9d9999` bị hủy vì guard "checkout sạch" của script lỗi fail-open (sửa ở `f81291b`, có negative test rc=2).
 
-F-03: **EXECUTION_VERIFIED (Executor)**; vẫn **OPEN** tới khi reviewer độc lập chạy lại trên `16ebb9f`.
+F-03: **EXECUTION_VERIFIED (Executor)**; rerun reviewer khớp từng SHA-256. Vẫn **OPEN** tới khi reviewer tự nộp `reviewer-identity.txt` và Architect xác nhận tính độc lập.
 
 ## 2. Quy trình chạy (Executor run 1, run 2; reviewer độc lập)
 
