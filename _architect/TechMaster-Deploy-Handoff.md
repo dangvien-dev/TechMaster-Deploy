@@ -9,6 +9,41 @@ Cập nhật 01/12/2026; checkpoint 02/12/2026 ở mục ngay dưới. Bản che
 - Phần còn lại của tệp là checkpoint 01/12/2026 và không phản ánh các disposition trên. Nếu có mâu thuẫn giữa khối này và phần bên dưới, không tự chọn bên nào để suy ra NEXT: dừng ở HOLD và hỏi Architect/Founder.
 - Khối này chỉ ghi nhận disposition đã báo cáo, không đồng bộ nguyên văn bản Project Sources (việc đó do Architect/Founder quyết định) và không đổi Phase Gate hay NEXT. Blob của tệp trước khi thêm khối này: `3963c091adf89be05ef9db0092417bb013823c5a`.
 
+
+## Checkpoint Architect — LAN-01 / RV03-G03 Step 5
+
+**Ngày ghi nhận:** 02/12/2026. **Nguồn quản trị:** cập nhật trên nhánh tài liệu từ canonical `main` SHA `8270923ad18be6b1f873b75dab5ddf690d064f49`; handoff blob trước cập nhật `d2bd43b016df1c8764a46568bbcdb0632be985fe`. **Version:** `2.2.31.0` (đọc trực tiếp từ `main` trong phiên). Checkpoint này bổ sung disposition G-03, không thay đổi NEXT ARCH-02.
+
+### Step 5 — Architect review raw evidence
+
+- **SOURCE_VERIFIED (artifact inspection):** Founder cung cấp archive `g03-step5-review(1).zip`; ZIP CRC pass, 18/18 official event JSONL parse được; 744 event records khớp 744 dòng `timeline.tsv` theo khóa run/time/event, không thiếu hoặc thừa. 18 process IDs duy nhất; 18/18 scenario-finished không có harnessErrors và observerErrors.
+- **SOURCE_VERIFIED (cross-check):** 15/15 fault runs có dispatcher-unhandled; 15/15 có observation window 6 giây, `furtherTickBegins=0`, `furtherExceptions=0`; control 3/3 PASS. Các verdict facts trong event logs khớp summary được đóng gói.
+- **SOURCE_VERIFIED (packaged source):** hai source baseline có trong ZIP được kiểm SHA-256 trực tiếp: `baseline-Defaults.UI.ps1` = `77f8de3917adc17c9176d9a98842428a6c6899462705213c1b82a2495194a113`; `baseline-Wpf.Runtime.ps1` = `c1f6dcd7bf267acee4809d9c56e143d6f7a3e423beb8794c49d8594dfead8411`. Sáu source baseline còn lại không được đóng gói trong ZIP này; không nâng kiểm chứng của chúng từ nguồn archive.
+- **REPORTED:** chính Lead báo cáo đã chạy harness trên Windows 11 Pro 25H2 / Windows PowerShell 5.1 / WPF Dispatcher thật. Architect kiểm tra archive và log đã tạo, không chạy lại harness trong phiên review này. Không được ghi nhận đây là Architect EXECUTION_VERIFIED.
+- **Caveat package:** README mô tả Evidence set 60 mục và SHA256SUMS, nhưng archive hiện có không chứa 36 stdout/stderr files và `SHA256SUMS.txt`; do đó không thể độc lập xác minh manifest toàn bộ package. ZIP cũng không chứa WindowsBase.dll hash/MVID. Hai smoke logs không thuộc 18 official runs.
+- **Caveat scope:** worker script sản xuất không được thực thi trong harness; dùng synthetic worker shims. Chưa xác định nguyên nhân tự nhiên tạo exception tại L150. Chưa kiểm chứng đường chạy elevated, các Timer khác, GC/finalizer leakage dài hạn hoặc hành vi trên nhiều máy.
+
+### Disposition G-03
+
+- **G-03 tại `App/Defaults.UI.ps1:150`: CONFIRMED / OPEN.** Lỗi cập nhật Progress có thể thoát khỏi Timer callback trước kiểm tra trạng thái Async và trước Receive. Bằng chứng fault runs cho thấy worker hoàn tất nhưng Receive chưa được gọi, Job còn hiện diện và Timer vẫn enabled; `Stop(); Start()` trong probe mới phục hồi xử lý. Đây là finding xác nhận theo raw evidence; chưa chứng minh mọi nguồn exception tự nhiên.
+- **Step 5 raw event-log cross-check: ACCEPTED WITH CAVEATS.** Timeline/event consistency và các verdict facts được đối chiếu. **Whole evidence package: ACCEPTED WITH CAVEATS** do thiếu stdout/stderr và manifest checksum như nêu trên.
+- **Phase Gate: HOLD.** G-03 không đóng; remediation chưa triển khai; không thay đổi trạng thái L157/RV04 và không suy diễn kết quả ngoài phạm vi evidence.
+
+### Remediation design và Founder approval
+
+- **FOUNDER_CONFIRMED — 02/12/2026:** Founder trực tiếp đồng ý yêu cầu Architect đối chiếu/cập nhật handoff canonical để ghi nhận disposition Step 5 và phê duyệt đặc tả remediation G-03. Phê duyệt này áp dụng cho việc ghi nhận disposition và đặc tả thiết kế; **không phải** phê duyệt triển khai production, chạy test/harness, mở R5, commit main hoặc merge.
+- **Architect design disposition:** đặc tả remediation giới hạn mục tiêu production ở `App/Defaults.UI.ps1`: bảo vệ toàn bộ Timer callback; cô lập lỗi Progress UI để không chặn theo dõi worker; bảo toàn Job cho tới khi hoàn tất; Receive đúng một lần khi Async hoàn tất; xử lý lỗi Receive; dừng Timer và khôi phục UI sau khi kết thúc. Giữ nguyên nghiệp vụ và quyền sở hữu cleanup hiện có của `Receive-DeployWork`.
+- Tiêu chí nghiệm thu: fault-injection cho ThrowPersistent, DotNetPersistent, ThrowTransient, DataFault, ThrowBare và Control; không có Dispatcher unhandled exception; Receive tối đa một lần; Job không bị bỏ trước cleanup; Timer không chạy vô hạn; Pipeline/Runspace cleanup theo đúng owner; UI phục hồi cả success/failure; không nới assertion hoặc che lỗi.
+- **Ngoài phạm vi:** `Wpf.Runtime.ps1`, `Defaults.Core.ps1`, Update Engine, Worker Runspace implementation, bảo mật và logic nghiệp vụ. Rủi ro Dispose Pipeline ném lỗi khiến Dispose Runspace không chạy được ghi nhận riêng, không tự đưa vào remediation G-03.
+- **Implementation status: NOT AUTHORIZED BY THIS APPROVAL.** Lead Developer chỉ được nhận triển khai sau một chỉ thị triển khai riêng ghi rõ file, hành động và test được phép; Architect review độc lập sau đó. Không sửa production trong checkpoint này.
+
+### NEXT và quan hệ với ARCH-02
+
+- **NEXT giữ nguyên: ARCH-02 / RV03-B01-R4 = REJECT; R5 preparation = NOT AUTHORIZED; TC-06B = UNVERIFIED; B02–B06 = HOLD.** Chờ Founder cung cấp nguyên văn directive R3/R4 được duyệt và archive R4 theo mục 1/10.4. Không tự chuyển NEXT sang G-03 hoặc RV04.
+- G-03 là finding LAN-01 được xác nhận và có remediation design đã được Founder chấp thuận ghi nhận; không thay đổi thứ tự backlog, Phase Gate hay quyền hạn ARCH-SCOPE-01.
+- Việc cập nhật này được thực hiện trên nhánh riêng để mở PR review; không commit trực tiếp `main`, không merge. CI cho thay đổi handoff chưa chạy/chưa được xác minh.
+
+
 ## Quyết định hiện hành
 FOUNDER_CONFIRMED: ba quyết định CONTEXT-BUDGET-01, AGENT-ALLOCATION-01, AGENT-RECOVERY-01 theo [AGENT-GOVERNANCE.md](AGENT-GOVERNANCE.md). Đọc cùng [SKILL.md](SKILL.md) khi bootstrap. Claude Code là Lead Developer và Primary Executor; ChatGPT Architect và Independent Reviewer; Antigravity STANDBY; Gemini CLI SUSPENDED. Không giao Gemini batch chính thức. Quyền hạn ARCH-SCOPE-01 giữ nguyên.
 
