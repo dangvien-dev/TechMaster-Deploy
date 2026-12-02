@@ -1,0 +1,150 @@
+ARCHITECT DIRECTIVE — LAN-01 / RV03-G03
+Runtime Verification: Defaults UI Timer Exception & Worker Lifecycle
+Repository: `dangvien-dev/TechMaster-Deploy`
+Workstream: LAN-01
+Phase: RV03 — Failure & Race Analysis
+Finding: G-03
+Priority: MEDIUM — Runtime verification required
+Owner: Claude Code — Lead Developer / Test Executor
+Architect: ChatGPT
+Baseline: `main` — `6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7`
+
+1. Mục tiêu
+Thực hiện kiểm chứng runtime trên Windows đối với giả thuyết G-03 được ghi trong:
+`_architect/LAN-01-RV01-B00-POST-MERGE-REVIEW.md`
+Không sửa production code trong batch này.
+G-03 mô tả hậu quả tiềm tàng khi ngoại lệ phát sinh trong quá trình cập nhật Cleanup Progress View tại Dispatcher Timer:
+2. Ngoại lệ thoát khỏi `Update-DeployCleanupProgressView` tại `Defaults.UI.ps1:150`.
+3. `$sender.Stop()` tại dòng 152 không được thực thi.
+4. `$state.Job` không được đặt lại `$null`.
+5. Timer tiếp tục tick theo chu kỳ 200 ms và có thể lặp lại ngoại lệ.
+6. Sự kiện Closing tại dòng 194 thấy `$sender.Tag.Job` còn tồn tại và hủy đóng cửa sổ.
+7. `Receive-DeployWork` tại dòng 154 không được gọi, dẫn tới đường giải phóng Pipeline và Runspace trong `Wpf.Runtime.ps1` không được thực hiện.
+
+Đây là giả thuyết cần kiểm chứng, không được ghi nhận trước là lỗi đã tái hiện.
+2. Phạm vi kiểm thử
+Chỉ kiểm tra:
+
+* `App/Defaults.UI.ps1`
+   * `New-DeployDefaultsWindow`
+   * Dispatcher Timer callback
+   * `Update-DeployCleanupProgressView`
+   * Closing / Closed handlers
+* `App/Wpf.Runtime.ps1`
+   * `Start-DeployWork`
+   * `Receive-DeployWork`
+   * Pipeline / Runspace disposal
+
+Không mở rộng sang G-04 (I/O treo), Printer/SMB thực tế hoặc các chức năng khác.
+3. Môi trường bắt buộc
+
+* Windows thực tế hoặc Windows VM.
+* Windows PowerShell 5.1.
+* WPF chạy STA.
+* Dispatcher message loop thực tế.
+* Ghi lại Windows version, PowerShell version, process architecture, commit SHA và thời điểm chạy.
+
+Không dùng PowerShell 7 để thay thế kiểm chứng Windows PowerShell 5.1.
+4. Phương pháp
+Dùng test harness độc lập, dữ liệu tổng hợp và fault injection có kiểm soát.
+Tạo một Defaults Window ở chế độ Cleanup với worker/job giả lập. Không thực hiện thao tác xóa máy in hoặc thay đổi thiết lập Windows.
+Tại điểm cập nhật progress view, chủ động tạo một ngoại lệ kiểm thử có định danh để xác định đường xử lý thực tế của Dispatcher Timer.
+Không thay đổi nội dung production file để tạo lỗi.
+5. Test cases bắt buộc
+TC-G03-01 — Exception propagation
+
+* Tạo cửa sổ Cleanup và một job giả lập.
+* Cung cấp Progress object hợp lệ.
+* Fault injection khiến `Update-DeployCleanupProgressView` ném ngoại lệ.
+* Quan sát ngoại lệ tại Dispatcher và xác định callback có tiếp tục đến `$sender.Stop()` hay không.
+
+TC-G03-02 — Timer recurrence
+
+* Sau ngoại lệ đầu tiên, tiếp tục bơm Dispatcher message loop.
+* Ghi số lần callback được gọi.
+* Xác định timer còn hoạt động và ngoại lệ có lặp lại ở các tick tiếp theo hay không.
+* Không để test chạy vô hạn; có giới hạn thời gian và cơ chế dừng harness.
+
+TC-G03-03 — Job state retention
+
+* Quan sát `$state.Job` sau ngoại lệ.
+* Xác định job có còn được giữ trong Window.Tag hay không.
+* Ghi nhận trạng thái Async của worker.
+
+TC-G03-04 — Closing behavior
+
+* Yêu cầu đóng cửa sổ sau khi lỗi xảy ra.
+* Quan sát sự kiện Closing.
+* Xác định `$event.Cancel` có được đặt thành `$true` do job còn tồn tại hay không.
+* Phân biệt Closing bị chặn với Closed đã xảy ra.
+
+TC-G03-05 — Receive and resource disposal
+
+* Instrument test harness để đếm số lần `Receive-DeployWork` được gọi.
+* Theo dõi Pipeline và Runspace của worker giả lập.
+* Xác định có thực hiện EndInvoke, Pipeline.Dispose và Space.Dispose hay không.
+* Không suy luận resource leak chỉ từ việc biến `$state.Job` còn tồn tại; phải có bằng chứng về lifecycle thực tế.
+
+TC-G03-06 — Control case
+Chạy một trường hợp không có fault injection với cùng loại worker và progress data.
+Xác nhận luồng bình thường:
+
+* Timer nhận được tick.
+* Job hoàn thành.
+* Timer dừng.
+* Job state được giải phóng.
+* Receive được gọi.
+* Pipeline và Runspace được Dispose.
+* Cửa sổ có thể đóng bình thường.
+
+6. An toàn và giới hạn
+
+* Không xóa máy in, thiết bị, queue hoặc driver thật.
+* Không thay đổi Registry, Service, default printer hoặc association.
+* Không chạy worker có side effect nghiệp vụ.
+* Không dùng tài khoản khách hàng hoặc dữ liệu khách hàng.
+* Không sửa `Defaults.UI.ps1`, `Defaults.Core.ps1` hoặc `Wpf.Runtime.ps1`.
+* Không tự sửa lỗi trong quá trình kiểm thử.
+* Không nới assertion để đạt PASS.
+* Harness phải có timeout, cleanup và bảo đảm đóng Dispatcher/Window sau test.
+
+Nếu cần thêm test file, chỉ thêm harness/test độc lập trong nhánh RV03; không đưa thay đổi production vào PR #22.
+7. Bằng chứng phải bàn giao
+Tạo hồ sơ `LAN-01/RV03/G-03` gồm:
+
+1. Test Plan và Test Environment.
+2. Baseline commit và SHA-256 của các file được kiểm tra.
+3. Harness source và hash.
+4. Raw execution log.
+5. Timeline của Dispatcher Timer.
+6. Exception details và stack trace.
+7. Job state trước/sau lỗi.
+8. Closing/Closed event observations.
+9. Receive invocation count.
+10. Pipeline/Runspace lifecycle evidence.
+11. Kết quả từng test case: PASS / FAIL / UNVERIFIED.
+12. Recurrence entry theo LL-LAN-004, PR-LAN-004 và PC-LAN-004.
+
+Bảo toàn log gốc; không chỉ nộp ảnh chụp hoặc báo cáo tổng hợp.
+8. Tiêu chí nghiệm thu
+
+* PASS: tái hiện hoặc loại trừ được từng giả thuyết bằng runtime evidence đủ định danh.
+* FAIL: hành vi không đáp ứng kỳ vọng hoặc xác nhận được lỗi lifecycle.
+* UNVERIFIED: thiếu môi trường, log hoặc bằng chứng cần thiết.
+
+Không được chuyển G-03 thành CLOSED chỉ vì test harness chạy thành công. Nếu tái hiện lỗi, báo cáo nguyên nhân và đề xuất phương án sửa riêng để Architect review.
+9. Giới hạn thẩm quyền
+Chỉ được thực hiện kiểm thử runtime và tạo hồ sơ bằng chứng.
+Không được:
+
+* Sửa logic production.
+* Thực hiện remediation G-03.
+* Mở rộng sang G-04/G-09.
+* Tự mở B01 hoặc thay đổi NEXT ARCH-02.
+* Merge hoặc commit vào main.
+
+Mọi remediation liên quan Worker Runspace hoặc logic nghiệp vụ phải có đặc tả và phê duyệt riêng.
+10. Kết quả mong đợi
+Gửi Architect báo cáo RV03-G03 cùng raw evidence để review độc lập.
+Phase Gate: giữ trạng thái hiện hành cho tới khi có quyết định nghiệm thu riêng.
+END OF DIRECTIVE

@@ -2,6 +2,7 @@
 
 Ngày 02/12/2026. Executor: Claude Code (Lead Developer / Test Executor). Người nhận: Architect (review độc lập).
 Baseline: `main` `6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7`. Nhánh: `claude/lan-01-rv03-g03`.
+Chỉ thị: [nguyên văn](DIRECTIVE-as-received.txt), [nguồn gốc](DIRECTIVE-PROVENANCE.md) (bổ sung sau khi mở Draft PR).
 
 **G-03 không được đóng.** Chỉ thực hiện kiểm thử và lập bằng chứng. Không sửa production, version, `update-source.json`, handoff. Không mở B01, không đổi NEXT ARCH-02, giữ nguyên Phase Gate.
 
@@ -161,6 +162,8 @@ Probe nhân quả (hành động của harness, không phải sản phẩm): `St
 | C | Chặn lỗi chung trong `New-DeployTimer` | Đổi hành vi mọi timer của ứng dụng; cần audit riêng |
 
 Tiêu chí nghiệm thu đề xuất cho bản sửa: TC-01…05 PASS ở cả 5 kịch bản fault, Control vẫn PASS. Harness hiện ghim số dòng 150 của baseline, phải cập nhật anchor sau khi sửa.
+
+**Cập nhật sau review của Architect:** L150 và L157 được đánh giá riêng; đường lỗi L157 chưa được test. Xem [Coverage theo call site](Recurrence-Check.md#coverage-theo-call-site-l150-và-l157).
 
 Quan sát cho Architect: hành vi ở mục 9.3 áp dụng cho mọi `DispatcherTimer`. Các timer khác **chưa được kiểm** (ngoài phạm vi directive).
 
