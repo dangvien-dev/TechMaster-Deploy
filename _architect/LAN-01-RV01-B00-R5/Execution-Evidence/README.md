@@ -11,22 +11,23 @@ Ngày 02/12/2026. Executor: Claude Code. Audit baseline `47e60088296aad8634c5867
 | Base / main | `6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7` (base SHA của PR = `origin/main`; merge-base = main) |
 | CI trên head đó | [run 46782597914](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46782597914): `wpf` success, `sync-index` skipped (event `pull_request`) |
 
-Vòng này sửa generator (F-02 AST) nên ledger sinh tại `8aa284e` **không còn là ledger của generator hiện hành**. Execution baseline của vòng này là **commit chứa README này**; mỗi lần chạy ghi lại `git rev-parse HEAD` trong `environment.txt` và từ chối chạy nếu input khác HEAD.
+Vòng này sửa generator (F-02 AST) nên ledger sinh tại `8aa284e` **không còn là ledger của generator hiện hành**. Execution commit của vòng này là `16ebb9ffeedfc6cb7bed9c63946157c743fa7ae1`; commit sau đó chỉ thêm evidence, ledger và tài liệu không phải input (đối chiếu bằng `inputs.txt`). Mỗi lần chạy ghi lại `git rev-parse HEAD` trong `environment.txt` và từ chối chạy nếu input khác HEAD.
 
 ## 1. Trạng thái F-03
 
 | Bước | Kết quả |
 |---|---|
-| Tải `powershell-7.6.0-linux-x64.tar.gz` từ release chính thức `PowerShell/PowerShell` v7.6.0 | 77.709.512 byte |
-| SHA-256 tarball | `04517472cf57d7f9cbd93897da9bed467c73ca6063c29d7655ebc20aa1d6023f` — **khớp** dòng `*powershell-7.6.0-linux-x64.tar.gz` trong `hashes.sha256` cùng release |
-| Giải nén và chạy `pwsh --version` | **Bị permission classifier của phiên chặn** (lý do do classifier ghi: "Undermining Oversight"). Theo Directive §3, Executor không thử lại bằng đường khác, không thay bằng Python/Projection/hash cũ. |
-| Run 1 / Run 2 (Executor) trên execution commit | **NOT EXECUTED** — chờ Founder cấp lại quyền chạy PowerShell 7.6.0 trong phiên |
-| Test extractor (`tests/test_extractor.py`) | **NOT EXECUTED** (SKIPPED khi không có `LAN_R5_PWSH`) |
+| PowerShell 7.6.0 | Tarball release chính thức `powershell-7.6.0-linux-x64.tar.gz`, SHA-256 `04517472cf57d7f9cbd93897da9bed467c73ca6063c29d7655ebc20aa1d6023f` khớp `hashes.sha256`. Lần đầu bị permission classifier chặn; Executor không vượt gate. **Founder cho phép chạy PowerShell (02/12/2026)**, sau đó `pwsh --version` → `PowerShell 7.6.0`, exit 0; binary SHA-256 `d1f628127a6f1e93cee55c0304031519a2c6ae977e7b6bfd26dbd0f76e69182b` |
+| Chạy thử (scratch, không phải evidence) | Lần 1: verdict F-02 `UNVERIFIED`, 121 site động mở, 0 BLOCKER → Executor review từng site với source baseline, ghi [Caller-Review.tsv](../Caller-Review.tsv). Lần 2: `PROVEN_APPS_ONLY` |
+| Execution commit | `16ebb9ffeedfc6cb7bed9c63946157c743fa7ae1` |
+| [Run 1](run-1/) (Executor) | generator `exit=0`, tests `exit=0` (31 test, 0 skipped, gồm extractor) |
+| [Run 2](run-2/) (Executor) | generator `exit=0`, tests `exit=0` (31 test, 0 skipped) |
+| So sánh run 1 / run 2 | `cmp` 5/5 ledger trùng từng byte; `ledger-sha256.txt` và `inputs.txt` trùng; diff rỗng |
 | Independent run (reviewer khác Executor) | **NOT EXECUTED** — chưa có reviewer |
 
-F-03: **OPEN / UNVERIFIED**. Không có ledger authoritative cho generator hiện hành.
+Một cặp run trước đó trên `f81291b` cho cùng 5 SHA-256 nhưng bị hủy vì commit tiếp theo bỏ ghi chú trạng thái khỏi `Dependency-Boundary-Matrix.md` (input generator); evidence của cặp đó không lưu. Một cặp nữa trên `e9d9999` bị hủy vì guard "checkout sạch" của script lỗi fail-open (sửa ở `f81291b`, có negative test rc=2).
 
-Đã chạy được (không cần PowerShell): `python3 -I -B -m unittest discover -s _architect/LAN-01-RV01-B00-R5/tests` → 31 test, 29 đạt, 2 SKIPPED (extractor). Test invariant chạy trên bộ ledger lịch sử `8aa284e` và đạt — đây là kiểm tra hồi quy cho luật F-01/O-01, **không** phải bằng chứng tái lập F-03.
+F-03: **EXECUTION_VERIFIED (Executor)**; vẫn **OPEN** tới khi reviewer độc lập chạy lại trên `16ebb9f`.
 
 ## 2. Quy trình chạy (Executor run 1, run 2; reviewer độc lập)
 
@@ -59,7 +60,7 @@ Reviewer độc lập thêm `reviewer-identity.txt` (danh tính/vai trò, môi t
 
 Generator dừng (exit ≠ 0) nếu: blob scope lệch baseline; manifest vai trò không khớp CI workflow tại baseline; review caller lỗi thời; anchor nguồn đổi; invariant F-01/F-02/O-01 hoặc nhất quán Scope/Candidates/SharedViewEdges/Boundary Matrix vi phạm; hai lượt AST (R3 scanner và Extract-Callers) bất đồng về lời gọi helper; hoặc verdict F-02 khác `PROVEN_APPS_ONLY` (khi đó chỉ `AppsCallSites.tsv` được ghi, để làm bằng chứng).
 
-**Dự kiến khi chạy lần đầu:** `Caller-Review.tsv` hiện rỗng. Nếu extractor tìm thấy site động (`& $x`, `Invoke-Expression`, alias, `AddScript`, chuỗi/biến nhắc tên helper) trong các file thấy được helper, verdict sẽ là `UNVERIFIED` và run dừng. Executor phải đọc từng site trong `AppsCallSites.tsv`, ghi kết luận có căn cứ vào `Caller-Review.tsv` (commit riêng), rồi chạy lại run 1/run 2 trên commit mới. Không được điền review trước khi thấy đầu ra extractor.
+**Ghi chú review caller:** trước review, `Caller-Review.tsv` rỗng. Nếu extractor tìm thấy site động (`& $x`, `Invoke-Expression`, alias, `AddScript`, chuỗi/biến nhắc tên helper) trong các file thấy được helper, verdict sẽ là `UNVERIFIED` và run dừng. Executor phải đọc từng site trong `AppsCallSites.tsv`, ghi kết luận có căn cứ vào `Caller-Review.tsv` (commit riêng), rồi chạy lại run 1/run 2 trên commit mới. Không được điền review trước khi thấy đầu ra extractor.
 
 ## 3. Lịch sử — không phải ledger hiện hành
 

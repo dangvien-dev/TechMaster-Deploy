@@ -1,0 +1,82 @@
+file	blob	method	boundary	rationale
+.github/workflows/windows-smoke.yml	326d382d07962641f8f773fc19272d61156b0d1d	BOUNDARY	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+App/AV.Repair.UI.ps1	a039e8dc4fab07b804590c0776428e44fe1effc0	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional shell import with guarded AV core load.
+App/AV.Repair.ps1	d823b838e153ca5b80ef194e87c044d03b28a6e5	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional shell import for adjacent AV actions.
+App/BasicApps.ps1	ff547777f4579960c47126ab116ecce475248f90	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional import and synchronous initialization.
+App/Chay-Tu-Mang.bat	f1c279b44524edf6a859066ae067075e17253ec9	BOUNDARY	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/ConfirmWindow.xml	600e1dd5dbca9e40b92ee06382e89af5f19381f6	BOUNDARY	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/CustomApps.Core.ps1	42aa395e02017e196ad1ec018888f4619b744780	BOUNDARY	BOOTSTRAP_DEPENDENCY	Transitive import and catalog access during BasicApps initialization.
+App/CustomApps.UI.ps1	fd8e9f3b96c841b8ab4c7d2032d9898b90f94060	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional shell import for adjacent app management.
+App/Defaults.Core.ps1	416d9bbe23ca9bd2614e3e2f4d63f729acd211ff	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/Defaults.Native.cs	632904a5c1700924d9b4361bc62979381adf0139	NATIVE	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/Defaults.UI.ps1	32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15	AST	CORE_DEPENDENCY	Printer and Cleanup handlers and worker. Apps mode has site-level exclusions.
+App/DefaultsWindow.xml	106d45b9e2772d5dd59864f945d55f8f0ef18984	BOUNDARY	CORE_DEPENDENCY	WPF control contract for Printer and Cleanup. Apps cards only mark the boundary.
+App/Deploy.Actions.ps1	42603b07bb9eec62934f379757ae2874b69daee8	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional import for adjacent deployment actions.
+App/DesktopIdentity.cs	bb34f93c55a2f04be740191d3f4bc657db4e4642	NATIVE	BOOTSTRAP_DEPENDENCY	Shared entry, WPF loader or shell resource. Individual feature sites are classified separately.
+App/Info.UI.ps1	ba9094d3f3120d6614de49a3656470cc2ebb6882	AST	CONTRACT_DEPENDENCY	Fix Driver Help handoff and version display.
+App/InfoWindow.xml	7eb463ae3bd84ad9fbe043e252727ded53ebda72	BOUNDARY	CONTRACT_DEPENDENCY	Help window input used by Fix Driver Help.
+App/LanAccounts.Core.ps1	ab8fd837c5fcd1ca0e755929ecd6f8dd56b73acf	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/LanAccounts.Native.cs	c615c628cf7100848f2ec6a88693fc30adeda56d	NATIVE	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/LanAccounts.UI.ps1	2c8f5c02801342c71dfd79bdd8fc7360e4b32eb1	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/LanAccountsWindow.xml	9a87df72fdfc28296f01b9a247e0d852f324b00a	BOUNDARY	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/LanConnect.Core.ps1	f7a8dc03823b877c378b76692769908638183449	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/LanConnect.Native.cs	e99874be1280b8477873a0297ce1bb90d438c685	NATIVE	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/LanConnect.UI.ps1	b38fbe09d2bd4c3e524bacf47bebc97a5e536601	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/LanConnectWindow.xml	ad82b014ff8e703f7169b27e4b1d934b16d23f5e	BOUNDARY	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/LanShare.Core.ps1	b31e40aa18d9d8be01f75d7e550d29f56b428489	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/LanShare.UI.ps1	f1e128dd34ccf3e09ae0ec587b02a0cebbdd740d	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/LanShareWindow.xml	c7e99a48b53511804cff5a70400d8ed80b1001b1	BOUNDARY	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/Launcher.cs	0e826645c33d58823b80de6e1b8ba119a47acbf6	BOUNDARY	CONTRACT_DEPENDENCY	Build-time source of deployed launcher. Review stops at handoff.
+App/LicenseConfirmation.UI.ps1	bc29244298bd1447bfa0f18c2b574e84c005e5ac	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional shell import for adjacent confirmation.
+App/Logo.Preview.ps1	a46a4744830f9c39fa52d4a731c547ae36acdceb	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional shell import used during ContentRendered.
+App/MainWindow.xml	8cba91c2f530ff6b109371ca1e87209266fc82ec	BOUNDARY	BOOTSTRAP_DEPENDENCY	Shared entry, WPF loader or shell resource. Individual feature sites are classified separately.
+App/Network.Launch.ps1	514025ef0ef035d45cab1c7188c09fd002c753ab	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/Network.Sync.ps1	6a892272b2adc016d2921d05dddd81b059218a60	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/NetworkRun.Core.ps1	87d457d6ef24a540062109d8806391d6cdd049fe	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/NetworkRun.UI.ps1	d024a4a959471d7f1dda62040e61cafe83cdd186	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/NetworkRunWindow.xml	a59f3b83c4010e542366be43eb0ec4eb402db10a	BOUNDARY	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/Overview.Core.ps1	098ceffcad855039a0dcf42d88b8b541cfd7dd89	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional shell import and separate content-rendered worker.
+App/Overview.UI.ps1	129eeceb438474a5a70d11fe75baf263057efa4c	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional shell import for adjacent overview.
+App/Pdf.Printer.ps1	5665d3db6980c98f9ef283ce242daeb2469510a9	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/PrinterConnect.Core.ps1	39ae9ea03d5123f6c50ac054cb40ea345985fe37	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/PrinterConnect.UI.ps1	e6227417cbb3333b40c6066da614f3df2826c54d	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/PrinterConnectWindow.xml	3f8e0440595e8458954b43d7acc86eb7a2171f3b	BOUNDARY	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/QuickGuide.md	6deeb34ffed10fc65f358bcfcbdf68e5dcccc7e2	BOUNDARY	CONTRACT_DEPENDENCY	Guide input read by Help into the view.
+App/Report.Identity.ps1	cddabedfddece28bdf47c724b93a567a782bf730	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional shell import for report identity.
+App/Startup.UI.ps1	0fee2f2cf1dbfbd0f539c08abbc6e4e80cdb6064	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional import and pre-show updater wait.
+App/TechMaster-Deploy.ps1	f77567b23703be4e977a65b82673284b6ffe0759	AST	BOOTSTRAP_DEPENDENCY	Shared entry, WPF loader or shell resource. Individual feature sites are classified separately.
+App/TechMaster.ico	d6efb567e4b17a0219db5fcfaeaf22f700a471b6	BOUNDARY	BOOTSTRAP_DEPENDENCY	Required by the WPF loader and shell.
+App/Test-Defaults.ps1	12ce394818f4506a0dd9f9543c556cbc7d71fab3	BOUNDARY	CORE_DEPENDENCY	Windows fixture evidence for Printer or Cleanup. Review stops at relevant assertions.
+App/Test-DefaultsWpf.ps1	1aeabe0450cdcf4dd891463ed1323181958e1d0a	BOUNDARY	CORE_DEPENDENCY	Windows fixture evidence for Printer or Cleanup. Review stops at relevant assertions.
+App/Test-LanAccounts.ps1	5ede6c54f84167185a6ee3af84d3d09c9c7087c7	AST	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+App/Test-LanAccountsWpf.ps1	a19a48950afbe081213db315277f0ee39d394250	AST	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+App/Test-LanConnect.ps1	7bcb7f574a7704c2ac430fd75d4ac8f3ac06f4e8	AST	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+App/Test-LanShare.ps1	ac7634e76ff5f488d24c13d1495de80487987287	AST	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+App/Test-LanShareWpf.ps1	dc3ffb81ddfc8bb8a3c7b164010650079b5ccd9d	AST	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+App/Test-NetworkRun.ps1	035f711008202a64bfc1330787581f2a7fce530b	AST	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+App/Test-PrinterConnect.ps1	859ed14f32ed1332481d190078ee7cc9af44b84c	AST	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+App/Test-PrinterConnectWpf.ps1	9da3879035e247bc87769d5c3c2f1686a31c6523	AST	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+App/Test-WpfRuntime.ps1	5941c059b1f937f1fde5890cb005db092f4794f5	AST	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+App/Update-UI.ps1	98b53778e24dd02c19e7dd4d0549932b2f73518d	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional import and timer setup.
+App/Update.Core.ps1	56d19d6cad303df4e8c827a0c3a25bd272cf162d	BOUNDARY	CONTRACT_DEPENDENCY	Help Get-DeployVersion boundary only.
+App/Update.Notifications.UI.ps1	b7cfce51b0acda11156a691e9e7c7e7f2e9d4452	BOUNDARY	BOOTSTRAP_DEPENDENCY	Unconditional import, render callback and close cleanup.
+App/Windows.Tools.ps1	81a2e3958f73df9f7553bfcea41b4894189e87ac	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+App/Wpf.Runtime.ps1	6703ea442f0d8ca6dfa6c6c8fb7e73fe8c84cf5b	AST	BOOTSTRAP_DEPENDENCY	Shared entry, WPF loader or shell resource. Individual feature sites are classified separately.
+BienBan/LicenseConfirmation.Core.ps1	091f208c56a19fac99641d1c34ea4b4d9f8cc973	BOUNDARY	BOOTSTRAP_DEPENDENCY	Transitive unconditional import through LicenseConfirmation.UI.
+FixClone/DriverFix.Core.ps1	ac03ffc49c9a54e9c2eed13934e336a4008813e5	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+FixClone/DriverFix.Engine.ps1	b6f1398a2a090d621adb04529343f013c7acfe98	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+FixClone/DriverFix.Profiles.ps1	1ce24cb09c6618c5bd92ac173a5cb2ccd6567d10	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+FixClone/DriverFix.Report.ps1	b8728ce4edcf5f41ca72ba608d14c6e9610c748f	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+FixClone/DriverFix.SingPC.json	1f83eb10691ba37e628b9049910c3133315d0c11	BOUNDARY	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+FixClone/DriverFix.md	0267bdab889a17db8c345daa0c9faf452619b760	BOUNDARY	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+FixClone/DriverFix.ps1	c3d95d6a552d542be8c6aaf460dd084f54dfca3f	AST	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+FixClone/DriverFix.xml	0321780b127893222477883f6a8f190f565be619	BOUNDARY	CORE_DEPENDENCY	Retained R3 evidence for the approved LAN, Printer, Sharing and Fix Driver flows.
+FixClone/Load-Ui.ps1	125367653b9fbe8581e6109eba03db18686bed6f	AST	BOOTSTRAP_DEPENDENCY	Shared entry, WPF loader or shell resource. Individual feature sites are classified separately.
+FixClone/Test-DriverFix.ps1	4be7a75c8900148675a65074735d793f2d03f4a6	AST	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+FixClone/Test-DriverFixInventory.ps1	d5617c5016a26d2ad290323a04ddc7bd093add46	AST	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+FixClone/Test-DriverFixWpf.ps1	0c73fa01ea949c7c8e7c83a72a13707b92eb1cbc	AST	CORE_DEPENDENCY	Retained R3 fixture or Windows workflow evidence for the approved flows.
+host:powershell.exe		RUNTIME	CONTRACT_DEPENDENCY	Windows STA fallback executable.
+release:TechMaster Deploy.exe		RUNTIME	CONTRACT_DEPENDENCY	Optional installed launcher selected at runtime.
+release:update-package.json		RUNTIME	CONTRACT_DEPENDENCY	Installed manifest alternative, generated release artifact.
+update-source.json	664b1303a8fdcbe8ddde89c153036feb5e191a55	BOUNDARY	CONTRACT_DEPENDENCY	Tracked checkout manifest read by the LAN staging contract.
+version.txt	5c4e2dd77a68da2d74f6a46e37b8ee8e6b91619c	BOUNDARY	BOOTSTRAP_DEPENDENCY	Shell title input and local version data.
