@@ -1,3 +1,14 @@
+## Architect checkpoint — Open PR audit (02/12/2026)
+
+- **SOURCE_VERIFIED** — main at audit start: `8270923ad18be6b1f873b75dab5ddf690d064f49`; `version.txt` = `2.2.31.0`.
+- **SOURCE_VERIFIED** — open PRs: #22 head `3a7536e94fe063281dc137de0a78e87817bcd53c`, #20 head `33e4301719907de6c579ed3f0aab6f80e19fbbee`, #16 head `5317efa864b8f42c9615ed3d3959814f48148e42`. Exact CI runs #181/`46867570157`, #151/`46670402661`, #135/`46552297786` all SUCCESS on those heads; `sync-index` skipped as expected for PR workflows.
+- **Architect review posted** — #22 HOLD pending G-03 directive provenance and canonical handoff reconciliation; prior R7 F-02 acceptance remains bounded to reviewed head `297715b`. #20 HOLD pending current Founder confirmation for B01. #16 RETURN FOR REVISION: MCP spec and handoff are stale/incomplete; PR #15 is already merged.
+- **Branch state** — compare with main: #22 28 ahead / 12 behind; #20 2 ahead / 14 behind; #16 2 ahead / 18 behind. GitHub metadata currently reports all three mergeable; #22 Ready for review, #20 Draft, #16 Ready for review. Branch drift requires update and CI rerun on final heads; it is not itself proof of a merge conflict.
+- **Missing files** — the B00 source report and R4 Boundary Matrix referenced by #20 are present on main. No missing-file-triggered test rerun identified in the reviewed references.
+- **Governance** — Phase Gate HOLD. Do not merge any of these PRs without separate Founder approval. ARCH-02/RV03-B01-R4 remains REJECT; R5 NOT AUTHORIZED; TC-06B UNVERIFIED; B02–B06 HOLD. Do not run TC-06B or G-03 harness in this phase. The Project Sources handoff and canonical main handoff differ on G-03; repository remains official governance source under AGENT-GOVERNANCE and mismatch stays HOLD.
+- **Evidence report:** [PR-OPEN-AUDIT-2026-12-02.md](PR-OPEN-AUDIT-2026-12-02.md).
+- **NEXT:** Founder clarify G-03 directive provenance/disposition and B01 authorization; Lead sync #22/#20/#16 with current main, update stale handoffs/spec, rerun CI on each final head; Architect re-review. No merge or production changes.
+
 # Handoff phiên làm việc — TechMaster Deploy
 
 Cập nhật 01/12/2026; checkpoint 02/12/2026 ở mục ngay dưới. Bản checkpoint quản trị trên repo; hồ sơ lịch sử đầy đủ và bằng chứng RV03 vẫn cần đối chiếu trong Project Sources.
