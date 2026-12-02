@@ -1,0 +1,5 @@
+Reviewer: <Họ tên / Vai trò>
+Machine / OS: Ky-Thuat (Linux 6.18.58.1-microsoft-standard-WSL2 x86_64)
+PowerShell 7.6.0 Source: /tmp/powershell-7.6.0-linux-x64.tar.gz -> /tmp/pwsh-7.6.0/pwsh (tarball SHA-256: 04517472cf57d7f9cbd93897da9bed467c73ca6063c29d7655ebc20aa1d6023f)
+Execution Mode: Manual commands via run-evidence.sh reviewer (no lan-r7-rerun.sh helper)
+Commit Tested: ba9166ff3e5def8a0830f7214fb3ab43f2ed70c5 (detached HEAD from origin/claude/lan-01-rv01-b00-r5)

@@ -1,0 +1,10 @@
+label: reviewer
+commit: ba9166ff3e5def8a0830f7214fb3ab43f2ed70c5
+date_utc: 2026-12-02T07:25:58Z
+os: Linux 6.18.58.1-microsoft-standard-WSL2 x86_64
+python: Python 3.14.4
+pwsh_path: /tmp/pwsh-7.6.0/pwsh
+pwsh_version: PowerShell 7.6.0
+pwsh_sha256: d1f628127a6f1e93cee55c0304031519a2c6ae977e7b6bfd26dbd0f76e69182b
+audit_baseline: 47e60088296aad8634c5867e7dbd0b516169dad6
+input_blobs_sha256: a4a987080144f91de2ab53e5237c098aa72290b3a036c2ff621d04812fcf16ed
