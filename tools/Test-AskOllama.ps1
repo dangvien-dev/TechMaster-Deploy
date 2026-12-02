@@ -19,6 +19,13 @@ function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
 function Get-ErrorText([scriptblock]$Block) {
     try { & $Block | Out-Null; $null } catch { $_.Exception.Message }
 }
+# So sánh theo ngữ nghĩa: .NET Framework ghi IPv6 trong Uri ở dạng đầy đủ (0000:...:0001).
+function Format-Endpoint([Uri]$Uri) {
+    $ip = [Net.IPAddress]::Parse($Uri.DnsSafeHost)
+    $h = if ($ip.AddressFamily -eq [Net.Sockets.AddressFamily]::InterNetworkV6) { "[$ip]" } else { "$ip" }
+    if ($Uri.AbsolutePath -ne '/' -or $Uri.Query -or $Uri.Fragment -or $Uri.UserInfo) { return "unexpected:$($Uri.OriginalString)" }
+    "{0}://{1}:{2}/" -f $Uri.Scheme, $h, $Uri.Port
+}
 function Has([string]$Text, [string]$Part) { $null -ne $Text -and $Text.Contains($Part) }
 
 $fixtureScript = @'
@@ -122,7 +129,7 @@ try {
     foreach ($case in $accept) {
         $got = $null
         $err = Get-ErrorText { $script:resolved = Resolve-OllamaEndpoint $case[0] }
-        if (-not $err) { $got = $script:resolved.AbsoluteUri }
+        if (-not $err) { $got = Format-Endpoint $script:resolved }
         Check "endpoint accept '$($case[0])' -> $($case[1])" ($got -ceq $case[1]) "got='$got' err='$err'"
     }
 
