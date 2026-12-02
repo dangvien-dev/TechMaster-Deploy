@@ -107,3 +107,21 @@ Checkpoint LAN hiện hành. Reviewed head R3 `c92bb8ded28e9227f1e10647d6081240d
 Architect xác nhận đường Browser/Pdf tại L155 và yêu cầu ghi riêng L150 sau review head `4694900235961092d43ed79c0a0f7608b1875547`. [Boundary Matrix](LAN-01-RV01-B00-R4/Dependency-Boundary-Matrix.md#printer-defaults) và [recurrence](LAN-01-RV01-B00-R4/Recurrence-Check.md) ghi đường thoát lỗi trước try/finally và điểm giao Dispatcher. Hành vi Windows UNVERIFIED. Architect đã đọc Project Sources và lưu bản handoff thay thế theo checkpoint; việc đồng bộ Project Sources vẫn chờ thực hiện.
 
 NEXT LAN-01: Architect đối chiếu ledger, source và CI của commit chứa bổ sung này trước quyết định nghiệm thu. B00-R01 OPEN, B00 chưa nghiệm thu, B01 chưa mở, Phase Gate HOLD. Merge cần Founder phê duyệt. ARCH-02 giữ baseline `057b1ff264302adad25b31d7224727870318d85e` và NEXT **RV03-B01 / TC-06B**.
+
+## LAN-01 / RV03-G03 — Step 3 Static Package Integrity Disposition (02/12/2026)
+
+- **Architect Verdict:** `ACCEPTED WITH CAVEATS` (Static Package Integrity Audit only)
+- **Target Commit Audited:** `fa19dac80d69dcbdc53fa0a20218a40a2a93f2fd` (71 original artifacts preserved unmodified)
+- **Baseline Commit Verified:** `6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7` (`8/8` baseline source files verified)
+- **Audit Tool Provenance:** `audit-step3-strict.py` (SHA-256 `f9436c17ec97327a66194b952b99dde21316d94e6339461fdf799526414d7883`), matching `integrity-report.json`, `audit-stdout.txt`, and `audit-exit-code.txt` (`0`).
+- **Independent Architect Checks:**
+  - `README.md` at `fa19dac80d69dcbdc53fa0a20218a40a2a93f2fd` independently verified to match `SHA256SUMS.txt` (`80b4de650816224554207b80520a21ddf8a564efc565f85aff6dd6d25cd8ebaa`).
+  - `main` verified at `8270923ad18be6b1f873b75dab5ddf690d064f49` (`version.txt = 2.2.31.0`; push CI not yet confirmed via workflow-run connector).
+- **Recorded Caveats (Non-blocking for Step 3, preserved in record):**
+  - **`S3-C01` — Old Markdown Table Schema:** The initial 71-row table lacked the `Bare CR` column (`bare_cr_column_present=false`), while `exact_field_match=true` evaluated shared columns (`#`, `Path`, `Bytes`, `SHA-256`, `BOM`, `CRLF`, `LF`). Bare-CR absence (`0/71`) was verified directly on raw file bytes. Accurate conclusion: *shared fields match*, not identical full schema.
+  - **`S3-C02` — Missing Assertion in Non-Empty Stream Branch:** In `inspect_newlines_and_encoding()`, the non-empty `.stdout.txt`/`.stderr.txt` branch assigns `UTF-8-noBOM+LF` without explicitly asserting `has_lf=True`. No impact on current evidence because all 36 stdout/stderr files are `0` bytes, but the script must not be reused as a general EOL validator without adding that assertion.
+- **Governance & Gate Status:**
+  - `Step 3 — Static Package Integrity`: `ACCEPTED`
+  - `G-03`: `UNVERIFIED` (Step 3 sign-off does not accept runtime claims)
+  - `Phase Gate`: `HOLD` (unchanged; `NEXT ARCH-02/RV03-B01` on `main` unchanged; no R5, remediation, production edit, or merge authorized)
+  - `Step 5 — Raw Evidence Review`: Authorized (read-only static review only; no runtime execution)
