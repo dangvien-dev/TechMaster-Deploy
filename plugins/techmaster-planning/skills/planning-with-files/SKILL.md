@@ -54,3 +54,7 @@ Trước khi kết thúc phiên làm việc, bắt buộc chạy các lệnh ki�
    - Không tuyên bố PASS khi chưa chạy lệnh.
    - Nếu môi trường không có Windows PowerShell 5.1 (Linux, cloud), ghi rõ lệnh nào chưa chạy cục bộ và để CI `Windows WPF validation` (`windows-smoke.yml`) xác nhận trên PR.
 6. Trước khi commit: chạy `git status` và không `git add` file kế hoạch nháp trong `_architect/` khi chưa được duyệt.
+
+## Nguồn gốc nội dung
+- **Từ bản gốc còn lại:** mục 1, Bước 1 và Bước 2. Đã sửa tham chiếu `_architect/CURRENT-DIRECTIVE.md` (không tồn tại) sang `_architect/TASK-DIRECTIVE-TEMPLATE.md` và `_architect/TechMaster-Deploy-Handoff.md`.
+- **Viết mới (PR #23, 12/2026):** `description` (viết lại theo điều kiện kích hoạt) và toàn bộ Bước 3. Bản gốc bị cắt trong Bước 3 và lịch sử Git không có bản đầy đủ, nên coi cả Bước 3 là nội dung mới, viết theo `CLAUDE.md` §3, `RELEASING.md` và `.claude/skills/release-index-sync`; không phải bản gốc được khôi phục.
