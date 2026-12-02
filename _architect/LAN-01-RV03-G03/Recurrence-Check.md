@@ -1,6 +1,6 @@
 # LAN-01 / RV03-G03 — Recurrence check
 
-Workstream LAN-01, batch RV03-G03. Baseline và head được kiểm: `6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7` (hồ sơ nằm trong working tree nhánh `claude/lan-01-rv03-g03`). Người kiểm: Claude Code (Executor tự kiểm, chưa có review độc lập). Ngày 02/12/2026.
+Workstream LAN-01, batch RV03-G03. Baseline được kiểm: `6e4e0f4a8d6bf1ee3b6ba9de62a39c344f64f5a7`. Hồ sơ: commit `fa19dac80d69dcbdc53fa0a20218a40a2a93f2fd` trên nhánh `claude/lan-01-rv03-g03`. Người kiểm: Claude Code (Executor tự kiểm, chưa có review độc lập). Ngày 02/12/2026.
 
 | Lesson | Rule / Checklist | Kết quả | Bằng chứng |
 |---|---|---|---|
@@ -25,5 +25,16 @@ So với vòng trước: post-merge review ghi LL-LAN-004 "PASS cho phân tách 
 | Token nâng quyền, cửa sổ có owner, thao tác người thật | UNVERIFIED | Architect quyết định có cần test bổ sung |
 | Nguồn ngoại lệ tự nhiên ở dòng 150 | UNVERIFIED | Architect |
 | Lỗi máy thật / Printer / SMB (G-09) | UNVERIFIED, ngoài phạm vi | — |
-| Hồ sơ chưa commit/push nên chưa đọc lại được từ remote (PC-LAN-005) | UNVERIFIED | Chờ người dùng cho phép commit và push |
+| Review độc lập trên đúng head của PR | UNVERIFIED | Architect |
 | Lỗi lifecycle G-03 | **Xác nhận, OPEN** | Architect đặc tả và phê duyệt remediation; không đóng bằng việc harness chạy thành công |
+
+## Đọc lại từ remote (PC-LAN-005)
+
+Sau khi push, fetch `origin/claude/lan-01-rv03-g03` tại `fa19dac80d69dcbdc53fa0a20218a40a2a93f2fd` và đọc blob từ remote ref, ngày 02/12/2026, Executor tự kiểm:
+
+- 71 file dưới `_architect/LAN-01-RV03-G03/`; không có thay đổi nào ngoài thư mục này so với baseline.
+- 60/60 hash trong `SHA256SUMS.txt` khớp blob; SHA-256 của `SHA256SUMS.txt` là `80b4de650816224554207b80520a21ddf8a564efc565f85aff6dd6d25cd8ebaa`.
+- `Harness-G03.ps1`, `Run-G03.ps1`, `Probe-EndInvokeIndicator.ps1`, `TEST-PLAN.md` đúng SHA-256 ở [README mục 4](README.md).
+- `main` giữ `6e4e0f4`; head PR #22 giữ `041b4af91b90855866c1cacf73db2ad0aa521922`.
+
+Kết quả: **PASS** cho đọc lại từ remote. Commit chứa mục này chỉ sửa file recurrence này.
