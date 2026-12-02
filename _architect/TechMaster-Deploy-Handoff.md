@@ -1,3 +1,29 @@
+# Latest checkpoint — PR #32 / RV03-B01-R4 Remediation package (02/12/2026)
+
+> Newest checkpoint. Sections below (including the PR #29 checkpoint) are retained as history.
+
+## Repository change — PR #32
+
+- [PR #32](https://github.com/dangvien-dev/TechMaster-Deploy/pull/32) `docs(claude)`: adds one rule to `CLAUDE.md` §2 — when a session lacks a tool needed for verification (PowerShell 5.1, AST parser, build…), give the Founder the exact command to run on the real Windows machine instead of recording UNVERIFIED for "missing tool"; UNVERIFIED only when the Founder cannot/declines to run it or a directive/Execution Authorization forbids it.
+- Scope: `CLAUDE.md` (+1 line) and this handoff. Documentation only; no product code, harness, Update Engine, Worker Runspace, security or version change. Product version `2.2.31.0` unchanged.
+- CI: no `windows-smoke` run had been created for the PR head at merge time; PR CI is **UNVERIFIED**, not PASS. Merged on explicit Founder instruction.
+
+## ARCH-02 / RV03-B01-R4 — Remediation package status (outside repository)
+
+- Package `RV03-B01-R4-Remediation.zip` (SHA-256 `7cc62e125f9696d273c63c8b785b16b37989eeea92684ae87d9f48f3c85c6771`) prepared by Claude Code under `ARCHITECT-DIRECTIVE-RV03-B01-R4-REMEDIATION-01`; not committed to the repository.
+- Static fixes: R4-REM-B1 (fixture and mock launcher writes use `FileMode::CreateNew`), R4-REM-B2 (Check-evidence persistence failure blocks PrepareOnline/Apply), R4-REM-B3 (supervisor stops before launch on preflight-evidence failure). `Mock-Dependencies.md` line references re-synchronised.
+- PowerShell AST: PASS, 0 errors for the three scripts (Founder-run `Parser::ParseFile`, Windows PowerShell 5.1.26100.4768 Desktop; SHA-256 match manifest). Syntax only.
+- Open residuals: supervisor stdout/stderr reopen TOCTOU (`Run-TC06B-Supervisor.ps1#L125-L126`); no runtime/HSV execution.
+- Runner Review Gate for R4: **REJECTED** 02/12/2026 (Architect). Runner, Fixture Builder, Supervisor and HSV **NOT EXECUTED**; no Execution Authorization.
+- Conditions before any run (Architect, 02/12/2026): (1) independent Architect review of the full Remediation source; (2) resolution or formal decision on `B01-R3-01..04`; (3) provenance/validity of the approved directive (verbatim R3 still missing); (4) Runner Review Gate re-approved; (5) separate Founder Execution Authorization with exact scope and stop conditions.
+- Unchanged: TC-06B **UNVERIFIED**; LL-004 OPEN; RV01-01/02 HIGH OPEN; RV01-03 MEDIUM OPEN; ARCH-08 DEFERRED; R5 **NOT AUTHORIZED**; B02–B06 **HOLD**; Phase Gate **HOLD**.
+
+## NEXT
+
+- Architect independent review of the Remediation package, list remaining conditions, submit gate decision to Founder. No runner execution is authorized by this handoff.
+
+---
+
 # Latest checkpoint — PR #29 merged / Governance v1.0.1 canonical (02/12/2026)
 
 > Checkpoint verified against GitHub after PR #29 merge. Historical checkpoints below are retained as history; use this section for the current repository/governance state.
