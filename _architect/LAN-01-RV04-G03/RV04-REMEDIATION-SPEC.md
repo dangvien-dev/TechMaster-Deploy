@@ -1,6 +1,6 @@
 # RV04 — Remediation specification cho G-03 (L150) và L157
 
-**Trạng thái: DRAFT — Revision 02, chờ Architect review.**
+**Trạng thái: DRAFT — Revision 03, chờ Architect review.**
 
 - G-03 vẫn OPEN. L157 vẫn UNVERIFIED (chỉ phân tích source).
 - Chưa sửa production code. Không có quyền triển khai. Gate 0 chưa mở.
@@ -8,7 +8,7 @@
 | Mục | Giá trị |
 |---|---|
 | Workstream / batch | LAN-01 / RV04 (remediation G-03) |
-| Directive | Rev 00: ARCHITECT DIRECTIVE — NEXT ACTION, Giai đoạn B. Rev 01: ARCHITECT REVIEW DIRECTIVE — PR #33 / RV04 REVISION 01. **Rev 02: ARCHITECT DIRECTIVE — RV04 REVISION 02 / PR #33 (R1–R6)** |
+| Directive | Rev 00: ARCHITECT DIRECTIVE — NEXT ACTION, Giai đoạn B. Rev 01: ARCHITECT REVIEW DIRECTIVE — PR #33 / RV04 REVISION 01. Rev 02: ARCHITECT DIRECTIVE — RV04 REVISION 02 / PR #33 (R1–R6). **Rev 03: Architect review Rev 02 trên head `1443de6` — REQUEST CHANGES, blocker RC-NS/SC-07** |
 | Soạn | Claude Code (Lead Developer) |
 | Baseline | main `1b50a026707c017a3aaadfe8709ba1008d1f9144`. `App/Defaults.UI.ps1` blob `32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15`, SHA-256 `77f8de3917adc17c9176d9a98842428a6c6899462705213c1b82a2495194a113`. `App/Wpf.Runtime.ps1` SHA-256 `c1f6dcd7bf267acee4809d9c56e143d6f7a3e423beb8794c49d8594dfead8411`. Cả hai trùng baseline G-03 `6e4e0f4` |
 | Nguồn ràng buộc | Handoff main, mục "Remediation design và Founder approval" (Step 5). [README G-03](../LAN-01-RV03-G03/README.md) §1, §10, §11. [Recurrence-Check G-03](../LAN-01-RV03-G03/Recurrence-Check.md) mục "Coverage theo call site" |
@@ -135,6 +135,15 @@ Bảng dưới là hành vi **sau sửa** theo spec. Hai trạng thái riêng bi
 
 Probe là thao tác **chỉ đọc** một property, trong try riêng; không gọi phương thức nào trên Pipeline/Runspace.
 
+Hai marker quyết định nhánh xử lý lỗi sau commit point (Rev 03):
+
+| Marker | Định nghĩa | Ai ghi |
+|---|---|---|
+| `$detached` (biến cục bộ của tick) | `$true` **ngay sau** lệnh `$state.Job=$null` trả về. Nếu chính lệnh gán ném thì `$detached` vẫn `$false`, `Job` vẫn giữ và tick sau thử lại như pha trước detach | Tick |
+| `ReceiveCount` (field state của job) | Marker "Receive đã thực sự được gọi". Tăng từ 0 lên 1 ở **câu lệnh ngay trước** lời gọi `Receive-DeployWork`, trong `try` của `Complete-DeployDefaultsTask`; giữa hai câu lệnh không có lệnh nào khác. `ReceiveCount=0` nghĩa là chưa gọi Receive; `ReceiveCount=1` nghĩa là đã gọi (bất kể Receive trả về hay ném) | `Complete-DeployDefaultsTask` |
+
+Pha `$phase='Complete'` chỉ cho biết tick **đã bắt đầu** bước hoàn tất, không cho biết Receive đã được gọi. Vì vậy outer catch và catch của bước hoàn tất phân nhánh theo `$detached` và `ReceiveCount`, **không** theo `$phase`.
+
 | Ca | Mô tả | Cơ sở | `Job` | Receive | Owner dispose / kết quả | `ReceiveOutcome` / `CleanupState` | Timer | Control | Hiển thị | Baseline |
 |---|---|---|---|---|---|---|---|---|---|---|
 | **RC-A** | Receive thành công | source-predicted; đường thành công runtime-confirmed (G-03 Control 3/3) | `$null` | 1 | L300 chạy hết | `Succeeded` / `OwnerCompleted` | Dừng | 4/4 mở | `r.Message`/`r.Kind`, log path, `CleanupBar=100` | Giống |
@@ -142,7 +151,8 @@ Probe là thao tác **chỉ đọc** một property, trong try riêng; không g�
 | **RC-C** | EndInvoke ném (b) hoặc `HadErrors` (c); Dispose thành công | source-predicted (tầng Runspace có `Test-WpfRuntime`; tầng tick chưa quan sát) | `$null` | 1 | (d), (e) đều chạy | `Failed` / `PartialObserved` (nếu probe `Closed`) | Dừng | 4/4 mở | `Status`=`Error` với thông điệp worker; `CleanupStatus`=`Error` nếu có `Progress` | Giống |
 | **RC-D1** | (d) `Pipeline.Dispose` ném | source-predicted | `$null` | 1 | (e) **không chạy** | `Failed` / `Unresolved` (probe ≠ `Closed`). **Residual O-3** | Dừng | 4/4 mở | `Status`=`Error` với thông điệp Dispose (thay ngoại lệ gốc nếu (b) cũng ném) + ghi chú D-7 | Hiển thị giống |
 | **RC-D2** | (d) thành công, (e) `Space.Dispose` ném | source-predicted | `$null` | 1 | (d) chạy; (e) ném | `Failed` / `PartialObserved` nếu probe `Closed`, ngược lại `Unresolved` | Dừng | 4/4 mở | `Status`=`Error` với thông điệp Dispose; ghi chú D-7 nếu `Unresolved` | Hiển thị giống |
-| **RC-NS** | Ngoại lệ sau detach, trước khi gọi Receive | proxy-only (chỉ do lỗi lập trình; SC-07 thay hàm trong bộ nhớ) | `$null` | **0** | Không dispose | `NotStarted` / `Unresolved`; `Orphan` = Held | Theo RQ-16 | 4/4 mở | `Status`=`Error` best-effort + ghi chú D-7 | N/A |
+| **RC-NS** | Ngoại lệ sau detach (`$detached`), khi `ReceiveCount=0`, ở bất kỳ pha nào (`Stop` hoặc `Complete` trước lời gọi Receive). Xử lý bởi outer catch, hoặc bởi catch của bước hoàn tất nếu ngoại lệ ném trong `try` của nó trước Receive | proxy-only (chỉ do lỗi lập trình; SC-07a thay hàm trong bộ nhớ) | `$null` | **0** | Không dispose | `NotStarted` / `Unresolved`; `Orphan` = Held | Theo RQ-16 | 4/4 mở | `Status`=`Error` best-effort + ghi chú D-7 | N/A |
+| **RC-CE** | Ngoại lệ thoát khỏi `Complete-DeployDefaultsTask` **sau** khi Receive đã được gọi (`ReceiveCount=1`). Xử lý bởi outer catch | proxy-only (chỉ do lỗi lập trình: catch/finally của bước hoàn tất đều best-effort; SC-07b bọc hàm trong bộ nhớ) | `$null` | 1 (không gọi lại) | Như kết quả Receive; outer catch **không** dispose | **Giữ nguyên** giá trị bước hoàn tất đã ghi. Chỉ khi `CleanupState` còn `$null` thì ghi `Unknown`. `Orphan` không đổi | Theo RQ-16 | 4/4 mở (best-effort, idempotent) | Giữ thông báo bước hoàn tất đã ghi; chỉ thêm `TickFaults` | N/A |
 | **RC-E** | `Stop()` ném | source-predicted | `$null` (detach trước Stop) | 1 | Như RC-A/C/D theo kết quả Receive | Không đổi; Stop ghi riêng ở `StopState` (§3.2) | Theo chính sách §3.2 | 4/4 mở | Không đổi `Status`/`CleanupStatus`; hiển thị theo D-8 | Baseline: S-5, khóa vòng đời |
 | **RC-F** | Reporter / notice ném | source-predicted | Không đổi | Không đổi (≤ 1) | Không đổi | Không đổi | Không đổi | 4/4 mở | Notice lỗi có thể không cập nhật; bản ghi trong bộ nhớ vẫn có | Baseline: S-1 |
 
@@ -150,6 +160,7 @@ Quy tắc:
 
 1. `Job` về `$null` trước mọi bước có thể ném sau commit point (§3), nên Receive không bao giờ chạy lần hai.
 2. Tick không gọi `Dispose`, không gọi Receive từ outer catch, không retry Receive.
+2a. `ReceiveCount=1` là điều kiện đủ để **không** chạm `ReceiveOutcome`/`Orphan`, không gọi Receive, không dispose, ở mọi catch. `ReceiveCount=0` sau detach là điều kiện duy nhất để ghi `NotStarted`.
 3. Không giá trị `CleanupState` nào được hiển thị hay ghi nhận là "cleanup đã xác nhận".
 
 ### 2.5 RC-B là proxy-only: lập luận
@@ -168,10 +179,10 @@ Kết luận: RC-B **không thể xảy ra** trên đường thực theo lập l
 | Mục | Định nghĩa |
 |---|---|
 | Ý nghĩa | `$state.Orphan` giữ tham chiếu tới work hashtable đã detach khỏi `Job` nhưng owner cleanup (`finally` L300) **không được vào**: RC-B (`PreEndInvokeFailure`) hoặc RC-NS (`NotStarted`). Mục đích duy nhất là chẩn đoán; tham chiếu này không phải handle để cleanup |
-| Owner của trạng thái | Window state (`$window.Tag`) của cửa sổ Defaults. Chỉ hai nơi được ghi: catch của bước hoàn tất (RC-B) và outer catch (RC-NS). Harness và chẩn đoán chỉ đọc |
+| Owner của trạng thái | Window state (`$window.Tag`) của cửa sổ Defaults. Chỉ hai nơi được ghi: catch của bước hoàn tất (RC-B; RC-NS nếu ngoại lệ ném trong `try` trước Receive) và outer catch (RC-NS khi `ReceiveCount=0`). Harness và chẩn đoán chỉ đọc |
 | Owner của tài nguyên | Vẫn là `Receive-DeployWork`. Không ai khác được dispose. Vì Receive không được gọi lại nên tài nguyên ở trạng thái `Unresolved` |
 | Trạng thái | `None` → `Held` → `Released` |
-| `None → Held` | Chỉ khi `ReceiveOutcome ∈ {PreEndInvokeFailure, NotStarted}`. Gán đúng một lần cho mỗi job |
+| `None → Held` | Chỉ khi `ReceiveOutcome ∈ {PreEndInvokeFailure, NotStarted}`. `NotStarted` chỉ khi `$detached` và `ReceiveCount=0`. Gán đúng một lần cho mỗi job. RC-CE (`ReceiveCount=1`) **không** chuyển `Orphan` |
 | `Held → Released` | (1) `Start-DeployDefaultsTask` của job kế tiếp khởi tạo lại state: tham chiếu bị bỏ, **không** dispose. (2) Cửa sổ đóng: tham chiếu theo window state ra khỏi phạm vi (không cần code mới ở `Closed`) |
 | Cấm | `Held → Disposed` bởi tick; retry Receive; gọi `EndInvoke`; đổi `CleanupState` sang giá trị khác `Unresolved` |
 | Ảnh hưởng tới UI | `Orphan` không chặn `Closing` (chỉ `Job` chặn) và không chặn job mới |
@@ -189,17 +200,23 @@ Biến cục bộ `$phase` ghi pha hiện tại; mọi fault ghi kèm pha.
 | `InFlight` | Vẽ tiến độ (bọc riêng, RQ-02) | Bắt cục bộ, `ProgressFault` Site=`InFlight` | Tiếp tục cùng tick |
 | `Poll` | `$job.Async.IsCompleted` | Outer catch | **Trước detach**: timer tick tiếp, thử lại. `Job` giữ nguyên |
 | — | Chưa xong → return | — | Timer tick tiếp |
-| **`Detach`** (commit point) | `$state.Job=$null` | (gán hashtable) | Từ đây **cấm** Receive lần hai |
+| **`Detach`** (commit point) | `$state.Job=$null`; sau khi trả về: `$detached=$true` | Outer catch. Nếu lệnh gán ném: `$detached=$false`, xử lý như pha trước detach | Từ `$detached=$true` **cấm** Receive lần hai |
 | `Stop` | Lần thử Stop thứ nhất (§3.2) | Bắt cục bộ, `StopFaults` | Tiếp tục bước hoàn tất |
-| `Complete` | Receive đúng một lần → post → restore (`finally`) | Catch của bước hoàn tất (RC-B/C/D) | Ghi `ReceiveOutcome`, `CleanupState` |
+| `Complete` | `ReceiveCount=1` ngay trước Receive; Receive đúng một lần → post → restore (`finally`) | Trong `try`: catch của bước hoàn tất (RC-B/C/D; RC-NS nếu `ReceiveCount=0`). Thoát khỏi hàm: outer catch (RC-NS nếu `ReceiveCount=0`, RC-CE nếu `ReceiveCount=1`) | Ghi `ReceiveOutcome`, `CleanupState` |
 
 Outer catch:
 
-- Ghi `TickFaults` (Phase = pha hiện tại).
-- **Không bao giờ gọi Receive, không dispose, không gọi Stop.**
-- Pha `Detach` hoặc `Stop` (đã detach, chưa vào `Complete`): RC-NS. Ghi `ReceiveOutcome=NotStarted`, `CleanupState=Unresolved`, `Orphan` = Held; gọi `Enable-DeployDefaultsControls`; hiện `Error` best-effort.
-- Pha `Complete`: bước hoàn tất đã tự xử lý; outer catch chỉ ghi.
-- Pha trước `Detach`: không làm gì thêm.
+- Ghi `TickFaults` (Phase = pha hiện tại; kèm `ReceiveCount` và `$detached`).
+- **Không bao giờ gọi Receive, không dispose, không gọi `EndInvoke`, không gọi Stop**, ở mọi nhánh.
+- Phân nhánh theo marker (§2.4), **không** theo `$phase`:
+
+| `$detached` | `ReceiveCount` | Ca | Outer catch làm |
+|---|---|---|---|
+| `$false` | 0 | Trước commit point (`Read`, `InFlight`, `Poll`, hoặc lệnh gán ở `Detach` ném) | Chỉ ghi `TickFaults`. `Job` giữ nguyên; tick sau thử lại |
+| `$true` | 0 | **RC-NS** (pha `Stop`, hoặc `Complete` trước Receive, ví dụ hàm hoàn tất ném ngay) | `ReceiveOutcome=NotStarted`, `CleanupState=Unresolved`, `Orphan` = Held (nếu chưa Held); `Enable-DeployDefaultsControls`; `Status`=`Error` best-effort + ghi chú D-7 |
+| `$true` | 1 | **RC-CE** (ngoại lệ thoát bước hoàn tất sau khi Receive đã được gọi) | **Không** đổi `ReceiveOutcome`, `Orphan`, `Status`. Nếu `CleanupState` còn `$null` thì ghi `Unknown`. `Enable-DeployDefaultsControls` (idempotent, best-effort) |
+
+- Toàn bộ thân outer catch nằm trong một `try` nội bộ; lỗi của chính nó chỉ được ghi qua `Add-DeployDefaultsTickFault` (không ném), nên không ngoại lệ nào thoát tick (RQ-01).
 
 ### 3.2 Chính sách Stop có giới hạn (RC-E)
 
@@ -248,11 +265,11 @@ Truy vết RQ → test → assertion → AC: [RV04-ACCEPTANCE §5](RV04-ACCEPTAN
 | **RQ-11** | Không khóa vô thời hạn: trong tick đầu tiên thấy `IsCompleted=True`, `Job` về `$null`. `Closing` không bị hủy và nút `Đóng` hoạt động, kể cả khi Stop thất bại (§3.2). Đóng khi worker **đang chạy** giữ hành vi hiện tại (G-04) | Tất cả |
 | **RQ-12** | Không đổi nghiệp vụ ở đường không lỗi | Tất cả |
 | **RQ-13** | Không che lỗi: không catch rỗng, không `SilentlyContinue`, không `$null=` để bỏ ngoại lệ. Mọi catch mới ghi vào `ProgressFault`, `TickFaults` hoặc `StopFaults` | Tất cả |
-| **RQ-14** | Outer guard theo §3.1. `TickFaults` giới hạn 20 mục, phần dư tăng `TickFaultOverflow`; hiện `Error` best-effort một lần mỗi job | Tất cả |
-| **RQ-15** | Ghi `ReceiveOutcome` và `ReceiveCount`. Không thông báo nào nói tài nguyên đã được dọn dẹp/giải phóng | Complete |
+| **RQ-14** | Outer guard theo §3.1. Phân nhánh theo `$detached` và `ReceiveCount` (§2.4), **không** theo `$phase`: `$detached`∧`ReceiveCount=0` → RC-NS; `$detached`∧`ReceiveCount=1` → RC-CE (không Receive, không dispose, không đổi `ReceiveOutcome`/`Orphan`). `TickFaults` giới hạn 20 mục, phần dư tăng `TickFaultOverflow`; hiện `Error` best-effort một lần mỗi job | Tất cả |
+| **RQ-15** | Ghi `ReceiveOutcome` và `ReceiveCount`. `ReceiveCount` tăng ở câu lệnh ngay trước lời gọi `Receive-DeployWork` và là marker duy nhất cho "Receive đã được gọi". `NotStarted` chỉ khi `$detached`∧`ReceiveCount=0`. Không thông báo nào nói tài nguyên đã được dọn dẹp/giải phóng | Complete |
 | **RQ-16** | Chính sách Stop §3.2: tối đa 4 lần thử, terminal `Failed`, `StopFaults` tách riêng, không đổi `Status`/`CleanupStatus`, ghi chú `Log` một lần (D-8) | Stop/Stale |
-| **RQ-17** | `CleanupState` theo bảng §2.4, chỉ từ luồng điều khiển của Receive và probe chỉ-đọc. `Unresolved` cho RC-B, RC-NS và mọi trường hợp probe khác `Closed`; `Unknown` khi probe lỗi. Không bao giờ ghi "đã xác nhận cleanup". Khi `Unresolved` hiển thị ghi chú D-7 | Complete |
-| **RQ-18** | Vòng đời `Orphan` theo §2.6: chỉ `None → Held → Released`; không dispose, không retry; không chặn `Closing` | Complete |
+| **RQ-17** | `CleanupState` theo bảng §2.4, chỉ từ luồng điều khiển của Receive và probe chỉ-đọc. `Unresolved` cho RC-B, RC-NS (`ReceiveCount=0`) và mọi trường hợp probe khác `Closed`; `Unknown` khi probe lỗi, hoặc ở RC-CE khi `CleanupState` còn `$null`. Outer catch ở RC-CE không ghi đè giá trị bước hoàn tất đã ghi. Không bao giờ ghi "đã xác nhận cleanup". Khi `Unresolved` hiển thị ghi chú D-7 | Complete |
+| **RQ-18** | Vòng đời `Orphan` theo §2.6: chỉ `None → Held → Released`; `Held` chỉ ở RC-B hoặc RC-NS (`ReceiveCount=0`), không bao giờ ở RC-CE; không dispose, không retry; không chặn `Closing` | Complete |
 
 ## 5. Ràng buộc phạm vi
 
@@ -270,7 +287,7 @@ Truy vết RQ → test → assertion → AC: [RV04-ACCEPTANCE §5](RV04-ACCEPTAN
 ```powershell
 $timer=New-DeployTimer 200 {
     param($sender,$event)
-    $view=$null;$phase='Read';$job=$null
+    $view=$null;$phase='Read';$job=$null;$detached=$false
     try{
         $view=$sender.Tag;$state=$view.Tag;$job=$state.Job
         if(-not $job){$phase='Stale';Invoke-DeployDefaultsTimerStop $sender $state;return}   # bounded, §3.2
@@ -278,15 +295,23 @@ $timer=New-DeployTimer 200 {
         if($state.Progress){try{Update-DeployCleanupProgressView $view}catch{Register-DeployDefaultsProgressFault $view 'InFlight' $_}}
         $phase='Poll'
         if(-not $job.Async.IsCompleted){return}
-        $phase='Detach';$state.Job=$null                        # commit point
+        $phase='Detach';$state.Job=$null;$detached=$true        # commit point; flag only after assignment returned
         $phase='Stop';Invoke-DeployDefaultsTimerStop $sender $state   # attempt 1; never throws
-        $phase='Complete';Complete-DeployDefaultsTask $view $job # Receive once; FINAL isolated; restore in finally
+        $phase='Complete';Complete-DeployDefaultsTask $view $job # ReceiveCount=1 right before Receive; restore in finally
     }catch{
         Add-DeployDefaultsTickFault $view 'Tick' $phase $_      # never throws / Receives / disposes / Stops
-        if($phase -in 'Detach','Stop' -and $view){
-            $s=$view.Tag;$s.ReceiveOutcome='NotStarted';$s.CleanupState='Unresolved';if(-not $s.Orphan){$s.Orphan=$job}
-            Enable-DeployDefaultsControls $view
-        }
+        try{
+            if($detached -and $view){                           # branch on markers, NOT on $phase
+                $s=$view.Tag
+                if($s.ReceiveCount -eq 0){                       # RC-NS: Receive never entered
+                    $s.ReceiveOutcome='NotStarted';$s.CleanupState='Unresolved';if(-not $s.Orphan){$s.Orphan=$job}
+                    # Status = Error + note D-7 (best-effort)
+                }else{                                           # RC-CE: Receive already entered -> never again
+                    if($null -eq $s.CleanupState){$s.CleanupState='Unknown'}   # ReceiveOutcome / Orphan / Status untouched
+                }
+                Enable-DeployDefaultsControls $view              # idempotent, never throws
+            }
+        }catch{Add-DeployDefaultsTickFault $view 'OuterCatch' $phase $_}
     }
 }
 ```
@@ -303,12 +328,15 @@ Invoke-DeployDefaultsTimerStop($timer,$state):     (never throws)
 Complete-DeployDefaultsTask($view,$job):
     try {
         preEnd = -not $job.Async.IsCompleted                   (true chỉ ở proxy RC-B)
-        ReceiveCount++ ; $r = @(Receive-DeployWork $job)[-1]
+        ReceiveCount = 1                                       (marker; câu lệnh ngay trước Receive)
+        $r = @(Receive-DeployWork $job)[-1]
         ReceiveOutcome='Succeeded'; CleanupState='OwnerCompleted'
         L155 (không đổi) ; FINAL bọc riêng ; CleanupBar=100 ; CleanupStatus = r.Message (+ghi chú phụ) / r.Kind ; Progress=$null
         log path ; Pending/Inspect ; Status = r.Message / r.Kind
     } catch {
-        if ReceiveOutcome -ne 'Succeeded':
+        if ReceiveCount -eq 0:                                 (RC-NS trong try: ví dụ đọc lại IsCompleted ném)
+            ReceiveOutcome='NotStarted'; CleanupState='Unresolved'; Orphan=$job
+        elif ReceiveOutcome -ne 'Succeeded':
             if preEnd: ReceiveOutcome='PreEndInvokeFailure'; CleanupState='Unresolved'; Orphan=$job
             else:      ReceiveOutcome='Failed'; CleanupState = probe($job.Space.RunspaceStateInfo.State)
                        # 'Closed' -> PartialObserved ; khác -> Unresolved ; probe ném -> Unknown
@@ -317,6 +345,8 @@ Complete-DeployDefaultsTask($view,$job):
 ```
 
 Nhận diện `PreEndInvokeFailure` dựa vào việc đọc lại `IsCompleted` ngay trước Receive, không dựa vào chuỗi thông báo. Không sửa `Wpf.Runtime.ps1`.
+
+Rev 03: cả hai catch đều quyết định theo `ReceiveCount`. Trong Rev 02, outer catch dựa vào `$phase -in 'Detach','Stop'`; vì `$phase='Complete'` được gán **trước** lời gọi `Complete-DeployDefaultsTask`, ngoại lệ ném ngay khi vào hàm (nay là SC-07a) sẽ rơi vào nhánh "chỉ ghi" và RC-NS không được xử lý. Rev 03 sửa bằng marker `ReceiveCount`, không thêm cleanup owner, không đổi `Wpf.Runtime.ps1`. Biểu thức `@(Receive-DeployWork $job)[-1]` giữ như baseline L154.
 
 Lỗi xảy ra ở pha post (sau `ReceiveOutcome='Succeeded'`, ví dụ L155) vào catch nhưng **không** đổi `ReceiveOutcome`/`CleanupState`; vẫn hiển thị `Error` như baseline (O-1 ngoài phạm vi).
 

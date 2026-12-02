@@ -1,6 +1,6 @@
 # RV04 — Test matrix
 
-**Trạng thái: DRAFT — Revision 02, chờ Architect review.**
+**Trạng thái: DRAFT — Revision 03, chờ Architect review.**
 
 - Chưa chạy test nào. Không chạy harness G-03/RV04 trong giai đoạn này.
 - CI xanh của PR tài liệu không phải bằng chứng runtime.
@@ -28,14 +28,14 @@ Spec: [RV04-REMEDIATION-SPEC](RV04-REMEDIATION-SPEC.md). Nghiệm thu: [RV04-ACC
 | Lặp | Mỗi test runtime **3 lần**, mỗi lần một process riêng |
 | Quan sát | Event log JSONL: tick-begin/end, progress-call + site, receive-call, endinvoke indicator, pipeline/space dispose (worker thật: chỉ báo đã hiệu chuẩn ở G-03; proxy: bộ đếm), Stop calls, timer IsEnabled, closing/closed, dispatcher-unhandled, notice text/kind, các field state. Cửa sổ quan sát **6 giây** sau hoàn tất; canary timer |
 | Gói evidence | stdout/stderr từng run, events, timeline, environment, summary, `SHA256SUMS.txt` phủ **mọi** tệp |
-| Dọn dẹp của harness | Ở test có `CleanupState=Unresolved` (RC-02, RC-05, RC-06, SC-07): harness tự giải phóng tài nguyên thật (nếu có) **sau** cửa sổ quan sát, ghi là hành động của harness, không tính vào verdict |
+| Dọn dẹp của harness | Ở test có `CleanupState=Unresolved` (RC-02, RC-05, RC-06, SC-07a): harness tự giải phóng tài nguyên thật (nếu có) **sau** cửa sổ quan sát, ghi là hành động của harness, không tính vào verdict |
 
 ## 3. Bộ assertion
 
 | ID | Assertion | RQ |
 |---|---|---|
 | A01 | `dispatcher-unhandled` = 0 cho cả run | RQ-01 |
-| A02 | Số lần gọi `Receive-DeployWork` đúng như cột "Receive" của test (1, hoặc 0 ở SC-07) | RQ-05 |
+| A02 | Số lần gọi `Receive-DeployWork` đúng như cột "Receive" của test (1; 0 ở SC-07a; đúng 1 ở SC-07b, không có lời gọi thứ hai sau ngoại lệ) | RQ-05 |
 | A03 | Worker thật, Receive trả về bình thường: EndInvoke đã gọi, Pipeline disposed (quan sát) | RQ-06 |
 | A04 | Worker thật, Receive trả về bình thường: Runspace `Closed` (quan sát). Proxy: bộ đếm `Pipeline.Dispose`/`Space.Dispose` đúng bảng của test | RQ-06 |
 | A05 | `Tag.Job = $null` ngay trong tick đầu tiên thấy `Async.IsCompleted=True` | RQ-05, RQ-11 |
@@ -50,11 +50,11 @@ Spec: [RV04-REMEDIATION-SPEC](RV04-REMEDIATION-SPEC.md). Nghiệm thu: [RV04-ACC
 | A14 | `ProgressFault=$null`, `TickFaults` rỗng, `StopFaults` rỗng, `ReceiveOutcome=Succeeded`, `CleanupState=OwnerCompleted` (test không lỗi) | RQ-12, RQ-13 |
 | A15 | Mỗi ngoại lệ tiêm vào catch/finally/reporter có mục tương ứng trong `TickFaults`; số mục ≤ 20 | RQ-13, RQ-14 |
 | A16 | SHA-256 production trước = sau run | Phạm vi |
-| A17 | `ReceiveOutcome` và `ReceiveCount` đúng cột của test | RQ-15 |
+| A17 | `ReceiveOutcome` và `ReceiveCount` đúng cột của test. `NotStarted` chỉ khi `ReceiveCount=0` (SC-07a). Khi `ReceiveCount=1` và ngoại lệ thoát bước hoàn tất (SC-07b), `ReceiveOutcome` giữ đúng giá trị bước hoàn tất đã ghi trước ngoại lệ | RQ-14, RQ-15 |
 | A18 | Không notice nào nói tài nguyên đã được dọn dẹp/giải phóng; không field nào mang nghĩa "cleanup đã xác nhận" | RQ-15, RQ-17 |
-| A19 | `Orphan`: Held (= job đã detach) ở RC-02 và SC-07; `$null` ở các test khác | RQ-18 |
-| A20 | Không có lời gọi `Receive-DeployWork` sau tick đã detach; không có lời gọi `Dispose`/`EndInvoke` từ ngoài `Receive-DeployWork` | RQ-05, RQ-06 |
-| A21 | `CleanupState` đúng cột của test; `OwnerCompleted` chỉ khi Receive trả về bình thường | RQ-17 |
+| A19 | `Orphan`: Held (= job đã detach) ở RC-02 và SC-07a; `$null` ở các test khác, kể cả SC-07b (`ReceiveCount=1`) | RQ-14, RQ-18 |
+| A20 | Không có lời gọi `Receive-DeployWork` sau tick đã detach, kể cả từ outer catch; không có lời gọi `Dispose`/`EndInvoke` từ ngoài `Receive-DeployWork`. Ở SC-07b: bộ đếm `Pipeline.Dispose`/`Space.Dispose`/`EndInvoke` sau ngoại lệ bằng đúng giá trị ngay trước ngoại lệ | RQ-05, RQ-06, RQ-14 |
+| A21 | `CleanupState` đúng cột của test; `OwnerCompleted` chỉ khi Receive trả về bình thường; `Unresolved` khi `ReceiveCount=0` sau detach; ở SC-07b outer catch không ghi đè giá trị bước hoàn tất đã ghi | RQ-14, RQ-17 |
 | A22 | Chính sách Stop: `StopAttempts` và `StopState` đúng cột; số lần gọi `Stop()` từ tick ≤ 4; sau `Failed` không còn lời gọi `Stop()` nào từ tick, không fault mới, không đổi UI trong 6 s | RQ-10, RQ-16 |
 | A23 | Lỗi Stop chỉ ghi ở `StopFaults`; `Status`/`CleanupStatus` text/kind không đổi do lỗi Stop; ghi chú D-8 ở `Log` đúng 1 lần khi `Failed` | RQ-16 |
 
@@ -69,7 +69,7 @@ Spec: [RV04-REMEDIATION-SPEC](RV04-REMEDIATION-SPEC.md). Nghiệm thu: [RV04-ACC
 
 Mỗi RED-B ghi cơ sở: **runtime-confirmed** (đã quan sát ở G-03 run `20261202T085942Z`) hoặc **source-predicted** (chưa quan sát). G0-3 không nâng source-predicted thành runtime-confirmed. Kết quả G0-3 chỉ là bằng chứng mới của lần chạy đó, ghi riêng.
 
-## 5. Danh sách runtime process test (31 test)
+## 5. Danh sách runtime process test (32 test)
 
 Cột "Receive" là số lần gọi `Receive-DeployWork` kỳ vọng **sau sửa**.
 
@@ -107,7 +107,7 @@ Cột "Receive" là số lần gọi `Receive-DeployWork` kỳ vọng **sau sử
 | 18 | RV04-RC-06 | RC-D1 | Proxy: `EndInvoke` ném **và** `Pipeline.Dispose` ném; `State=Opened` | GUARD+RED-I | source-predicted | GUARD: như RC-05 (ngoại lệ gốc bị thay) | 1 | như RC-05; ghi nhận ngoại lệ gốc bị thay là hành vi `Wpf.Runtime.ps1` (O-3) |
 | 19 | RV04-RC-07 | RC-D2 | Proxy: `Pipeline.Dispose` bình thường, `Space.Dispose` ném; `State` sau ném = `Opened` | GUARD+RED-I | source-predicted | GUARD: A01, A08, `Status`=Error với thông điệp Dispose | 1 | A01, A02, A05, A07, A08, A17 (`Failed`), A18, A20, A21 (`Unresolved`); A04 proxy 1/1 (lời gọi có, kết quả ném) |
 
-### 5.4 Outer guard, Stop, reporter, thứ cấp — 9 test
+### 5.4 Outer guard, Stop, reporter, thứ cấp — 10 test
 
 | # | ID | Kịch bản / tiêm | Lớp baseline | Cơ sở | Kỳ vọng baseline | Receive | Kỳ vọng sau sửa |
 |---|---|---|---|---|---|---|---|
@@ -118,16 +118,17 @@ Cột "Receive" là số lần gọi `Receive-DeployWork` kỳ vọng **sau sử
 | 24 | RV04-SC-05a | Proxy timer: `Stop()` ném ở lần 1, thành công ở lần 2 (RC-E) | RED-B | source-predicted | FAIL A01, A02 (=0), A05 (S-5) | 1 | A01, A02, A05, A07, A08, A17, A20, A23; A22: `StopAttempts=2`, `StopState=Stopped`; không còn tick sau đó |
 | 25 | RV04-SC-05b | Proxy timer: `Stop()` luôn ném (RC-E) | RED-B | source-predicted | như SC-05a | 1 | A01, A02, A05, **A07** (Close được khi Stop liên tục lỗi), A08, A17, A20, A23; A22: `StopAttempts=4`, `StopState=Failed`, 0 lời gọi `Stop()` từ tick sau đó trong 6 s; tick no-op không UI, không fault |
 | 26 | RV04-SC-06 | `Async.IsCompleted` ném đúng 1 lần (proxy, trước detach, S-4) | RED-B | source-predicted | FAIL A01; timer chết như G-03 | 1 | A01; `Job` giữ nguyên sau tick lỗi; tick sau hoàn tất; A02, A06, A15 (Phase `Poll`) |
-| 27 | RV04-SC-07 | Thay `Complete-DeployDefaultsTask` trong bộ nhớ bằng hàm ném ngay (RC-NS, **proxy-only**) | N/A | — | Không chạy (hàm chưa tồn tại) | **0** | A01, A02 (=0), A07, A08, A17 (`NotStarted`), A18, A19 (Held), A20, A21 (`Unresolved`) |
-| 28 | RV04-SC-08 | Worker `throw` **và** notice `Status` ném (RC-F) | RED-B | source-predicted | FAIL A01 | 1 | A01–A02, A05–A08, A15 `Status`, A17; `CleanupStatus` vẫn được thử |
+| 27 | RV04-SC-07a | Nhánh `ReceiveCount=0`: thay `Complete-DeployDefaultsTask` trong bộ nhớ bằng hàm ném ngay khi vào. Ngoại lệ tới outer catch ở pha `Complete`, sau detach, trước Receive (RC-NS, **proxy-only**) | N/A | — | Không chạy (hàm chưa tồn tại) | **0** | A01, A02 (=0), A07, A08, A15 (`TickFaults` 1 mục, Phase `Complete`), A17 (`NotStarted`, `ReceiveCount=0`), A18, A19 (Held), A20, A21 (`Unresolved`) |
+| 28 | RV04-SC-07b | Nhánh `ReceiveCount=1`: bọc `Complete-DeployDefaultsTask` trong bộ nhớ: gọi hàm gốc (worker shim thành công, action `Printer`) rồi ném. Ngoại lệ tới outer catch ở pha `Complete`, sau Receive (RC-CE, **proxy-only**) | N/A | — | Không chạy (hàm chưa tồn tại) | 1 | A01, A02 (=1, không gọi lại), A07, A08, A09, A15 (`TickFaults` 1 mục, Phase `Complete`), A17 (`Succeeded` giữ nguyên, `ReceiveCount=1`), A18, A19 (`$null`), A20 (không Receive/Dispose/EndInvoke thêm), A21 (`OwnerCompleted` giữ nguyên) |
+| 29 | RV04-SC-08 | Worker `throw` **và** notice `Status` ném (RC-F) | RED-B | source-predicted | FAIL A01 | 1 | A01–A02, A05–A08, A15 `Status`, A17; `CleanupStatus` vẫn được thử |
 
 ### 5.5 Hồi quy runtime — 3 test
 
 | # | ID | Kịch bản | Lớp baseline | Cơ sở | Kỳ vọng baseline | Receive | Kỳ vọng sau sửa |
 |---|---|---|---|---|---|---|---|
-| 29 | RV04-RG-01 | Action `Inspect` (`Progress=$null`), worker shim | GUARD | source-predicted (tick chưa được chạy với Inspect trong G-03) | PASS A01–A09 | 1 | A01–A09, A14, A17, A21 |
-| 30 | RV04-RG-02 | Action `Printer`, worker shim | GUARD | source-predicted | PASS A01–A09; log path hiện | 1 | như RG-01 |
-| 31 | RV04-RG-03 | `Browser` rồi `Inspect`: logic `Pending` | GUARD | source-predicted | `Pending` và thông điệp xác nhận | 1 mỗi job | giống baseline |
+| 30 | RV04-RG-01 | Action `Inspect` (`Progress=$null`), worker shim | GUARD | source-predicted (tick chưa được chạy với Inspect trong G-03) | PASS A01–A09 | 1 | A01–A09, A14, A17, A21 |
+| 31 | RV04-RG-02 | Action `Printer`, worker shim | GUARD | source-predicted | PASS A01–A09; log path hiện | 1 | như RG-01 |
+| 32 | RV04-RG-03 | `Browser` rồi `Inspect`: logic `Pending` | GUARD | source-predicted | `Pending` và thông điệp xác nhận | 1 mỗi job | giống baseline |
 
 ### 5.6 Tổng hợp theo lớp baseline
 
@@ -137,15 +138,15 @@ Cột "Receive" là số lần gọi `Receive-DeployWork` kỳ vọng **sau sử
 | RED-B source-predicted | 13 | FN-01, FN-02, FN-03, FN-04, FN-05, FN-06, SC-02, SC-03, SC-04, SC-05a, SC-05b, SC-06, SC-08 |
 | GUARD | 5 | IF-01, RC-01, RG-01, RG-02, RG-03 |
 | GUARD+RED-I | 7 | RC-02, RC-03, RC-04, RC-05, RC-06, RC-07, SC-01 |
-| N/A | 1 | SC-07 |
-| **Tổng** | **31** | |
+| N/A | 2 | SC-07a, SC-07b |
+| **Tổng** | **32** | |
 
 Số process:
 
-- **Red** (baseline) = 31 − 1 (N/A) = **30 test × 3 = 90 process**.
-- **Green** (sau sửa) = **31 test × 3 = 93 process**.
+- **Red** (baseline) = 32 − 2 (N/A) = **30 test × 3 = 90 process**.
+- **Green** (sau sửa) = **32 test × 3 = 96 process**.
 
-## 6. Static check (7)
+## 6. Static check (8)
 
 | # | ID | Kiểm tra | Môi trường | Khi nào |
 |---|---|---|---|---|
@@ -156,6 +157,7 @@ Số process:
 | 5 | RV04-ST-05 | Chính sách Stop: một hằng giới hạn = 4; không có vòng lặp gọi `Stop()` | review + `grep` | Sau P5 |
 | 6 | RV04-ST-06 | Assertion harness không bị nới so với bản Architect duyệt (AC-21) | diff harness | Trước mỗi lượt chạy |
 | 7 | RV04-ST-07 | AST parse PS 5.1 của `Defaults.UI.ps1` đã sửa: 0 lỗi | PS 5.1 (Founder) | Sau P5 |
+| 8 | RV04-ST-08 | Marker RC-NS/RC-CE (spec §2.4, §3.1): (a) gán `ReceiveCount` là câu lệnh ngay trước lời gọi `Receive-DeployWork` duy nhất; (b) `$detached=$true` đứng sau `$state.Job=$null`; (c) outer catch và catch của bước hoàn tất phân nhánh theo `$detached`/`ReceiveCount`, không theo `$phase`; (d) nhánh `ReceiveCount≥1` không gán `ReceiveOutcome`/`Orphan`, không gọi Receive/`Dispose`/`EndInvoke`. Phủ cả nhánh `ReceiveCount=0` trong catch của bước hoàn tất (không có runtime test riêng) | PS 5.1 AST (Founder) hoặc PS 7 parser (Lead) + review | Sau P5 |
 
 ## 7. CI / workflow check (7)
 
@@ -188,9 +190,11 @@ Bước của workflow `Windows WPF validation` trên đúng head implementation
 
 | Loại | Số |
 |---|---|
-| Runtime process test | 31 (red 30 × 3 = 90 process; green 31 × 3 = 93 process) |
-| Static check | 7 |
+| Runtime process test | 32 (red 30 × 3 = 90 process; green 32 × 3 = 96 process) |
+| Static check | 8 |
 | CI / workflow check | 7 |
-| **Tổng kiểm tra có ID** | **45** |
+| **Tổng kiểm tra có ID** | **47** |
 
 Ghi chú: sáu test hồi quy số 04–09 của Rev 01 (tiền tố RG) được tách lại: số 04 → CI-02, 05 → CI-03, 06 → CI-05, 07 → CI-06, 08 → CI-01, 09 → ST-07. `CI-04` (`Test-Defaults.ps1`) và `CI-07` (build) là mục mới được liệt kê.
+
+Rev 03: test số 27 của Rev 02 (RC-NS) được tách thành SC-07a (`ReceiveCount=0`) và SC-07b (`ReceiveCount=1`); SC-08 và RG-01…RG-03 đánh số lại 29–32. Thêm ST-08.

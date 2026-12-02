@@ -75,7 +75,7 @@ n_rt, n_st, n_ci = len(runtime), len(static), len(ci)
 n_na = sum(1 for k, _ in row_class.values() if k == "N/A")
 red, green = (n_rt - n_na) * 3, n_rt * 3
 print(f"runtime={n_rt} static={n_st} ci={n_ci} total={n_rt + n_st + n_ci} red={n_rt - n_na}x3={red} green={n_rt}x3={green}")
-expect = {"runtime": 31, "static": 7, "ci": 7}
+expect = {"runtime": 32, "static": 8, "ci": 7}
 for k, v in (("runtime", n_rt), ("static", n_st), ("ci", n_ci)):
     if v != expect[k]:
         fail(f"{k} count {v} != {expect[k]}")
@@ -89,11 +89,15 @@ for key in ("test", "acc", "plan", "readme"):
             fail(f"{DOCS[key]}: process count {m.group(1)} not in ({red}, {green})")
 
 # 3. Every referenced test ID exists (prefix RV04- optional).
+# Retired IDs (renamed in a later revision) may appear only on a line that names the revision they belong to.
+RETIRED = {"SC-07": "Rev 02"}
 for key, text in TEXT.items():
-    for tid in sorted(set(re.findall(r"\b(" + ID_RE + r"|ST-\d{2}|CI-\d{2})\b", text))):
-        if tid.startswith("RC-") and not re.match(r"RC-\d{2}$", tid):
-            continue
-        if tid not in defined:
+    for line in text.splitlines():
+        for tid in sorted(set(re.findall(r"\b(" + ID_RE + r"|ST-\d{2}|CI-\d{2})\b", line))):
+            if tid in defined:
+                continue
+            if tid in RETIRED and RETIRED[tid] in line:
+                continue
             fail(f"{DOCS[key]}: undefined test ID {tid}")
 
 # 4. Assertions.
@@ -181,6 +185,37 @@ if set(ds) != {f"D-{i}" for i in range(1, 10)}:
     fail(f"spec decisions {sorted(ds)} != D-1..D-9")
 if ds != dr:
     fail(f"decision status differs: spec {ds} vs README {dr}")
+
+# 10. Rev 03 blocker RC-NS / RC-CE: both outer-catch branches are specified and tested.
+def test_row(tid):
+    m = re.search(r"^\| \d+ \| RV04-" + re.escape(tid) + r" \|.*$", TEXT["test"], re.M)
+    return [c.strip() for c in m.group(0).strip().strip("|").split("|")] if m else None
+
+for tid, receive, must in (("SC-07a", "**0**", ("NotStarted", "Held", "Unresolved")),
+                           ("SC-07b", "1", ("Succeeded", "OwnerCompleted", "`$null`"))):
+    cells = test_row(tid)
+    if not cells:
+        fail(f"TEST-MATRIX: no row {tid}")
+        continue
+    if cells[-2] != receive:
+        fail(f"{tid}: Receive column {cells[-2]!r} != {receive!r}")
+    for word in must:
+        if word not in cells[-1]:
+            fail(f"{tid}: expected-after-fix lacks {word!r}")
+sketch = "\n".join(re.findall(r"^```[a-z]*\n(.*?)^```", section(TEXT["spec"], "## 6."), re.M | re.S))  # code blocks only
+if "$phase -in" in sketch:
+    fail("spec §6: outer catch still branches on $phase")
+for needle in ("$state.Job=$null;$detached=$true", "$s.ReceiveCount -eq 0", "if ReceiveCount -eq 0:"):
+    if needle not in sketch:
+        fail(f"spec §6: missing {needle!r}")
+lines = [l.strip() for l in sketch.splitlines() if l.strip()]
+idx = [i for i, l in enumerate(lines) if l.startswith("$r = @(Receive-DeployWork $job)")]
+if len(idx) != 1 or not lines[idx[0] - 1].startswith("ReceiveCount = 1"):
+    fail("spec §6: ReceiveCount = 1 is not the statement immediately before the single Receive call")
+for rq in ("RQ-14", "RQ-15", "RQ-17", "RQ-18"):
+    m = re.search(r"^\| " + rq + r" \| ([^|]+) \|", trace, re.M)
+    if not m or not {"SC-07a", "SC-07b"} <= set(re.findall(ID_RE, m.group(1))):
+        fail(f"{rq}: trace does not cover both SC-07a and SC-07b")
 
 for f in findings:
     print("FINDING:", f)

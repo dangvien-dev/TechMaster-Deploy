@@ -1,6 +1,6 @@
 # RV04 — Implementation plan
 
-**Trạng thái: DRAFT — Revision 02.** Không thực hiện bước nào ở đây trước khi có G0-1 (Architect duyệt spec) và G0-2 (chỉ thị triển khai của Founder). Gate 0 chưa mở. Xem [RV04-ACCEPTANCE](RV04-ACCEPTANCE.md) §1.
+**Trạng thái: DRAFT — Revision 03.** Không thực hiện bước nào ở đây trước khi có G0-1 (Architect duyệt spec) và G0-2 (chỉ thị triển khai của Founder). Gate 0 chưa mở. Xem [RV04-ACCEPTANCE](RV04-ACCEPTANCE.md) §1.
 
 ## 1. Nguyên tắc
 
@@ -16,15 +16,15 @@
 | # | Bước | Kiểm tra liên quan | Đầu ra | Ai | Cổng |
 |---|---|---|---|---|---|
 | P1 | Tạo nhánh implementation từ main mới nhất; ghi base SHA và SHA-256 `Defaults.UI.ps1`/`Wpf.Runtime.ps1` | — | `environment` | Lead | G0-2 |
-| P2 | Viết `Harness-RV04.ps1` + `Run-RV04.ps1` dưới `_architect/LAN-01-RV04-G03/`, dựa trên harness G-03. (a) Anchor AST, fail-closed. (b) 31 runtime test theo [TEST-MATRIX §5](RV04-TEST-MATRIX.md#5-danh-sách-runtime-process-test-31-test). (c) Proxy work (`Async`, `Pipeline`, `Space` kèm `RunspaceStateInfo`) và proxy timer, gọi `Receive-DeployWork` production không sửa. (d) Assertion A01–A23 và lớp baseline. (e) stdout/stderr + `SHA256SUMS.txt` toàn gói. Không sửa harness G-03 gốc | ST-01 | Script + TEST-PLAN có tiêu chí ghi trước khi chạy | Lead | — |
+| P2 | Viết `Harness-RV04.ps1` + `Run-RV04.ps1` dưới `_architect/LAN-01-RV04-G03/`, dựa trên harness G-03. (a) Anchor AST, fail-closed. (b) 32 runtime test theo [TEST-MATRIX §5](RV04-TEST-MATRIX.md#5-danh-sách-runtime-process-test-32-test). (c) Proxy work (`Async`, `Pipeline`, `Space` kèm `RunspaceStateInfo`) và proxy timer, gọi `Receive-DeployWork` production không sửa. (d) Assertion A01–A23 và lớp baseline. (e) stdout/stderr + `SHA256SUMS.txt` toàn gói. Không sửa harness G-03 gốc | ST-01 | Script + TEST-PLAN có tiêu chí ghi trước khi chạy | Lead | — |
 | P3 | Architect review tĩnh harness: synthetic worker/proxy, không side effect, production read-only, điểm tiêm đúng danh sách | ST-06 | Ghi nhận review | Architect | Trước P4 |
 | P4 | **Red run trên baseline** (Founder, Windows thật): 30 test × 3 = **90 process** | ST-01, ST-06; G0-3 | Gói `Evidence/red-<UTC>/` | Founder chạy, Lead đối chiếu | G0-3 |
-| P5 | Sửa `App/Defaults.UI.ps1` theo spec §2.4–§4, §6: hàm trợ giúp private; tick có pha và outer guard; IN-FLIGHT/FINAL bọc riêng; Detach → Stop (chính sách §3.2) → Receive; `ReceiveOutcome`, `CleanupState` (probe chỉ-đọc), `Orphan`; Enable từng control. UTF-8 BOM + LF | — | Commit implementation | Lead | Sau P4 đạt G0-3 |
-| P6 | Kiểm tĩnh sau sửa | ST-02, ST-03, ST-04, ST-05; ST-07 (Founder, PS 5.1); ST-01 lại trên code mới | Log | Lead / Founder | — |
+| P5 | Sửa `App/Defaults.UI.ps1` theo spec §2.4–§4, §6: hàm trợ giúp private; tick có pha và outer guard; IN-FLIGHT/FINAL bọc riêng; Detach (`$detached` sau lệnh gán) → Stop (chính sách §3.2) → Receive (`ReceiveCount=1` ngay trước lời gọi); outer catch phân nhánh theo `$detached`/`ReceiveCount`; `ReceiveOutcome`, `CleanupState` (probe chỉ-đọc), `Orphan`; Enable từng control. UTF-8 BOM + LF | — | Commit implementation | Lead | Sau P4 đạt G0-3 |
+| P6 | Kiểm tĩnh sau sửa | ST-02, ST-03, ST-04, ST-05, ST-08; ST-07 (Founder, PS 5.1); ST-01 lại trên code mới | Log | Lead / Founder | — |
 | P7 | Test tick trong CI: **không làm** khi D-4 còn OPEN | — | — | — | D-4 |
 | P8 | `App/Build-UpdateIndex.ps1` cập nhật `update-source.json`. `version.txt`/`CHANGELOG.md`/`PROGRESS.md` **chỉ** khi Founder phê duyệt riêng (D-5) | ST-03 | Commit index | Lead | D-5 |
 | P9 | Push, Draft PR; CI trên head, ghi run ID + SHA. CI không phải bằng chứng runtime | CI-01…CI-07 | Run ID + SHA | Lead | — |
-| P10 | **Green run** (Founder, Windows thật) trên đúng execution commit: 31 test × 3 = **93 process** | ST-06 | Gói `Evidence/green-<UTC>/` | Founder chạy, Lead đối chiếu | — |
+| P10 | **Green run** (Founder, Windows thật) trên đúng execution commit: 32 test × 3 = **96 process** | ST-06 | Gói `Evidence/green-<UTC>/` | Founder chạy, Lead đối chiếu | — |
 | P11 | Báo cáo: Finding Resolution Matrix G-03 / L157 **tách riêng**; bảng RC với `ReceiveOutcome`/`CleanupState` quan sát được; residual O-3/R-STOP; coverage matrix (PR-LAN-004); recurrence; site map; manifest | — | Hồ sơ | Lead | — |
 | P12 | Architect review độc lập trên đúng head; quyết định G-03 / L157 | — | Review | Architect | Không tự đóng |
 
@@ -53,7 +53,8 @@ powershell -NoProfile -Command "Get-FileHash -Algorithm SHA256 .\rv04-evidence.z
 | Rủi ro | Giảm thiểu |
 |---|---|
 | Outer guard che lỗi thật | RQ-13/RQ-14; ST-02; A15 |
-| Receive hai lần hoặc không lần nào | A02/A20; SC-05a/b, SC-06, SC-07; ST-04 |
+| Receive hai lần hoặc không lần nào | A02/A20; SC-05a/b, SC-06, SC-07a, SC-07b; ST-04 |
+| Outer catch phân loại sai RC-NS vì dựa vào `$phase` (blocker Rev 02) | Marker `$detached`/`ReceiveCount` (spec §2.4, §3.1); SC-07a, SC-07b; ST-08; A17, A19–A21 |
 | Tuyên bố cleanup sai | RQ-15/RQ-17; A18/A21; RC-02…RC-07 |
 | Double-dispose | RQ-06; A20; ST-04 |
 | Retry Stop vô hạn | RQ-16 (tối đa 4 lần thử, terminal `Failed`); A22; ST-05 |
@@ -73,9 +74,9 @@ Implementation là một commit trên `App/Defaults.UI.ps1` (cộng index). Hoà
 
 | Hạng mục | Số |
 |---|---|
-| Runtime process test | 31 |
+| Runtime process test | 32 |
 | Red run | 30 test × 3 = 90 process |
-| Green run | 31 test × 3 = 93 process |
-| Static check | 7 (ST-01…ST-07) |
+| Green run | 32 test × 3 = 96 process |
+| Static check | 8 (ST-01…ST-08) |
 | CI / workflow check | 7 (CI-01…CI-07) |
 | Diff production dự kiến | 80–130 dòng trong một tệp |

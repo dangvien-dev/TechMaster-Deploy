@@ -1,6 +1,6 @@
 # RV04 — Acceptance criteria
 
-**Trạng thái: DRAFT — Revision 02, chờ Architect review.**
+**Trạng thái: DRAFT — Revision 03, chờ Architect review.**
 
 - Không tiêu chí nào tự động đóng G-03. Chỉ Architect đóng G-03, sau review độc lập trên đúng head.
 - L157 không được ghi runtime-confirmed cho tới khi có kết quả FN-* thực tế.
@@ -25,7 +25,7 @@ Spec: [RV04-REMEDIATION-SPEC](RV04-REMEDIATION-SPEC.md) · Test: [RV04-TEST-MATR
 | RED-B source-predicted tái hiện | FN-01, FN-02, FN-03, FN-04, FN-05, FN-06, SC-02, SC-03, SC-04, SC-05a, SC-05b, SC-06, SC-08 | Tái hiện đúng hành vi lỗi, 3/3. Kết quả ghi là "quan sát lần đầu tại G0-3", không ghi ngược thành runtime-confirmed trước đó |
 | GUARD PASS | IF-01, RC-01, RG-01, RG-02, RG-03 | PASS các assertion ở cột "Kỳ vọng baseline", 3/3 |
 | GUARD+RED-I: phần GUARD PASS | RC-02, RC-03, RC-04, RC-05, RC-06, RC-07, SC-01 | Phần GUARD PASS 3/3. Phần RED-I (A17–A23) FAIL do thiếu field và **không** được tính là tái hiện lỗi |
-| N/A | SC-07 | Không chạy |
+| N/A | SC-07a, SC-07b | Không chạy |
 | Static trước red run | ST-01, ST-06 | PASS |
 
 ## 2. Tiêu chí nghiệm thu implementation
@@ -38,7 +38,7 @@ Spec: [RV04-REMEDIATION-SPEC](RV04-REMEDIATION-SPEC.md) · Test: [RV04-TEST-MATR
 | AC-04 | IN-FLIGHT: IF-01…IF-06 PASS 3/3 | Runtime | EXECUTION_VERIFIED trên Windows thật |
 | AC-05 | FINAL: FN-01…FN-06 PASS 3/3, báo cáo **tách riêng** khỏi AC-04 | Runtime | EXECUTION_VERIFIED |
 | AC-06 | Receive/cleanup: RC-01…RC-07 PASS 3/3; `ReceiveOutcome`, `CleanupState` đúng spec §2.4 | Runtime | EXECUTION_VERIFIED |
-| AC-07 | Outer guard / reporter / thứ cấp: SC-01…SC-04, SC-06, SC-07, SC-08 PASS 3/3; SC-06 chứng minh polling tiếp tục trước detach; SC-07 chứng minh không Receive sau detach | Runtime | EXECUTION_VERIFIED |
+| AC-07 | Outer guard / reporter / thứ cấp: SC-01…SC-04, SC-06, SC-07a, SC-07b, SC-08 PASS 3/3; SC-06 chứng minh polling tiếp tục trước detach; SC-07a chứng minh nhánh `ReceiveCount=0` ghi `NotStarted`/`Unresolved`/`Orphan` Held và mở control; SC-07b chứng minh nhánh `ReceiveCount=1` không gọi lại Receive, không dispose, không ghi đè `ReceiveOutcome`/`CleanupState`; ST-08 PASS | Runtime + static | EXECUTION_VERIFIED + SOURCE_VERIFIED |
 | AC-08 | Không Dispatcher unhandled exception (A01) ở mọi runtime test | Runtime | EXECUTION_VERIFIED |
 | AC-09 | Receive đúng số lần; không Receive sau detach; không Dispose/EndInvoke ngoài owner (A02, A05, A20); ST-04 PASS | Runtime + static | EXECUTION_VERIFIED + SOURCE_VERIFIED |
 | AC-10 | Cleanup theo owner: worker thật và Receive trả về bình thường → Pipeline disposed + Runspace `Closed` quan sát (A03, A04); proxy → bộ đếm đúng | Runtime | EXECUTION_VERIFIED |
@@ -55,12 +55,13 @@ Spec: [RV04-REMEDIATION-SPEC](RV04-REMEDIATION-SPEC.md) · Test: [RV04-TEST-MATR
 | AC-21 | Assertion không bị nới so với bản Architect duyệt: ST-06 PASS trước mỗi lượt | Static | SOURCE_VERIFIED |
 | AC-22 | Gate G0-3 đạt theo §1 | Runtime red | EXECUTION_VERIFIED |
 | AC-23 | Chính sách Stop: SC-05a, SC-05b PASS 3/3 (A22, A23); Close được khi Stop liên tục lỗi (A07 ở SC-05b); ST-05 PASS | Runtime + static | EXECUTION_VERIFIED |
-| AC-24 | `CleanupState` và vòng đời `Orphan` đúng (A19, A21) ở RC-01…RC-07, SC-07 | Runtime | EXECUTION_VERIFIED |
+| AC-24 | `CleanupState` và vòng đời `Orphan` đúng (A19, A21) ở RC-01…RC-07, SC-07a, SC-07b | Runtime | EXECUTION_VERIFIED |
 
 ## 3. Điều kiện FAIL (bất kỳ điều kiện nào → RETURN FOR REVISION)
 
 - Bất kỳ `dispatcher-unhandled` nào từ tick Defaults.
 - Receive khác số lần kỳ vọng; Receive sau detach; Dispose/EndInvoke từ ngoài `Receive-DeployWork`.
+- Outer catch phân nhánh theo `$phase` thay vì `$detached`/`ReceiveCount`; `NotStarted` khi `ReceiveCount=1`; outer catch ghi đè `ReceiveOutcome`/`CleanupState`/`Orphan` khi `ReceiveCount=1`.
 - `CleanupState=OwnerCompleted` khi Receive không trả về bình thường; bất kỳ notice/field nào nói cleanup đã xác nhận.
 - `Orphan` bị dispose, bị retry, hoặc chặn `Closing`.
 - Lời gọi `Stop()` từ tick > 4 trong một job; còn lời gọi `Stop()`, fault mới hoặc thay đổi UI sau `StopState=Failed`; lỗi Stop làm đổi `Status`/`CleanupStatus`.
@@ -91,7 +92,7 @@ Phase Gate giữ **HOLD**. RV04 không mở B01, không mở Gate 0 và không �
 | RQ-02 | IF-02, IF-03, IF-04, IF-05, IF-06 | A13 | AC-04, AC-11 |
 | RQ-03 | IF-02…IF-06, FN-01…FN-06, SC-04 | A10 | AC-14 |
 | RQ-04 | IF-04 (và A13 ở IF-02, IF-03) | A10, A13 | AC-04, AC-14 |
-| RQ-05 | Mọi runtime test; SC-05a, SC-05b, SC-06, SC-07 | A02, A05, A20 | AC-07, AC-09 |
+| RQ-05 | Mọi runtime test; SC-05a, SC-05b, SC-06, SC-07a, SC-07b | A02, A05, A20 | AC-07, AC-09 |
 | RQ-06 | Mọi runtime test; RC-02…RC-07; ST-04 | A03, A04, A20 | AC-06, AC-09, AC-10 |
 | RQ-07 | FN-01…FN-06 | A09, A11 | AC-05, AC-13 |
 | RQ-08 | RC-03…RC-07, SC-01, SC-02, SC-08 | A08, A12, A15 | AC-06, AC-07 |
@@ -100,8 +101,8 @@ Phase Gate giữ **HOLD**. RV04 không mở B01, không mở Gate 0 và không �
 | RQ-11 | Mọi runtime test; SC-05b | A05, A07 | AC-12, AC-23 |
 | RQ-12 | IF-01, RC-01, RG-01, RG-02, RG-03 | A09, A14 | AC-13, AC-16 |
 | RQ-13 | SC-02, SC-03, SC-04, SC-06, SC-08; ST-02 | A15 | AC-03, AC-14 |
-| RQ-14 | SC-06, SC-07 | A15, A19 | AC-07 |
-| RQ-15 | RC-01…RC-07, SC-01, SC-07 | A17, A18 | AC-06, AC-15 |
+| RQ-14 | SC-06, SC-07a, SC-07b; ST-08 | A15, A17, A19, A20, A21 | AC-07 |
+| RQ-15 | RC-01…RC-07, SC-01, SC-07a, SC-07b; ST-08 | A17, A18 | AC-06, AC-07, AC-15 |
 | RQ-16 | SC-05a, SC-05b; ST-05 | A22, A23 | AC-23 |
-| RQ-17 | RC-01…RC-07, SC-07 | A18, A21 | AC-15, AC-24 |
-| RQ-18 | RC-02, SC-07 (Held); mọi runtime test còn lại (`$null`) | A19 | AC-24 |
+| RQ-17 | RC-01…RC-07, SC-07a, SC-07b | A18, A21 | AC-15, AC-24 |
+| RQ-18 | RC-02, SC-07a (Held); SC-07b và mọi runtime test còn lại (`$null`) | A19 | AC-24 |
