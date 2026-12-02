@@ -1,14 +1,16 @@
 """Generate R5 ledgers from pinned Git blobs without executing product code.
 
-R5 changes against R4 (Architect directive LAN-01 / RV01-B00-R5, F-01/F-02/G-03):
+R5 changes against R4 (Architect directive LAN-01 / RV01-B00-R5, F-01/F-02/G-03/O-01):
 - the shared-view rule for Set-DeployDefaultsView (Defaults.UI.ps1 L13-26) is
   evaluated before the Apps exception, so L15-19 incl. Test-DeployDefaultAppChoice
   are CORE_DEPENDENCY;
-- sites inside Open-DeployDefaultAppSettings are classified by caller: the body is
-  OUT_OF_SCOPE only after its production call sites are proven to be the Apps branch;
-- every call site of the Defaults Apps helpers is written to AppsCallSites.tsv;
-- invariants fail the run if Candidates contradict SharedViewEdges or the Apps
-  exclusion again;
+- F-02: callers of the Defaults Apps helpers come from the PowerShell AST of every baseline
+  .ps1 (Extract-Callers.ps1), production/test from the CI-checked manifest Source-Roles.tsv
+  (never from file names), dynamic/alias/string sites from a reviewed table (Caller-Review.tsv).
+  The Open-DeployDefaultAppSettings body is OUT_OF_SCOPE only with verdict PROVEN_APPS_ONLY;
+  BLOCKER/UNVERIFIED stops the run after AppsCallSites.tsv is written (callers.py);
+- invariants fail the run if Candidates contradict SharedViewEdges, Scope, the Apps
+  exclusion or the decision table in Dependency-Boundary-Matrix.md (F-01 consistency);
 - the L150 Cleanup error path records the source anchors for G-03;
 - O-01: top-level window setup at L132/L184/L185/L190 is CORE, the Apps
   click-handler bodies on those lines stay OUT_OF_SCOPE.
@@ -19,12 +21,16 @@ import argparse
 from collections import Counter, defaultdict
 import csv
 import importlib.util
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import callers  # noqa: E402  (R5 F-02 classification, pure Python)
 R3 = HERE.with_name("LAN-01-RV01-B00-R3")
 BASE = "47e60088296aad8634c5867e7dbd0b516169dad6"
 GROUPS = {"CORE_DEPENDENCY", "BOOTSTRAP_DEPENDENCY", "CONTRACT_DEPENDENCY", "OUT_OF_SCOPE"}
@@ -153,11 +159,50 @@ def require_anchors(path, source, anchors):
             raise ValueError(f"Evidence anchor changed: {path}:{line}")
 
 
-def apps_call_sites(engine, scope, candidates):
-    """List every baseline site of the Defaults Apps helpers and prove the F-02 caller set."""
+def baseline_scripts(engine):
+    """Every .ps1 blob in the audit baseline tree (the caller search space for F-02)."""
+    tree = {}
+    for line in engine.git("ls-tree", "-r", BASE).decode("utf-8").splitlines():
+        meta, path = line.split("\t", 1)
+        if path.endswith(".ps1"):
+            tree[path] = meta.split()[2]
+    return tree
+
+
+def extract_callers(engine, tree, pwsh, extractor=None):
+    """Run Extract-Callers.ps1 (PowerShell AST + tokens) over materialized baseline blobs."""
+    with tempfile.TemporaryDirectory(prefix="lan-r5-callers-") as directory:
+        root = Path(directory) / "tree"
+        for path, blob in tree.items():
+            item = root / path
+            item.parent.mkdir(parents=True, exist_ok=True)
+            item.write_bytes(engine.git("cat-file", "blob", blob))
+        return run_extractor(root, pwsh, directory, extractor)
+
+
+def run_extractor(root, pwsh, scratch, extractor=None):
+    env = os.environ.copy()
+    for setting in ("XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"):
+        env[setting] = str(Path(scratch) / setting)
+    env["POWERSHELL_TELEMETRY_OPTOUT"] = "1"
+    output = subprocess.check_output([
+        pwsh, "-NoLogo", "-NoProfile", "-NonInteractive", "-File",
+        str(extractor or HERE / "Extract-Callers.ps1"), "-Root", str(root), "-Helper", ",".join(APPS_HELPERS),
+    ], env=env)
+    records = json.loads(output)
+    for record in records:
+        record["line"], record["column"] = int(record["line"]), int(record["column"])
+        for key in ("caller", "context", "helper", "operand", "text"):
+            record[key] = record.get(key) or ""
+    return sorted(records, key=lambda r: (r["file"], r["line"], r["column"], r["kind"], r["helper"]))
+
+
+def apps_call_sites(engine, scope, candidates, pwsh):
+    """F-02: AST caller inventory for the Defaults Apps helpers over the whole baseline tree."""
     ui = source_lines(engine, scope, UI)
     require_anchors(UI, ui, {
         67: "[ValidateSet('Inspect','Printer','Browser','Pdf','Cleanup')][string]$Action",
+        95: "$state.Job=Start-DeployWork @'",
         100: "if($action -ne 'Inspect'){",
         103: "elseif($action -eq 'Cleanup'){Remove-DeployOfflinePrinters",
         132: "$Window.FindName('DefaultsSettings').Visibility=if($Mode -ceq 'Apps')",
@@ -172,30 +217,37 @@ def apps_call_sites(engine, scope, candidates):
            for text in ui) != 2:
         raise ValueError("Browser/Pdf task triggers changed; re-verify the Apps-only branch")
 
-    boundary = {(row["file"], row["line"], row["callee"]): row["boundary"] for row in candidates
-                if row["kind"] in {"command", "definition"}}
-    sites = []
-    for helper in APPS_HELPERS:
-        hits = engine.git("grep", "-n", "-w", "-F", helper, BASE).decode("utf-8").splitlines()
-        for hit in hits:
-            _, path, line, text = hit.split(":", 3)
-            line = int(line)
-            defining = text.lstrip().startswith("function " + helper)
-            fixture = Path(path).name.startswith("Test-")
-            kind = "test-fixture" if fixture else "definition" if defining else "production-call"
-            ledger = boundary.get((path, line, helper), "")
-            if kind == "production-call" and not ledger:
-                raise ValueError(f"Production call site missing from Candidates: {path}:{line} {helper}")
-            blob = engine.git("rev-parse", f"{BASE}:{path}").decode().strip()
-            sites.append(dict(helper=helper, file=path, line=line, blob=blob, site=kind,
-                              boundary=ledger or "N/A",
-                              note="Ledger boundary of this site." if ledger else
-                              "Windows fixture caller; evidence only, not a product dependency."))
-    production = {(row["file"], row["line"]) for row in sites
-                  if row["helper"] == APPS_ONLY_FUNCTION and row["site"] == "production-call"}
-    if production != {(UI, 103)}:
-        raise ValueError(f"BLOCKER: {APPS_ONLY_FUNCTION} has callers outside the Apps branch: {sorted(production)}")
-    return sorted(sites, key=lambda row: (row["helper"], row["file"], row["line"]))
+    tree = baseline_scripts(engine)
+    workflow = engine.git("show", f"{BASE}:{callers.WORKFLOW}").decode("utf-8-sig")
+    roles, support = callers.load_roles(read(HERE / "Source-Roles.tsv"), tree, workflow)
+    records = extract_callers(engine, tree, pwsh)
+    edges, _ = callers.load_graph(records, engine.LATE_IMPORTS, tree, roles)
+    for path in support:  # test-support files must be loaded by tests only
+        loaders = {source for source, targets in edges.items() if path in targets}
+        if not loaders or any(roles[source] != "TEST" for source in loaders):
+            raise ValueError(f"test-support role not proven by the load graph: {path}")
+    boundaries = {(row["file"], row["line"], row["callee"]): row["boundary"] for row in candidates
+                  if row["kind"] in {"command", "invoke", "dot-source"}}
+    rows, verdict = callers.classify(
+        records, roles, tree, APPS_HELPERS, APPS_ONLY_FUNCTION, {(UI, 103)}, engine.LATE_IMPORTS,
+        callers.load_reviews(read(HERE / "Caller-Review.tsv")), boundaries)
+
+    # Two independent AST passes must agree on helper calls inside the B00 AST scope.
+    ast_files = {path for path, row in scope.items() if row["method"] == "AST"}
+    from_candidates = {(row["file"], row["line"], row["callee"]) for row in candidates
+                       if row["kind"] in {"command", "invoke", "dot-source"} and row["callee"] in APPS_HELPERS}
+    from_callers = {(row["file"], row["line"], row["helper"]) for row in rows
+                    if row["syntax"] in callers.CALL_KINDS and row["file"] in ast_files}
+    if from_candidates != from_callers:
+        raise ValueError(f"Caller inventory disagrees with Candidates: {sorted(from_candidates ^ from_callers)}")
+    for row in rows:
+        if (row["classification"] in {"PRODUCTION_CALLER", "APPS_BRANCH_CALLER"} and row["file"] in ast_files
+                and row["boundary"] == "NOT_IN_B00_SCOPE"):
+            raise ValueError(f"Production call site missing from Candidates: {row['file']}:{row['line']}")
+    apps = [row for row in rows if row["classification"] == "APPS_BRANCH_CALLER"]
+    if verdict == "PROVEN_APPS_ONLY" and any(row["context"] != "worker:95" for row in apps):
+        raise ValueError("Apps branch caller is not inside the Defaults worker literal at L95")
+    return rows, verdict
 
 
 def check_invariants(candidates):
@@ -213,6 +265,64 @@ def check_invariants(candidates):
             raise ValueError(f"F-02 recurrence: Apps-only body site not OUT_OF_SCOPE: {site(row)}")
         if row["file"] == UI and row["callee"] == APPS_ONLY_FUNCTION and row["boundary"] != "OUT_OF_SCOPE":
             raise ValueError(f"F-02 recurrence: Apps-only call site not OUT_OF_SCOPE: {site(row)}")
+
+
+# F-01 / O-01 decisions as data. One source drives the Candidates check and the matrix check, so
+# Scope, Candidates, SharedViewEdges and Dependency-Boundary-Matrix.md cannot drift apart again.
+# expect: exact boundary, or "IN_SCOPE" (any group except OUT_OF_SCOPE: contract/native sites stay in scope).
+DECISIONS = (
+    ("`Defaults.UI.ps1` L13–26 (gồm L15–19)", "CORE_DEPENDENCY", "CORE_DEPENDENCY", None,
+     lambda r: r["file"] == UI and 13 <= r["line"] <= 26),
+    ("`Test-DeployDefaultAppChoice` site L168", "OUT_OF_SCOPE", "OUT_OF_SCOPE", 1,
+     lambda r: r["file"] == UI and r["line"] == 168 and r["callee"] == "Test-DeployDefaultAppChoice"),
+    ("`Open-DeployDefaultAppSettings` thân L95–106 và call site UI L103", "OUT_OF_SCOPE", "OUT_OF_SCOPE", 9,
+     lambda r: (r["file"] == CORE_FILE and r["caller"] == APPS_ONLY_FUNCTION)
+     or (r["file"] == UI and r["callee"] == APPS_ONLY_FUNCTION)),
+    ("`Get-DeployRegisteredDefaultApps` thân L29–61", "CORE_DEPENDENCY", "IN_SCOPE", None,
+     lambda r: r["file"] == CORE_FILE and 29 <= r["line"] <= 61),
+    ("`Get-DeployCurrentAssociation` L63–66, `Get-DeployAssociationLabel` L80–86", "CORE_DEPENDENCY", "IN_SCOPE", None,
+     lambda r: r["file"] == CORE_FILE and (63 <= r["line"] <= 66 or 80 <= r["line"] <= 86)),
+    ("L132 `$Window::FindName` (`DefaultsSettings`.Visibility)", "CORE_DEPENDENCY", "CORE_DEPENDENCY", 1,
+     lambda r: r["file"] == UI and r["line"] == 132 and not r["context"]),
+    ("L184, L185, L190 `$window::FindName` và `…::Add_Click` (6 site)", "CORE_DEPENDENCY", "CORE_DEPENDENCY", 6,
+     lambda r: r["file"] == UI and r["line"] in {184, 185, 190} and not r["context"]),
+    ("`scriptblock:184/185`: `Start-DeployDefaultsTask` … `'Browser'`/`'Pdf'`, `[Windows.Window]::GetWindow` (4 site)",
+     "OUT_OF_SCOPE", "OUT_OF_SCOPE", 4,
+     lambda r: r["file"] == UI and r["context"] in {"scriptblock:184", "scriptblock:185"}),
+    ("`scriptblock:190`: `Start-Process 'ms-settings:defaultapps'` (1 site)", "OUT_OF_SCOPE", "OUT_OF_SCOPE", 1,
+     lambda r: r["file"] == UI and r["context"] == "scriptblock:190"),
+)
+
+
+def line_set(spec):
+    lines = set()
+    for part in str(spec).split(","):
+        start, _, end = part.partition("-")
+        lines.update(range(int(start), int(end or start) + 1))
+    return lines
+
+
+def check_consistency(scope, candidates, shared, matrix_text):
+    """F-01: Scope, Candidates, SharedViewEdges and the Boundary Matrix must state the same boundary."""
+    mapped = [row for row in candidates if row["boundary"] != "N/A"]
+    for label, written, expect, count, select in DECISIONS:
+        rows = [row for row in mapped if select(row)]
+        if not rows or (count is not None and len(rows) != count):
+            raise ValueError(f"Decision selects {len(rows)} sites, expected {count or '>0'}: {label}")
+        wrong = [site(row) for row in rows if (row["boundary"] == "OUT_OF_SCOPE") == (expect != "OUT_OF_SCOPE")
+                 or (expect not in {"IN_SCOPE", "OUT_OF_SCOPE"} and row["boundary"] != expect)]
+        if wrong:
+            raise ValueError(f"Candidates contradict decision '{label}': {wrong[:3]}")
+        if f"| {label} | {written} |" not in matrix_text:
+            raise ValueError(f"Dependency-Boundary-Matrix.md does not state decision: | {label} | {written} |")
+    for edge in shared:
+        if edge["blob"] != scope[edge["file"]]["blob"] or scope[edge["file"]]["boundary"] != edge["boundary"]:
+            raise ValueError(f"SharedViewEdges and Scope disagree for {edge['file']}:{edge['lines']}")
+        lines = line_set(edge["lines"])
+        wrong = [site(row) for row in mapped if row["file"] == edge["file"] and row["line"] in lines
+                 and row["boundary"] != edge["boundary"]]
+        if wrong:
+            raise ValueError(f"Candidates contradict SharedViewEdges {edge['lines']}: {wrong[:3]}")
 
 
 def shared_view_edges(engine, scope, candidates):
@@ -388,9 +498,18 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     check_invariants(result)
     shared = shared_view_edges(engine, scope, result)
-    apps = apps_call_sites(engine, scope, result)
+    check_consistency(scope, result, shared, (HERE / "Dependency-Boundary-Matrix.md").read_text(encoding="utf-8"))
+    apps, verdict = apps_call_sites(engine, scope, result, args.pwsh)
+    # The caller inventory is written first so a BLOCKER/UNVERIFIED run still leaves its evidence.
+    engine.write_table(args.output / "AppsCallSites.tsv", callers.FIELDS, apps)
+    print("F-02 caller sites:", len(apps), Counter((row["classification"], row["status"]) for row in apps))
+    print("F-02 verdict:", verdict)
+    if verdict != "PROVEN_APPS_ONLY":
+        open_rows = [f"{row['file']}:{row['line']}:{row['column']} {row['syntax']} {row['status']}"
+                     for row in apps if row["status"] != "VERIFIED"]
+        raise SystemExit(f"{verdict}: {APPS_ONLY_FUNCTION} body cannot be OUT_OF_SCOPE; "
+                         f"open caller sites ({len(open_rows)}): {open_rows[:20]}")
     engine.write_table(args.output / "SharedViewEdges.tsv", tuple(shared[0]), shared)
-    engine.write_table(args.output / "AppsCallSites.tsv", tuple(apps[0]), apps)
     engine.write_table(args.output / "Candidates.tsv", tuple(result[0]), result)
     engine.write_table(args.output / "NativeBindings.tsv", (*native[0], "boundary", "matrix_section"),
                        [dict(row, boundary="CONTRACT_DEPENDENCY", matrix_section="windows-and-native")
@@ -404,7 +523,6 @@ def main():
     print("Catch child records:", sum("catch:" in row["context"] for row in result))
     print("Native calls:", len(native))
     print("Shared view edges:", len(shared))
-    print("Apps helper sites:", len(apps), Counter((row["helper"], row["site"]) for row in apps))
 
 
 if __name__ == "__main__":
