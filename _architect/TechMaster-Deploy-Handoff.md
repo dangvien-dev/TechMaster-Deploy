@@ -329,3 +329,19 @@ The replacement scope record is DRAFT FOR FOUNDER RATIFICATION, not an execution
 
 **NEXT:** Architect completes exact-source static review of Remediation(5) against the surviving R4 scope and this replacement record. Founder then ratifies or returns the replacement scope. Any later runner review is for an exact immutable revision; runtime execution still requires separate explicit Founder authorization. No runner, fixture builder, supervisor, HSV or product test was run in this batch. No production code was changed.
 
+
+
+---
+
+## Process Reset checkpoint — PR #34 (2026-12-03)
+
+**FOUNDER_CONFIRMED:** Founder selected a project-wide Process Reset for the Architect–Lead Developer–Founder workflow, with process standardization before resuming implementation. This authorizes preparation of a governance proposal; it does not approve the proposal's adoption, amend any existing Founder decision, change agent allocation, or authorize technical work, runner execution, production changes, commit to `main`, or merge.
+
+- **SOURCE_VERIFIED main baseline:** `1b50a026707c017a3aaadfe8709ba1008d1f9144`; `version.txt` = `2.2.31.0`.
+- **Proposal:** [PR #34](https://github.com/dangvien-dev/TechMaster-Deploy/pull/34), branch `architect/process-reset-standard-2026-12-03`. Initial head `80a476c0bae2d1d4e2433812e8885b61c57e8466`; the PR adds `_architect/PROCESS-RESET-PLAN.md` only. The proposal defines intake, scope lock, acceptance contract before implementation, bounded execution, submission evidence, independent exact-head review, Change Requests, Definition of Ready/Done, workstream isolation and rollout metrics.
+- **PR status at checkpoint:** OPEN / Draft; mergeable at last query; not merged. No workflow run was returned for the initial PR head at the time checked; CI is **UNVERIFIED**, not PASS. Recheck CI if the head changes or before any future merge consideration.
+- **Governance effect:** proposal only. Existing `FOUNDER-DECISION-ARCH-SCOPE-01`, `AGENT-GOVERNANCE.md`, `PROCESS_RULES.md`, `PREVENTION_CHECKLIST.md`, `TASK-DIRECTIVE-TEMPLATE.md`, agent roles, and all technical gates remain authoritative and unchanged until Founder adoption and any required follow-up PRs.
+- **Process Reset acceptance remains pending:** Founder review of PR #34 is required. If adopted, Architect will prepare a separate, bounded follow-up PR to integrate approved operational rules into the existing Process Rules, Prevention Checklist and Task Directive Template. Pilot one non-production governance/documentation batch before applying the reset to product implementation.
+- **No technical work resumed:** this checkpoint does not change the canonical technical NEXT or Phase Gate. The current handoff NEXT remains the Architect's independent static review of the R4 Remediation package and its remaining conditions; no runner execution is authorized. PRs #22, #33, #20 and #16 remain separate workstreams and must not be folded into PR #34.
+
+**Evidence labels:** Founder selection = FOUNDER_CONFIRMED; main/version and PR metadata = SOURCE_VERIFIED; CI for PR #34 = UNVERIFIED. No product code, tests, harness, CI workflow or version was changed in this Process Reset batch.
