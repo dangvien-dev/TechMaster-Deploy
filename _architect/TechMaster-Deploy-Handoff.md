@@ -57,6 +57,47 @@
 
 ---
 
+## Architect checkpoint — PR #26 merged / post-merge validation (02/12/2026)
+
+> **HISTORICAL CHECKPOINT — superseded by the PR #29 and PR #32 checkpoints above** (merged into this branch from `main` after PR #26). Its NEXT on R3/R4 provenance is superseded by PR #31; status values below are as of main `8454b2d`.
+
+**Thời điểm kiểm chứng:** 02/12/2026 (Asia/Saigon). Checkpoint này supersedes mọi trạng thái PR #26 trước đó trong phần lịch sử bên dưới.
+
+### Main và merge — SOURCE_VERIFIED
+
+- Repository: `dangvien-dev/TechMaster-Deploy`; default branch: `main`.
+- Main SHA sau PR #26: `8454b2d0f1633b469f4a509c69e213b51831f07e`.
+- `version.txt`: `2.2.31.0` (không thay đổi).
+- PR #26 [docs: record architect audit of open PRs](https://github.com/dangvien-dev/TechMaster-Deploy/pull/26) đã squash-merge tại main SHA nêu trên. PR head được merge: `276dd69ed98febef019204c44760900049b6d3d6`.
+- PR CI #196: SUCCESS trên đúng PR head `276dd69ed98febef019204c44760900049b6d3d6`.
+- Post-merge Windows WPF validation [#197](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46903949448): event `push`, branch `main`, exact SHA `8454b2d0f1633b469f4a509c69e213b51831f07e`, kết quả `completed/success`. Hai job `wpf` và `sync-index` đều SUCCESS; job `wpf` hoàn tất các bước validation và build.
+- Commit #26 thay đổi tài liệu quản trị: `_architect/TechMaster-Deploy-Handoff.md` và `_architect/PR-OPEN-AUDIT-2026-12-02.md`. Không có production code, test/harness, updater hoặc `version.txt` trong diff. Không có test/harness nào được chạy riêng ngoài workflow CI nêu trên.
+
+**Delivery status:** checkpoint này được đề xuất qua [PR #28](https://github.com/dangvien-dev/TechMaster-Deploy/pull/28) trên nhánh `architect/handoff-post-pr26-2026-12-02`. PR #28 OPEN / Ready for review, chưa merge. Workflow #199 (`46905035435`) được tạo trên pre-final head `32e334b6f99b9da264bb38daba787456b2679dc2` và đang PENDING tại thời điểm cập nhật; các commit hiệu chỉnh tài liệu tiếp theo sẽ làm thay đổi head, vì vậy phải xác minh CI trên exact head cuối trước nghiệm thu. Không merge nếu chưa có Founder approval riêng.\n\n### PR inventory — giới hạn bằng chứng
+
+- PR #26 đã đóng/merged; không còn là PR đang mở.
+- Snapshot cuối cùng trước khi PR #26 merge ghi nhận #22, #20 và #16 là các PR còn mở. Các head/CI snapshot cũ được giữ trong mục audit lịch sử; **chưa xác minh lại trạng thái/head/CI của #22, #20, #16 trên main mới `8454b2d0f1633b469f4a509c69e213b51831f07e` trong checkpoint này**. Không coi CI cũ là CI của head mới.
+- NEXT của phiên kế tiếp: truy vấn lại trực tiếp danh sách PR mở; xác minh từng base/head SHA, compare với main, changed paths, reviews và CI đúng head. Chỉ sau đó mới cập nhật disposition/audit cho #22/#20/#16. Không suy luận trạng thái chỉ từ việc branch còn tồn tại.
+
+### Governance và NEXT không đổi
+
+- Phase Gate: **HOLD**.
+- ARCH-02 / RV03-B01-R4: **REJECT**.
+- R5 preparation: **NOT AUTHORIZED**.
+- TC-06B: **UNVERIFIED**.
+- B02–B06: **HOLD**.
+- NEXT có thẩm quyền vẫn là Founder cung cấp nguyên văn directive R3/R4 đã duyệt và archive `RV03-B01-R4-RunnerReview.zip` để giải quyết provenance gap; Architect chỉ review tĩnh đúng phạm vi. Không tự mở R5, không chạy TC-06B/G-03 harness, không triển khai remediation G-03.
+- Không có phê duyệt merge nào cho PR tiếp theo. Checkpoint này chỉ ghi nhận merge PR #26 đã được Founder cho phép có điều kiện và CI sau merge; không tạo quyền merge cho PR khác.
+
+### Việc cần làm trước khi kết thúc phiên mới
+
+1. Hoàn tất PR tài liệu này và xác minh PR CI đúng head.
+2. Trong phiên kế tiếp, kiểm tra lại #22/#20/#16 trên main `8454b2d0f1633b469f4a509c69e213b51831f07e`; giữ nguyên các disposition HOLD/RETURN FOR REVISION cho tới khi có review mới.
+3. Sau inventory PR, quay lại NEXT ARCH-02 / RV03-B01 như trên.
+4. Founder thay thủ công bản Project Sources handoff bằng bản checkpoint mới nhất sau khi xem xét PR tài liệu này; Project Sources không tự đồng bộ với GitHub.
+
+---
+
 ## Architect checkpoint — PR #27 merged / Open PR revalidation (02/12/2026)
 
 **Thời điểm:** 02/12/2026, Asia/Saigon. Đây là checkpoint mới nhất của phiên; các trạng thái cũ bên dưới chỉ là lịch sử.

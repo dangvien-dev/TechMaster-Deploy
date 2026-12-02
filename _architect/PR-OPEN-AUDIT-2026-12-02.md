@@ -1,3 +1,15 @@
+**Documentation follow-up:** this delta is submitted as [PR #28](https://github.com/dangvien-dev/TechMaster-Deploy/pull/28), branch `architect/handoff-post-pr26-2026-12-02` (OPEN / Ready for review, not merged). Workflow #199 (`46905035435`) was pending on pre-final head `32e334b6f99b9da264bb38daba787456b2679dc2`; recheck CI on the final head after this documentation update. No merge is authorized.\n\n## Delta checkpoint — PR #26 merged / post-merge CI (02/12/2026)
+
+- Main SHA: `8454b2d0f1633b469f4a509c69e213b51831f07e`; `version.txt` = `2.2.31.0`.
+- PR #26 merged (squash) from head `276dd69ed98febef019204c44760900049b6d3d6` to main `8454b2d0f1633b469f4a509c69e213b51831f07e`.
+- PR CI #196 SUCCESS on exact PR head.
+- Post-merge Windows WPF validation [#197](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/46903949448) SUCCESS on push event, branch `main`, exact SHA `8454b2d0f1633b469f4a509c69e213b51831f07e`; jobs `wpf` and `sync-index` SUCCESS.
+- PR #26 changed only the two governance documents in this report and the canonical handoff; no production/test/harness/version paths changed.
+- The earlier open-PR inventory (#22/#20/#16) is a pre-merge snapshot. Their current state, heads, comparisons and CI must be revalidated against `8454b2d0f1633b469f4a509c69e213b51831f07e` before any new disposition. Do not treat earlier CI as current-head CI.
+- Phase Gate remains HOLD. NEXT remains ARCH-02 / RV03-B01-R4 REJECT; R5 NOT AUTHORIZED; TC-06B UNVERIFIED; B02–B06 HOLD. No harness or remediation authorized.
+
+---
+
 ## Delta checkpoint — after PR #27 merge (02/12/2026)
 
 The snapshot below was prepared against main `8270923...` and is superseded for repository state by this delta.
