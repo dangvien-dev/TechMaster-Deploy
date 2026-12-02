@@ -34,3 +34,21 @@ Kiểm ngược: chạy 8 test `R7ScriptInvokeTarget` với `callers.py` của R
 | B00-R02/R03/R04 | — | Giữ CLOSED |
 
 Không đổi production, Worker Runspace, Update Engine, bảo mật hay `version.txt`. Phase Gate **HOLD**. B01–B08 **NOT OPEN**. PR #22 giữ Draft.
+
+## Quyết định Architect (re-review R7)
+
+Nguồn: [Architect re-review R7](https://github.com/dangvien-dev/TechMaster-Deploy/pull/22#pullrequestreview-6146853882) (id `6146853882`, reviewed head `297715be6e5a4861a87c83aca7dba7bb284c5a9f`, CI `46836578986` success).
+
+| Mục | Architect disposition |
+|---|---|
+| F-01 | ACCEPT (giữ từ R5) |
+| F-02 | **ACCEPT** — R7 đóng lỗi fail-open của R6 |
+| F-03 | **ACCEPT WITH PROVENANCE CAVEAT** — rerun Founder là lần chạy riêng trên host riêng, gọi tay, nhưng vẫn dùng `run-evidence.sh` do Executor soạn (cũng là input của evidence); quy trình chưa độc lập hoàn toàn với orchestration của Executor. Giữ caveat trong hồ sơ; không mở lại F-02 |
+| O-01 | ACCEPT (giữ) |
+| G-03 | **UNVERIFIED** — source audit không chứng minh hành vi runtime |
+| B00-R01 | **CLOSE** cho phạm vi nghiệm thu source/inventory, giữ caveat provenance và runtime |
+| B00-R02/R03/R04 | CLOSED (giữ) |
+| Phase Gate | **HOLD** |
+| B01–B08 | **NOT OPEN** |
+
+Không có phép mở B01, đổi hành vi production hay merge. Batch tiếp theo cần chỉ thị Founder riêng.
