@@ -14,7 +14,8 @@ mkdir -p "$ev" "$keep"
 if ! git cat-file -e a450ac5c5a6aa8138452cd1bf643e09124c5ebcd^{commit} 2>/dev/null; then
   echo "Missing commit a450ac5; run: git fetch origin a450ac5c5a6aa8138452cd1bf643e09124c5ebcd" >&2; exit 2
 fi
-if [ -n "$(git status --porcelain -- "$r5" "$r3" ':!'"$r5/Execution-Evidence")" ]; then
+dirty=$(git status --porcelain -- "$r5" "$r3" ":(exclude)$r5/Execution-Evidence") || { echo "git status failed" >&2; exit 2; }
+if [ -n "$dirty" ]; then
   echo "Generator inputs differ from HEAD; run on a clean checkout of the execution commit." >&2; exit 2
 fi
 {
