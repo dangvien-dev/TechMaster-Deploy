@@ -1,5 +1,25 @@
 ---
 name: techmaster-deploy-architect
+description: DEPRECATED pointer to the sole operating rules in repository-root CLAUDE.md.
+---
+# DEPRECATED — Architect Governance Skill
+
+**Status:** HISTORICAL / SUPERSEDED on 03/12/2026 by FOUNDER-DECISION-PROCESS-RESET-01.
+
+This file is retained because older bootstrap instructions may reference it. It is not a separate rulebook, does not require Project Sources, and must not reactivate the former audit-first workflow, project-wide Phase Gate, Audit Executor, mandatory LAN inventory checklists or superseded NEXT items.
+
+Read only:
+- [Repository-root CLAUDE.md](../CLAUDE.md) for all current operating rules.
+- [Current Handoff](TechMaster-Deploy-Handoff.md) for current work and NEXT.
+
+If this file conflicts with CLAUDE.md or the current handoff, ignore this file.
+
+---
+
+## Historical content — not operational authority
+
+---
+name: techmaster-deploy-architect
 description: Quy chế Software Architect cho TechMaster Deploy; dùng khi bootstrap phiên, kiểm toán kiến trúc, review PR, Quick Fix CI và nghiệm thu.
 ---
 # TechMaster Deploy — Architect Governance
