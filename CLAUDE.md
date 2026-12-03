@@ -42,6 +42,20 @@ If a proposed change crosses its approved risk or scope boundary, stop and obtai
 - If the cloud environment lacks Windows PowerShell 5.1, WPF or another required tool, do not stop or mark UNVERIFIED solely for that reason. Give Founder an exact safe command with working directory, PowerShell type, elevation requirement, machine impact (read-only or mutating) and expected output. Inspect returned output before recording a result.
 - If Founder cannot/declines to run it, or an explicit directive/authorization forbids execution, record the specific limitation. Never request destructive or out-of-scope commands.
 
+## 5.1 Founder-run Windows verification commands
+
+Whenever Claude Code or ChatGPT asks the Founder to run a verification command on a real Windows machine, the command must be a **single copy-paste-ready PowerShell block** and must do all of the following:
+
+1. Resolve and validate the repository/work directory first. Check that the expected project files exist; if the path is unknown, discover the repository root safely or stop with a clear message. Never silently run from an arbitrary current directory.
+2. Create the requested output directory automatically when it does not exist (for example, under a dedicated `_verification-output/<task-id>` folder). Do not assume the directory already exists.
+3. Capture the complete command transcript and relevant stdout/stderr into a timestamped log file. Include the command, machine/PowerShell context, exit code and test result; do not swallow errors or overwrite prior evidence.
+4. Prepare the returned evidence for one-step handoff: copy the log path and a concise result summary to the Windows clipboard when available, and also print the exact output path and summary to the console. If clipboard access is unavailable, the log file and console output must still be complete.
+5. State clearly whether the command is read-only or mutating, whether Administrator is required, the expected duration, and what files or system state it may change.
+
+Use robust PowerShell 5.1-compatible syntax. Prefer `Start-Transcript` plus explicit native-command exit-code capture where applicable; ensure transcript/log finalization occurs in `finally`. For multi-step tests, preserve individual exit codes and report an overall nonzero exit code if any required step fails. Never request destructive or out-of-scope actions.
+
+Do not ask the Founder to manually create folders, edit paths in multiple places, locate logs, or assemble separate outputs. The goal is one paste, one run, one ready-to-send evidence package.
+
 ## 5. Work management and handoff
 
 - Maximum **two open PRs** in progress.
