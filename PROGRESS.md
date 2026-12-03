@@ -2,6 +2,11 @@
 
 Cập nhật ngày 03/12/2026.
 
+## Phiên bản 2.2.33.0 (2026-12-03)
+- UI Input Consistency (kế hoạch PR #36, hạng mục A; PR #37): `Test-DeploySingleLineInput` (`App/Wpf.Runtime.ps1`) nhận cả TextBox một dòng có Height tường minh để `Initialize-DeployInputRows` chuẩn hóa khung 40 DIP. `App/Test-DesignRules.ps1` không còn bỏ qua input thiếu wrapper: mỗi TextBox / PasswordBox / ComboBox một dòng phải là child trực tiếp (tính cả lớp `RoundedContent` do runtime tạo) của đúng một `RoundedClip` cao 40 DIP (`Get-DeployInputFrameProblem`), kèm self-check âm tính. Sau Architect review vòng 1: mỗi khung ô nhập đang hiển thị phải có `ActualHeight` 40 DIP ở 100% / 150% (`Test-DeployInputActualHeight`), và việc đếm `RoundedClip` duyệt hết logical tree thay vì tối đa 5 cấp.
+- Rule mới: nút trên cùng một dòng của `StackPanel` / `WrapPanel` ngang cùng chiều cao và mép trên (`Get-DeployButtonRowProblems`). Sửa `Margin="0"` cho 5 nút cuối hàng thừa hưởng lề dưới 8 của style mặc định: `btnPrinterShare`, `RpcUndo`, `OpenDefaults`, `Continue`, `Clean`.
+- Đã kiểm tra trên máy thật DANGVIEN (PowerShell 5.1): 1044 design rule assertions PASS trên 20 cửa sổ ở 100% / 150%, Founder xác nhận ảnh chụp.
+
 ## Phiên bản 2.2.32.0 (2026-12-03)
 - Sửa G-03 (`App/Defaults.UI.ps1`): lỗi khi vẽ tiến độ Dọn máy in (`Update-DeployCleanupProgressView`) từng thoát khỏi Timer callback trước bước kiểm tra worker xong, nên `Receive-DeployWork` không chạy, Job / Pipeline / Runspace không được thu và cửa sổ không đóng được. Nay vòng lặp Timer tách ra `Invoke-DeployDefaultsTick`; lỗi tiến độ đi qua `Update-DeployCleanupProgressSafe` (báo một lần trong thẻ, không chặn); Receive đúng một lần khi worker xong; Timer dừng và UI mở khoá trong `finally`; handler Timer bắt mọi lỗi còn lại, không ném ra Dispatcher. `Receive-DeployWork` vẫn giữ việc dispose Pipeline / Runspace.
 - `Test-DefaultsWpf.ps1`: fault injection Control / ThrowPersistent / DotNetPersistent / ThrowTransient / DataFault / ThrowBare, mỗi ca với Receive thành công và Receive lỗi; kiểm handler Timer thật không ném lỗi.

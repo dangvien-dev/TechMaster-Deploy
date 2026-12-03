@@ -1,6 +1,7 @@
 ﻿# Checks the design rules in DESIGN.md on every WPF window of the app, laid out at 100 % and 150 % scale.
 # Rules: (1) every CheckBox has a rounded box, (2) single-line inputs in rounded frames share one height,
-# (3) inputs on the same row are top-aligned, (4) a button on an input's row has the input's height and top.
+# (3) inputs on the same row are top-aligned, (4) a button on an input's row has the input's height and top,
+# (5) buttons on one line of a horizontal StackPanel / WrapPanel share height and top.
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Wpf.Runtime.ps1')
 $checks=0
@@ -19,14 +20,94 @@ function Get-DeployLogicalItems($start) {
         foreach($child in [Windows.LogicalTreeHelper]::GetChildren($item)){if($child -is [Windows.DependencyObject]){$queue.Enqueue($child)}}
     }
 }
-function Get-DeployInputFrame($field) {
+function Get-DeployInputFrames($field) {
+    $frames=New-Object Collections.ArrayList
     $node=$field
-    for($i=0;$i -lt 5 -and $node;$i++){
+    # Walk the whole logical tree so "exactly one wrapper" does not depend on nesting depth.
+    while($node){
         $node=[Windows.LogicalTreeHelper]::GetParent($node)
-        if($node -is [Windows.Controls.Border] -and $node.Tag -ceq 'RoundedClip'){return $node}
+        if($node -is [Windows.Controls.Border] -and $node.Tag -ceq 'RoundedClip'){[void]$frames.Add($node)}
     }
-    return $null
+    return $frames.ToArray()
 }
+function Get-DeployInputFrameProblem($field) {
+    # Empty when the input sits as the direct child of exactly one RoundedClip frame of the standard height.
+    $frames=@(Get-DeployInputFrames $field)
+    if($frames.Count -ne 1){return "must have exactly one RoundedClip wrapper (found $($frames.Count))"}
+    # Import-DeployWindow re-parents the child as RoundedClip > Grid > Border 'RoundedContent' > input.
+    $holder=[Windows.LogicalTreeHelper]::GetParent($field)
+    if($holder -is [Windows.Controls.Border] -and $holder.Tag -ceq 'RoundedContent'){$holder=[Windows.LogicalTreeHelper]::GetParent([Windows.LogicalTreeHelper]::GetParent($holder))}
+    if(-not [object]::ReferenceEquals($holder,$frames[0])){return 'must be the direct child of its RoundedClip wrapper'}
+    if($frames[0].Height -ne $script:DeployInputHeight){return "frame height must be $($script:DeployInputHeight) (found $($frames[0].Height))"}
+    return ''
+}
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+function Test-DeployInputActualHeight($frame) {
+    # The laid-out frame, not only its Height property, must be the standard height (MaxHeight or a style can hold it lower).
+    return ([Math]::Abs($frame.ActualHeight-$script:DeployInputHeight) -lt 0.6)
+}
+# Self-check: the rule rejects an unwrapped, an indirectly wrapped, a double-wrapped (at any depth) and a wrongly sized input,
+# and still treats a multiline TextBox as outside its scope.
+$sample=[Windows.Markup.XamlReader]::Parse(@'
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <TextBox x:Name="Bare"/>
+ <Border Tag="RoundedClip" Height="40"><Grid><TextBox x:Name="Nested"/></Grid></Border>
+ <Border Tag="RoundedClip"><Border Tag="RoundedClip" Height="40"><PasswordBox x:Name="Double"/></Border></Border>
+ <Border Tag="RoundedClip" Height="32"><ComboBox x:Name="Short"/></Border>
+ <Border Tag="RoundedClip" Height="40"><TextBox x:Name="Good"/></Border>
+ <Border x:Name="Clipped" Tag="RoundedClip" Height="40" CornerRadius="8" BorderThickness="1"><TextBox x:Name="Rounded"/></Border>
+ <Border x:Name="ClippedNested" Tag="RoundedClip" Height="40" CornerRadius="8" BorderThickness="1"><Grid><TextBox x:Name="RoundedNested"/></Grid></Border>
+ <Border Tag="RoundedClip"><StackPanel><StackPanel><StackPanel><StackPanel><StackPanel><StackPanel><Border Tag="RoundedClip" Height="40"><TextBox x:Name="DeepDouble"/></Border></StackPanel></StackPanel></StackPanel></StackPanel></StackPanel></StackPanel></Border>
+ <Border x:Name="Squeezed" Tag="RoundedClip" Height="40" MaxHeight="30"><TextBox/></Border>
+ <Border x:Name="FullHeight" Tag="RoundedClip" Height="40"><TextBox/></Border>
+ <TextBox x:Name="Notes" AcceptsReturn="True" TextWrapping="Wrap"/>
+</StackPanel>
+'@)
+Assert ((Get-DeployInputFrameProblem $sample.FindName('Bare')) -like '*exactly one*(found 0)') 'Self-check: an input without a RoundedClip wrapper fails'
+Assert ((Get-DeployInputFrameProblem $sample.FindName('Nested')) -like '*direct child*') 'Self-check: an input nested below its RoundedClip wrapper fails'
+Assert ((Get-DeployInputFrameProblem $sample.FindName('Double')) -like '*exactly one*(found 2)') 'Self-check: an input inside two RoundedClip wrappers fails'
+Assert ((Get-DeployInputFrameProblem $sample.FindName('Short')) -like '*height must be*') 'Self-check: an input frame of the wrong height fails'
+Assert (-not (Get-DeployInputFrameProblem $sample.FindName('Good'))) 'Self-check: a correctly framed input passes'
+Assert ((Get-DeployInputFrameProblem $sample.FindName('DeepDouble')) -like '*exactly one*(found 2)') 'Self-check: a second RoundedClip far above the input still fails'
+$sample.Measure([Windows.Size]::new(600,2000));$sample.Arrange([Windows.Rect]::new(0,0,600,2000));$sample.UpdateLayout()
+Assert (-not (Test-DeployInputActualHeight $sample.FindName('Squeezed'))) "Self-check: a frame held below 40 DIP by MaxHeight fails the actual height check ($($sample.FindName('Squeezed').ActualHeight))"
+Assert (Test-DeployInputActualHeight $sample.FindName('FullHeight')) 'Self-check: a laid-out 40 DIP frame passes the actual height check'
+Initialize-DeployRoundedBorder $sample.FindName('Clipped');Initialize-DeployRoundedBorder $sample.FindName('ClippedNested')
+Assert (-not (Get-DeployInputFrameProblem $sample.FindName('Rounded'))) 'Self-check: a correctly framed input passes after runtime rounding'
+Assert ((Get-DeployInputFrameProblem $sample.FindName('RoundedNested')) -like '*direct child*') 'Self-check: a nested input still fails after runtime rounding'
+Assert (-not (Test-DeploySingleLineInput $sample.FindName('Notes'))) 'Self-check: a multiline TextBox is not a single-line input'
+function Get-DeployButtonRowProblems($panel,$root) {
+    # Buttons laid out on one line of a horizontal StackPanel / WrapPanel share their height and top edge.
+    # A line is identified by the layout slot the panel gives each child: every child on one line gets the
+    # same slot top, whatever its margin or VerticalAlignment, so a misaligned button is still compared.
+    $lines=@{}
+    foreach($button in @($panel.Children | Where-Object {$_ -is [Windows.Controls.Button] -and $_.ActualHeight -gt 0})){
+        $top=$button.TranslatePoint([Windows.Point]::new(0,0),$root).Y
+        $line=[Windows.Controls.Primitives.LayoutInformation]::GetLayoutSlot($button).Y.ToString('R',[Globalization.CultureInfo]::InvariantCulture)
+        if(-not $lines.ContainsKey($line)){$lines[$line]=New-Object Collections.ArrayList}
+        [void]$lines[$line].Add([pscustomobject]@{Name=if($button.Name){$button.Name}else{[string]$button.Content};Top=$top;Height=$button.ActualHeight})
+    }
+    foreach($line in $lines.Values){
+        if($line.Count -lt 2){continue}
+        $tops=@($line | ForEach-Object {$_.Top});$heights=@($line | ForEach-Object {$_.Height})
+        $spread=([double]($tops | Measure-Object -Maximum).Maximum)-([double]($tops | Measure-Object -Minimum).Minimum)
+        $heightSpread=([double]($heights | Measure-Object -Maximum).Maximum)-([double]($heights | Measure-Object -Minimum).Minimum)
+        if($spread -ge 0.6 -or $heightSpread -ge 0.6){'buttons '+(($line | ForEach-Object {"'$($_.Name)' $([Math]::Round($_.Height,1)) @ $([Math]::Round($_.Top,1))"}) -join ', ')}
+    }
+}
+$buttonSample=[Windows.Markup.XamlReader]::Parse(@'
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+ <StackPanel Orientation="Horizontal"><Button Content="A" Padding="16,10" Margin="0,0,10,0"/><Button Content="B" Padding="16,10" Margin="0,0,10,8"/></StackPanel>
+ <StackPanel Orientation="Horizontal"><Button Content="C" Padding="16,10" Margin="0,0,10,0"/><Button Content="D" Padding="16,10" Margin="0"/></StackPanel>
+ <StackPanel Orientation="Horizontal"><Button Content="E" Height="40" Margin="0,0,0,1.2" VerticalAlignment="Top"/><Button Content="F" Height="40" Margin="0" VerticalAlignment="Center"/></StackPanel>
+ <StackPanel Orientation="Horizontal"><Button Content="G" Height="40" Margin="0,0,0,1" VerticalAlignment="Top"/><Button Content="H" Height="40" Margin="0" VerticalAlignment="Center"/></StackPanel>
+</StackPanel>
+'@)
+$buttonSample.Measure([Windows.Size]::new(600,400));$buttonSample.Arrange([Windows.Rect]::new(0,0,600,400));$buttonSample.UpdateLayout()
+Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[0] $buttonSample).Count -eq 1) 'Self-check: buttons on one row with different bottom margins fail'
+Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[1] $buttonSample).Count -eq 0) 'Self-check: buttons on one row with matching margins pass'
+Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[2] $buttonSample).Count -eq 1) 'Self-check: buttons on one row whose tops differ by exactly 0.6 DIP fail, whatever their alignment'
+Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[3] $buttonSample).Count -eq 0) 'Self-check: buttons on one row whose tops differ by 0.5 DIP pass'
 function Get-DeployRowKey($element) {
     # The Grid cell that holds the element: 'grid:row' plus its column. Fields stacked inside one cell are
     # separate rows and are not compared with each other; one field per cell in different columns is one row.
@@ -49,8 +130,13 @@ foreach($file in $files){
             Assert ($frame -is [Windows.Controls.Border] -and $frame.CornerRadius.TopLeft -gt 0) "$($file.Name): CheckBox '$($box.Name)' has a rounded box"
         }
         $inputs=@($items | Where-Object {($_ -is [Windows.Controls.TextBox] -or $_ -is [Windows.Controls.PasswordBox] -or $_ -is [Windows.Controls.ComboBox]) -and (Test-DeploySingleLineInput $_)})
-        $frames=@($inputs | ForEach-Object {Get-DeployInputFrame $_} | Where-Object {$_})
-        foreach($frame in $frames){Assert ($frame.Height -eq $script:DeployInputHeight) "$($file.Name): input frame height is $($script:DeployInputHeight)"}
+        $frames=New-Object Collections.ArrayList;$frameNames=@{}
+        foreach($field in $inputs){
+            $problem=Get-DeployInputFrameProblem $field
+            Assert (-not $problem) "$($file.Name): single-line input '$($field.Name)' $problem"
+            $frame=@(Get-DeployInputFrames $field)[0];[void]$frames.Add($frame);$frameNames[$frame]=$field.Name
+        }
+        $buttonRows=@($items | Where-Object {($_ -is [Windows.Controls.WrapPanel] -and $_.Orientation -eq 'Horizontal') -or ($_ -is [Windows.Controls.StackPanel] -and $_.Orientation -eq 'Horizontal')})
         $tabs=@($items | Where-Object {$_ -is [Windows.Controls.TabControl]})
         $pages=if($tabs.Count){@(0..($tabs[0].Items.Count-1))}else{@(0)}
         foreach($page in $pages){
@@ -61,6 +147,7 @@ foreach($file in $files){
                 $shown=@($frames | Where-Object {$_.ActualHeight -gt 0})
                 $rows=@{}
                 foreach($frame in $shown){
+                    Assert (Test-DeployInputActualHeight $frame) "$($file.Name): input '$($frameNames[$frame])' frame actual height must be $($script:DeployInputHeight) DIP at $scale (found $($frame.ActualHeight))"
                     $top=$frame.TranslatePoint([Windows.Point]::new(0,0),$window.Content).Y
                     $cell=Get-DeployRowKey $frame
                     if($cell){
@@ -76,6 +163,10 @@ foreach($file in $files){
                         }
                     }
                 }
+                foreach($panel in $buttonRows){
+                    foreach($problem in @(Get-DeployButtonRowProblems $panel $window.Content)){Assert $false "$($file.Name): $problem on one row must share height and top at $scale"}
+                    $script:checks++
+                }
                 foreach($key in $rows.Keys){
                     $row=@($rows[$key].Values | Where-Object {$_.Count -eq 1} | ForEach-Object {$_[0]})
                     if($row.Count -lt 2){continue}
@@ -88,4 +179,4 @@ foreach($file in $files){
         }
     }finally{$window.Close()}
 }
-Write-Host "PASS: $checks design rule assertions on $($files.Count) windows; rounded check boxes, input height, same-row alignment of inputs and buttons."
+Write-Host "PASS: $checks design rule assertions on $($files.Count) windows; rounded check boxes, input height, same-row alignment of inputs and buttons, button rows."

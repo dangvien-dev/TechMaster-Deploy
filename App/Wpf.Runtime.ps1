@@ -106,7 +106,7 @@ function Initialize-DeployCheckBoxes([Windows.Window]$window) {
 }
 function Test-DeploySingleLineInput($control) {
     if($control -is [Windows.Controls.PasswordBox] -or $control -is [Windows.Controls.ComboBox]){return $true}
-    return ($control -is [Windows.Controls.TextBox] -and -not $control.AcceptsReturn -and [double]::IsNaN($control.Height) -and $control.TextWrapping -ne 'Wrap')
+    return ($control -is [Windows.Controls.TextBox] -and -not $control.AcceptsReturn -and $control.TextWrapping -ne 'Wrap')
 }
 function Initialize-DeployInputRows([Windows.Window]$window) {
     $frames=New-Object Collections.ArrayList

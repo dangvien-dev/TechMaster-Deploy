@@ -1,5 +1,10 @@
 ﻿# Có gì mới trong TechMaster Deploy?
 
+## 2.2.33.0 — 03/12/2026
+
+- **Ô nhập đồng bộ chiều cao:** mọi ô nhập một dòng (văn bản, mật khẩu, danh sách chọn) luôn cao 40 điểm, kể cả ô trước đây đặt chiều cao riêng; nút bên cạnh ô nhập cao bằng ô nhập.
+- **Hàng nút đều nhau:** các nút trên cùng một hàng nay cao bằng nhau (trước đây nút cuối hàng thấp hơn) ở Kiểm tra trước Sysprep, Key cài đặt chung Windows, Kết nối máy in và trang Máy in.
+
 ## 2.2.32.0 — 03/12/2026
 
 - **Dọn máy in không kết nối:** nếu phần hiển thị tiến độ gặp lỗi giữa chừng, cửa sổ không còn bị treo ở trạng thái đang chạy (không đóng được, nút bị khoá). App báo “Không cập nhật được tiến độ” trong thẻ, vẫn chờ việc gỡ chạy xong rồi hiện kết quả và mở khoá cửa sổ như bình thường.

@@ -25,10 +25,11 @@
 
 ## Chiều cao và căn hàng
 
-- **Ô nhập một dòng cao 40** (`$script:DeployInputHeight`). App tự đặt chiều cao cho khung `RoundedClip` chứa TextBox / PasswordBox / ComboBox; **không** đặt `MinHeight`, `Height` hay padding dọc trên ô nhập trong XAML. Ô nhiều dòng (`AcceptsReturn`, `TextWrapping="Wrap"`) hoặc khung đã có `Height` riêng thì giữ nguyên.
+- **Ô nhập một dòng cao 40** (`$script:DeployInputHeight`). Ô nhập một dòng là mọi PasswordBox, ComboBox và TextBox không có `AcceptsReturn="True"` và không có `TextWrapping="Wrap"`. Mỗi ô phải là child trực tiếp của **đúng một** `Border Tag="RoundedClip"` (không có `RoundedClip` nào khác ở bất kỳ cấp cha nào); lớp `Grid` / `Border Tag="RoundedContent"` do app tự chèn khi bo góc không tính là lồng. Với khung chưa có `Height`, app tự đặt khung cao 40 và xoá `MinHeight`, `Height`, padding dọc trên ô nhập (kể cả khi XAML có đặt `Height` trên TextBox); vì vậy **không** đặt các thuộc tính đó trong XAML. Khung đã có `Height` riêng thì app giữ nguyên, nên giá trị đó phải đúng `40`; không đặt `MaxHeight` hay style nào làm khung hiển thị thấp hơn. `App/Test-DesignRules.ps1` kiểm cả thuộc tính `Height` lẫn chiều cao thực tế (`ActualHeight`) 40 DIP ở 100 % và 150 %. Ô nhiều dòng không thuộc quy tắc này.
 - **Ô nhập cùng hàng** (các cột của cùng một `Grid`) phải cùng chiều cao và cùng mép trên. Nhãn phía trên các ô cùng hàng giữ ngắn để không xuống dòng lệch nhau; giải thích dài đặt dưới hàng.
 - **Nút đứng cạnh ô nhập** (cùng `Grid` và cùng `Grid.Row` với khung ô nhập) tự nhận chiều cao 40 và căn giữa theo hàng. Muốn nút cạnh ô nhập thì đặt cả hai trực tiếp trong một `Grid` nhiều cột, không lồng nút vào `StackPanel` / `WrapPanel` khác.
 - Nút ở chân cửa sổ và nút đứng riêng: chiều cao theo template chung (padding `16,10`).
+- **Nút cùng hàng** (cùng một dòng của `StackPanel` / `WrapPanel` nằm ngang) phải cùng chiều cao và cùng mép trên. Style nút mặc định có lề dưới `8`; nếu một nút trong hàng đặt `Margin` riêng thì đặt `Margin` cho mọi nút còn lại cùng lề trên / dưới (thường `0`), nếu không nút thiếu `Margin` sẽ thấp hơn 8 DIP.
 
 ## Bố cục
 
