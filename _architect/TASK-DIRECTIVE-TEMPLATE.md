@@ -1,3 +1,15 @@
+# HISTORICAL / OPTIONAL — Task Directive Template
+
+**Status:** NOT A REQUIRED GOVERNANCE TEMPLATE as of 03/12/2026.
+
+Do not require this template, token budgets, recurrence checks or audit-specific fields for current tasks. Use the simplest task brief that states objective, approved scope, risk, frozen acceptance criteria, tests/evidence and stop conditions as appropriate to the work. Follow repository-root [`CLAUDE.md`](../CLAUDE.md).
+
+Current work/NEXT: [`TechMaster-Deploy-Handoff.md`](TechMaster-Deploy-Handoff.md).
+
+---
+
+## Historical template — reference only
+
 # Task directive — ARCH-GOV-02
 
 Read AGENT-GOVERNANCE.md and applicable role rules in SKILL.md once per session. Use current checkpoint; retrieve historical evidence only when needed. Do not repeat standing rules in directives.
