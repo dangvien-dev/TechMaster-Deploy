@@ -19,13 +19,14 @@ function Get-DeployLogicalItems($start) {
         foreach($child in [Windows.LogicalTreeHelper]::GetChildren($item)){if($child -is [Windows.DependencyObject]){$queue.Enqueue($child)}}
     }
 }
-function Get-DeployInputFrame($field) {
+function Get-DeployInputFrames($field) {
+    $frames=New-Object Collections.ArrayList
     $node=$field
     for($i=0;$i -lt 5 -and $node;$i++){
         $node=[Windows.LogicalTreeHelper]::GetParent($node)
-        if($node -is [Windows.Controls.Border] -and $node.Tag -ceq 'RoundedClip'){return $node}
+        if($node -is [Windows.Controls.Border] -and $node.Tag -ceq 'RoundedClip'){[void]$frames.Add($node)}
     }
-    return $null
+    return $frames.ToArray()
 }
 function Get-DeployRowKey($element) {
     # The Grid cell that holds the element: 'grid:row' plus its column. Fields stacked inside one cell are
@@ -49,8 +50,15 @@ foreach($file in $files){
             Assert ($frame -is [Windows.Controls.Border] -and $frame.CornerRadius.TopLeft -gt 0) "$($file.Name): CheckBox '$($box.Name)' has a rounded box"
         }
         $inputs=@($items | Where-Object {($_ -is [Windows.Controls.TextBox] -or $_ -is [Windows.Controls.PasswordBox] -or $_ -is [Windows.Controls.ComboBox]) -and (Test-DeploySingleLineInput $_)})
-        $frames=@($inputs | ForEach-Object {Get-DeployInputFrame $_} | Where-Object {$_})
-        foreach($frame in $frames){Assert ($frame.Height -eq $script:DeployInputHeight) "$($file.Name): input frame height is $($script:DeployInputHeight)"}
+        $frames=New-Object Collections.ArrayList
+        foreach($input in $inputs){
+            $inputFrames=@(Get-DeployInputFrames $input)
+            Assert ($inputFrames.Count -eq 1) "$($file.Name): single-line input '$($input.Name)' has exactly one RoundedClip wrapper (found $($inputFrames.Count))"
+            $frame=$inputFrames[0]
+            Assert ([object]::ReferenceEquals($frame.Child,$input)) "$($file.Name): single-line input '$($input.Name)' is the direct child of its RoundedClip wrapper"
+            Assert ($frame.Height -eq $script:DeployInputHeight) "$($file.Name): input '$($input.Name)' frame height is $($script:DeployInputHeight)"
+            [void]$frames.Add($frame)
+        }
         $tabs=@($items | Where-Object {$_ -is [Windows.Controls.TabControl]})
         $pages=if($tabs.Count){@(0..($tabs[0].Items.Count-1))}else{@(0)}
         foreach($page in $pages){
