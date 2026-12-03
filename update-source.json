@@ -206,8 +206,8 @@
                   {
                       "path":  "App/LanShare.Core.ps1",
                       "mode":  "100644",
-                      "size":  34496,
-                      "sha":  "87c0b2ff4d066cc75c8f8bf6347864c9a7ad513c"
+                      "size":  40285,
+                      "sha":  "ace5ff370be1fd4da31173fcf089ec4c565ba50c"
                   },
                   {
                       "path":  "App/LanShare.UI.ps1",
@@ -470,8 +470,8 @@
                   {
                       "path":  "App/Test-LanShare.ps1",
                       "mode":  "100644",
-                      "size":  32098,
-                      "sha":  "a7b7958736530be71217093d84b43d4191f008bc"
+                      "size":  43142,
+                      "sha":  "d63cde2ed4f90190f885115167902a5981b7da06"
                   },
                   {
                       "path":  "App/Test-LanShareWpf.ps1",
