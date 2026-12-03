@@ -36,6 +36,25 @@ try{
     Assert (-not [bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Read' $o0 $o2)) 'Real SDDL: a foreign ACE added by someone else is not owned'
     $ownSec=$ownDir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
     $null=$ownSec.RemoveAccessRuleAll([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.NTAccount]'NT AUTHORITY\Authenticated Users','Read','ContainerInherit,ObjectInherit','None','Allow'));$ownDir.SetAccessControl($ownSec)
+    # Same identity, another explicit Allow ACE added by someone else after our change: not owned (exact ACE set, not a count).
+    $ownSec=$ownDir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
+    $sameRule=[Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.NTAccount]$me,'Write','ContainerInherit,ObjectInherit','None','Allow')
+    $ownSec.AddAccessRule($sameRule);$ownDir.SetAccessControl($ownSec)
+    $o1b=[string](Get-DeployFolderSddl $ownFolder)
+    Assert (-not [bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Read' $o0 $o1b)) 'Real SDDL: an extra explicit Allow ACE of the same SID added by someone else is not owned'
+    $ownSec=$ownDir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access);$null=$ownSec.RemoveAccessRuleSpecific($sameRule);$ownDir.SetAccessControl($ownSec)
+    Assert ([bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Read' $o0 ([string](Get-DeployFolderSddl $ownFolder)))) 'Real SDDL: owned again once the extra same-SID ACE is gone'
+    # Same identity, our ACE replaced by a different one (different mask) with the same ACE count: not owned.
+    $ownSec=$ownDir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
+    foreach($r in @($ownSec.GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier]) | Where-Object {$_.IdentityReference -eq ([Security.Principal.NTAccount]$me).Translate([Security.Principal.SecurityIdentifier])})){[void]$ownSec.RemoveAccessRuleSpecific($r)}
+    $ownSec.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.NTAccount]$me,'FullControl','ContainerInherit,ObjectInherit','None','Allow'));$ownDir.SetAccessControl($ownSec)
+    $o1c=[string](Get-DeployFolderSddl $ownFolder)
+    Assert (-not [bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Read' $o0 $o1c)) 'Real SDDL: our ACE replaced by a different same-SID ACE (same count) is not owned'
+    Set-DeployFolderAccess $ownFolder $me 'Read'
+    Assert ([bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Read' $o0 ([string](Get-DeployFolderSddl $ownFolder)))) 'Real SDDL: owned again after Read is re-applied'
+    $o0c=$o0;Set-DeployFolderAccess $ownFolder $me 'Change'
+    Assert ([bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Change' $o0c ([string](Get-DeployFolderSddl $ownFolder)))) 'Real SDDL: a Change (Modify) change of this invocation is recognised as owned'
+    Set-DeployFolderAccess $ownFolder $me 'Read'
     $ownSec=$ownDir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access);$ownSec.SetAccessRuleProtection($true,$true);$ownDir.SetAccessControl($ownSec)
     $o3=[string](Get-DeployFolderSddl $ownFolder)
     Assert (-not [bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Read' $o0 $o3)) 'Real SDDL: a DACL protection flip by someone else is not owned'
@@ -346,6 +365,15 @@ try{
     Reset-TxState;$script:failAt='ShareCreateAfter';$script:drift={$script:shareAccess['TxShare']+=[pscustomobject]@{AccountName="$pc\other";AccessControlType='Allow';AccessRight='Read'}}
     $r=Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(7) $log
     Assert ($r.Status -ceq 'Attention' -and $r.DriftDetected.Count -eq 1 -and $script:shares.ContainsKey('TxShare') -and -not ($script:calls -contains 'RemoveShare:TxShare') -and @($script:shareAccess['TxShare'] | Where-Object {$_.AccountName -ieq "$pc\other"}).Count -eq 1) 'An ACL entry added by someone else during a failing ShareCreate is never deleted'
+    # Same account, extra ACE added by someone else while the NTFS mutation failed: kept, reported, not rolled back.
+    Reset-TxState;$script:failAt='NtfsAfter';$script:drift={$script:sddl='D:extra';$m=@{}+$script:ntfs;$m['same-account-second-ace']='Write';$script:sddlSnap['D:extra']=$m}
+    $r=Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(7) $log
+    Assert ($r.Kind -eq 'Attention' -and $r.Status -ceq 'Attention' -and $r.DriftDetected.Count -eq 1 -and $r.DriftDetected[0].Resource -match '^NTFS ' -and $r.ManualRecoverySteps.Count -ge 1 -and $script:sddl -ceq 'D:extra' -and -not ($script:calls -contains 'RestoreNtfs')) 'An extra same-account NTFS ACE added by someone else is kept and reported with manual recovery guidance'
+    # Administrators replaced by another Full principal (same ACE count): the share is not ours any more.
+    Reset-TxState;$script:failAt='ShareCreateAfter';$script:drift={foreach($e in @($script:shareAccess['TxShare'])){if($e.AccessRight -eq 'Full'){$e.AccountName="$pc\swapped-admin"}}}
+    $r=Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(7) $log
+    Assert ($r.Kind -eq 'Attention' -and $r.Status -ceq 'Attention' -and $r.DriftDetected.Count -eq 1 -and $r.DriftDetected[0].Resource -match 'SMB share TxShare' -and $r.ManualRecoverySteps.Count -ge 1) 'Replacing the Full principal with another one (same ACE count) is reported as drift with manual recovery guidance'
+    Assert ($script:shares.ContainsKey('TxShare') -and -not ($script:calls -contains 'RemoveShare:TxShare') -and @($script:shareAccess['TxShare'] | Where-Object {$_.AccountName -ieq "$pc\swapped-admin"}).Count -eq 1 -and $script:ntfs.Count -eq 0) 'The share whose Full principal was swapped externally is never deleted; NTFS this run changed is still rolled back'
     # A share with this name created concurrently by someone else: New-SmbShare created nothing, so it is not ours.
     Reset-TxState;$script:failAt='ShareCreateExternal'
     $r=Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(7) $log

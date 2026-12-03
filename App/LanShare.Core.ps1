@@ -279,20 +279,24 @@ function Test-DeployNtfsDeltaOwned([string]$Path,[string]$Account,[string]$Acces
     $sid=[Security.Principal.NTAccount]::new($Account).Translate([Security.Principal.SecurityIdentifier]).Value
     $split={param($sddl)
         $sd=[Security.AccessControl.RawSecurityDescriptor]::new($sddl)
-        $other=@();$managed=0
+        $other=@();$managed=@()
         if($sd.DiscretionaryAcl){
             foreach($ace in $sd.DiscretionaryAcl){
                 $isInherited=(([int]$ace.AceFlags -band 0x10) -ne 0)
-                if(-not $isInherited -and $ace.AceType -eq [Security.AccessControl.AceType]::AccessAllowed -and $ace.SecurityIdentifier.Value -eq $sid){$managed++}
+                if(-not $isInherited -and $ace.AceType -eq [Security.AccessControl.AceType]::AccessAllowed -and $ace.SecurityIdentifier.Value -eq $sid){$managed+=([int]$ace.AceFlags).ToString()+'|'+([int]$ace.AccessMask).ToString()}
                 else{$other+=([string]$ace.AceType+'|'+[int]$ace.AceFlags+'|'+[int]$ace.AccessMask+'|'+$ace.SecurityIdentifier.Value)}
             }
         }
         # Only the DACL-protected bit matters: Windows sets/clears the auto-inherit bits by itself when it writes a DACL.
-        [pscustomobject]@{Protected=[bool]($sd.ControlFlags -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected);Other=($other -join ';');Managed=$managed}
+        [pscustomobject]@{Protected=[bool]($sd.ControlFlags -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected);Other=($other -join ';');Managed=(@($managed | Sort-Object) -join ';')}
     }
     $b=& $split $Before;$c=& $split $Current
     if($b.Protected -ne $c.Protected -or $b.Other -cne $c.Other){return $false}
-    if($Access -eq 'None'){if($c.Managed -ne 0){return $false}}elseif($c.Managed -lt 1){return $false}
+    # Exact expected set of this account's explicit Allow ACEs (flags|mask) as Set-DeployFolderAccess writes it: none for
+    # 'None', otherwise exactly one ContainerInherit+ObjectInherit ACE with the planned rights. Any extra, replaced or
+    # modified ACE of the same SID (e.g. added by an administrator after our change) is therefore not owned.
+    $expected=if($Access -eq 'None'){''}else{'3|'+([int](Get-DeployShareRights $Access)).ToString()}
+    if($c.Managed -cne $expected){return $false}
     return ((Get-DeployFolderAccess $Path $Account) -ceq $Access)
 }
 function Test-DeployShareCreateOwned($Target) {
@@ -301,11 +305,13 @@ function Test-DeployShareCreateOwned($Target) {
     if(-not $share){return $false}
     if((ConvertTo-DeploySharePath $share.Path) -ine $Target.Path){return $false}
     if([string]$share.Description -cne [string]$splat.Description -or [string]$share.FolderEnumerationMode -cne [string]$splat.FolderEnumerationMode){return $false}
-    $full=@($splat.FullAccess | Where-Object {$_});$change=@($splat.ChangeAccess | Where-Object {$_});$read=@($splat.ReadAccess | Where-Object {$_})
+    $key={param($name) try{([Security.Principal.NTAccount]::new([string]$name).Translate([Security.Principal.SecurityIdentifier])).Value}catch{([string]$name).ToLowerInvariant()}}
+    $planned=@()
+    foreach($pair in @(@('Full',$splat.FullAccess),@('Change',$splat.ChangeAccess),@('Read',$splat.ReadAccess))){foreach($account in @($pair[1] | Where-Object {$_})){$planned+=((& $key $account)+'=Allow:'+$pair[0])}}
     $acl=@(Get-SmbShareAccess -Name $Target.Name -ErrorAction Stop | Where-Object {$_})
-    if(@($acl | Where-Object {[string]$_.AccessControlType -ne 'Allow'}).Count){return $false}
-    if($acl.Count -ne ($full.Count+$change.Count+$read.Count)){return $false}
-    if(@($acl | Where-Object {[string]$_.AccessRight -eq 'Full'}).Count -ne $full.Count -or @($acl | Where-Object {[string]$_.AccessRight -eq 'Change'}).Count -ne $change.Count -or @($acl | Where-Object {[string]$_.AccessRight -eq 'Read'}).Count -ne $read.Count){return $false}
+    $live=@($acl | ForEach-Object {(& $key $_.AccountName)+'='+[string]$_.AccessControlType+':'+[string]$_.AccessRight})
+    # Exact principal + right set (not just counts): replacing Administrators with another Full principal is drift.
+    if((@($planned | Sort-Object) -join ';') -cne (@($live | Sort-Object) -join ';')){return $false}
     return (@(Get-DeployShareAclProblems $Target.Name $Target.Path $Target.Grants).Count -eq 0)
 }
 function Test-DeployShareStateOwned($Entry,[string]$Live) {
