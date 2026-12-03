@@ -428,8 +428,8 @@
                   {
                       "path":  "App/Test-DesignRules.ps1",
                       "mode":  "100644",
-                      "size":  12594,
-                      "sha":  "1c5fed5907c909ba035516834a4538c76089b56a"
+                      "size":  14279,
+                      "sha":  "52bae54e729c9a5fa1fe916412eea5771d517265"
                   },
                   {
                       "path":  "App/Test-Encoding.ps1",
@@ -1130,8 +1130,8 @@
                   {
                       "path":  "PROGRESS.md",
                       "mode":  "100644",
-                      "size":  35470,
-                      "sha":  "5b51aff7bdd0a408376e147517e94993529eeafa"
+                      "size":  35711,
+                      "sha":  "2ec97c5dd55206215f1b0a86e0a0c71942c64822"
                   },
                   {
                       "path":  "README.md",
