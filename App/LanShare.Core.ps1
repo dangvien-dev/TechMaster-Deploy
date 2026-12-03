@@ -52,12 +52,15 @@ function Get-DeployShareRights([string]$Access) {if($Access -eq 'Change'){[Secur
 function Get-DeployFolderSddl([string]$Path) {
     [IO.DirectoryInfo]::new($Path).GetAccessControl([Security.AccessControl.AccessControlSections]::Access).GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access)
 }
-# Replaces only the explicit entries of this account on the folder; inherited and other entries stay.
+# Replaces only the explicit Allow entries of this account on the folder. Explicit Deny entries, inherited entries
+# and every other identity stay untouched (a Deny is never purged just to make the requested access look applied).
 function Set-DeployFolderAccess([string]$Path,[string]$Account,[ValidateSet('None','Read','Change')][string]$Access) {
     $dir=[IO.DirectoryInfo]::new($Path)
     $security=$dir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
     $identity=[Security.Principal.NTAccount]::new($Account)
-    $security.PurgeAccessRules($identity)
+    $sid=$identity.Translate([Security.Principal.SecurityIdentifier])
+    $managed=@($security.GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier]) | Where-Object {$_.IdentityReference -eq $sid -and $_.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow})
+    foreach($rule in $managed){[void]$security.RemoveAccessRuleSpecific($rule)}
     if($Access -ne 'None'){
         $inherit=[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
         $rule=[Security.AccessControl.FileSystemAccessRule]::new($identity,(Get-DeployShareRights $Access),$inherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow)
@@ -65,6 +68,8 @@ function Set-DeployFolderAccess([string]$Path,[string]$Account,[ValidateSet('Non
     }
     $dir.SetAccessControl($security)
 }
+# Effective access TechMaster manages for this account: the best explicit Allow, lowered by any Deny (explicit or
+# inherited) that overlaps it, so a Deny that blocks the requested access is reported instead of hidden.
 function Get-DeployFolderAccess([string]$Path,[string]$Account) {
     $security=[IO.DirectoryInfo]::new($Path).GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
     $sid=[Security.Principal.NTAccount]::new($Account).Translate([Security.Principal.SecurityIdentifier])
@@ -75,6 +80,14 @@ function Get-DeployFolderAccess([string]$Path,[string]$Account) {
         $rights=[int]$rule.FileSystemRights
         if(($rights -band [int][Security.AccessControl.FileSystemRights]::Modify) -eq [int][Security.AccessControl.FileSystemRights]::Modify){$best='Change'}
         elseif($best -eq 'None' -and ($rights -band [int][Security.AccessControl.FileSystemRights]::ReadAndExecute) -eq [int][Security.AccessControl.FileSystemRights]::ReadAndExecute){$best='Read'}
+    }
+    $readBits=[int][Security.AccessControl.FileSystemRights]::ReadAndExecute
+    $writeBits=[int][Security.AccessControl.FileSystemRights]::Modify -band (-bnot $readBits)
+    foreach($rule in $security.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])){
+        if($rule.IdentityReference -ne $sid -or $rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Deny){continue}
+        $denied=[int]$rule.FileSystemRights
+        if(($denied -band $readBits) -ne 0){$best='None'}
+        elseif(($denied -band $writeBits) -ne 0 -and $best -eq 'Change'){$best='Read'}
     }
     return $best
 }
@@ -92,16 +105,54 @@ function Get-DeployShareAccessMap([string]$Name,$Accounts,[switch]$Raw) {
     }
     return $map
 }
+# Reasons an existing firewall rule cannot be verified as the LAN-only SMB rule described by $Spec (empty = verified).
+# Reads the real rule and its address / port / application filters; anything missing or different is unsafe.
+function Get-DeployShareFirewallRuleProblems($Rule,$Spec) {
+    $problems=@()
+    $ruleDir=[string]$Rule.Direction;$ruleAction=[string]$Rule.Action;$ruleProfile=[string]$Rule.Profile
+    if($ruleDir -ne 'Inbound'){$problems+=("Direction '"+$ruleDir+"' (cần Inbound)")}
+    if($ruleAction -ne 'Allow'){$problems+=("Action '"+$ruleAction+"' (cần Allow)")}
+    $tokens=@($ruleProfile -split '[,\s]+' | Where-Object {$_})
+    if(-not $tokens.Count -or @($tokens | Where-Object {$_ -notin 'Private','Domain'}).Count){$problems+=("Profile '"+$ruleProfile+"' (chỉ được Private / Domain, không Public hoặc Any)")}
+    try{
+        $addr=@(Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $Rule -ErrorAction Stop)[0]
+        $remote=@($addr.RemoteAddress | Where-Object {$null -ne $_ -and [string]$_ -ne ''} | ForEach-Object {[string]$_})
+        if($remote.Count -ne 1 -or $remote[0] -ne 'LocalSubnet'){$problems+=("RemoteAddress '"+($remote -join ',')+"' (chỉ được LocalSubnet)")}
+    }catch{$problems+='Không đọc được RemoteAddress filter'}
+    try{
+        $port=@(Get-NetFirewallPortFilter -AssociatedNetFirewallRule $Rule -ErrorAction Stop)[0]
+        $localPorts=@($port.LocalPort | Where-Object {$null -ne $_ -and [string]$_ -ne ''} | ForEach-Object {[string]$_} | Sort-Object)
+        $wanted=@($Spec.Ports | Sort-Object)
+        if([string]$port.Protocol -ne $Spec.Protocol){$problems+=("Protocol '"+[string]$port.Protocol+"' (cần "+$Spec.Protocol+")")}
+        if(($localPorts -join ',') -ne ($wanted -join ',')){$problems+=("LocalPort '"+($localPorts -join ',')+"' (cần "+($wanted -join ',')+")")}
+        $remotePorts=@($port.RemotePort | Where-Object {$null -ne $_ -and [string]$_ -ne '' -and [string]$_ -ne 'Any'})
+        if($remotePorts.Count){$problems+=("RemotePort '"+($remotePorts -join ',')+"' (cần Any)")}
+    }catch{$problems+='Không đọc được Port filter'}
+    try{
+        $app=@(Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $Rule -ErrorAction Stop)[0]
+        $program=[string]$app.Program;$package=[string]$app.Package
+        if($program -and $program -ne 'Any'){$problems+=("Application filter Program '"+$program+"' (luật bị ràng buộc theo ứng dụng, không xác minh được)")}
+        if($package -and $package -ne 'Any'){$problems+=("Application filter Package '"+$package+"' (luật bị ràng buộc theo ứng dụng, không xác minh được)")}
+    }catch{$problems+='Không đọc được Application filter'}
+    return $problems
+}
+# Enabled = enabled AND verified LAN-only, so callers that only read Enabled never treat an unsafe rule as ready.
 function Get-DeployShareFirewallState {
     foreach($spec in $script:DeployShareFirewallRules){
         $rule=@(Get-NetFirewallRule -Name $spec.Name -ErrorAction SilentlyContinue)[0]
-        [pscustomobject]@{Name=$spec.Name;Exists=[bool]$rule;Enabled=[bool]($rule -and [string]$rule.Enabled -eq 'True')}
+        $problems=@();if($rule){$problems=@(Get-DeployShareFirewallRuleProblems $rule $spec)}
+        $raw=[bool]($rule -and [string]$rule.Enabled -eq 'True')
+        [pscustomobject]@{Name=$spec.Name;Exists=[bool]$rule;Enabled=[bool]($raw -and -not $problems.Count);RawEnabled=$raw;Safe=[bool]($rule -and -not $problems.Count);Problems=@($problems)}
     }
 }
 function Enable-DeployShareFirewall([string]$LogPath) {
     foreach($spec in $script:DeployShareFirewallRules){
         $rule=@(Get-NetFirewallRule -Name $spec.Name -ErrorAction SilentlyContinue)[0]
         # Own rules: LAN subnet only, never the Public profile; built-in rules are left untouched.
+        if($rule){
+            $problems=@(Get-DeployShareFirewallRuleProblems $rule $spec)
+            if($problems.Count){throw ("Luật tường lửa có sẵn '"+$spec.Name+"' không xác minh được là chỉ-LAN: "+($problems -join '; ')+'. Sửa hoặc xóa luật đó thủ công rồi chạy lại; TechMaster không mở rộng phạm vi tường lửa.')}
+        }
         if(-not $rule){New-DeployShareFirewallRule $spec;Write-DeployWindowsToolsLog $LogPath 'firewall-rule-created' $spec.Name}
         elseif([string]$rule.Enabled -ne 'True'){Enable-NetFirewallRule -Name $spec.Name -ErrorAction Stop;Write-DeployWindowsToolsLog $LogPath 'firewall-rule-enabled' $spec.Name}
     }
@@ -152,12 +203,13 @@ function Get-DeployShareRuleStatus([string]$Name) {
     if([string]$rule.Enabled -eq 'True'){return 'Enabled'}
     return 'Disabled'
 }
-# One comparable string for a whole share (path + every ACL entry); 'Absent' when the share does not exist.
+# One comparable string for a whole share (path, description, enumeration mode and every ACL entry); 'Absent' when the
+# share does not exist. Any change to a tracked attribute is therefore visible to the rollback drift guard.
 function Get-DeployShareCombinedState([string]$Name) {
     $share=@(Get-SmbShare -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $Name})[0]
     if(-not $share){return 'Absent'}
     $acl=@(Get-SmbShareAccess -Name $Name -ErrorAction Stop | Where-Object {$_} | ForEach-Object {([string]$_.AccountName).ToLowerInvariant()+'='+[string]$_.AccessControlType+':'+[string]$_.AccessRight} | Sort-Object)
-    return ((ConvertTo-DeploySharePath $share.Path)+'|'+($acl -join ';'))
+    return ((ConvertTo-DeploySharePath $share.Path)+'|desc='+[string]$share.Description+'|enum='+[string]$share.FolderEnumerationMode+'|'+($acl -join ';'))
 }
 # Problems with a share and its share-level ACL for the managed grants (empty list = confirmed).
 function Get-DeployShareAclProblems([string]$ShareName,[string]$FolderPath,$Grants) {
@@ -226,7 +278,16 @@ function Invoke-DeployShareMutation($Tx,[string]$Type,[string]$Resource,$Target,
     [void]$Tx.Journal.Add($entry)
     $Tx.Step=$Resource
     Write-DeployWindowsToolsLog $LogPath 'mutation-start' @{Seq=$entry.Seq;Resource=$Resource;Before=$Before}
-    & $Apply $Target
+    try{& $Apply $Target}catch{
+        # The operation may have changed Windows before it threw. Record what is there now as a state this invocation
+        # produced, so rollback restores it instead of mistaking it for external drift (or leaving it orphaned).
+        $applyError=$_
+        try{
+            $entry.After=[string](Get-DeployShareStepState $entry)
+            Write-DeployWindowsToolsLog $LogPath 'mutation-failed' @{Seq=$entry.Seq;Resource=$Resource;Before=$Before;After=$entry.After}
+        }catch{}
+        throw $applyError
+    }
     $entry.After=[string](Get-DeployShareStepState $entry)
     $entry.Applied=$true
     Write-DeployWindowsToolsLog $LogPath 'mutation-applied' @{Seq=$entry.Seq;Resource=$Resource;Before=$Before;After=$entry.After}
@@ -295,7 +356,7 @@ function Set-DeployFolderShare([string]$Path,[string]$ShareName,$Grants,[bool]$F
     }
     if(-not @($grants | Where-Object {$_.Access -ne 'None'}).Count){throw 'Chọn Chỉ đọc hoặc Đọc & ghi cho ít nhất một tài khoản.'}
     $needed=@('Get-SmbShare','Get-SmbShareAccess','New-SmbShare','Grant-SmbShareAccess','Revoke-SmbShareAccess','Get-Service','Set-Service','Start-Service')
-    if($Firewall){$needed+=@('Get-NetFirewallRule','New-NetFirewallRule','Enable-NetFirewallRule')}
+    if($Firewall){$needed+=@('Get-NetFirewallRule','New-NetFirewallRule','Enable-NetFirewallRule','Get-NetFirewallAddressFilter','Get-NetFirewallPortFilter','Get-NetFirewallApplicationFilter')}
     if(@($MakePrivate).Count){$needed+=@('Get-NetConnectionProfile','Set-NetConnectionProfile')}
     $missing=@($needed | Where-Object {-not (Get-Command $_ -ErrorAction SilentlyContinue)})
     if($missing.Count){throw ('Máy này thiếu chức năng Windows cần thiết: '+($missing -join ', ')+'.')}
@@ -306,8 +367,12 @@ function Set-DeployFolderShare([string]$Path,[string]$ShareName,$Grants,[bool]$F
     if($Firewall){
         foreach($spec in $script:DeployShareFirewallRules){
             $rule=@(Get-NetFirewallRule -Name $spec.Name -ErrorAction SilentlyContinue)[0]
-            # An existing rule of ours that already covers Public / Any is never reused or reported as LAN-only.
-            if($rule -and $rule.PSObject.Properties['Profile'] -and ([string]$rule.Profile) -match 'Public|Any'){throw ("Luật tường lửa có sẵn '"+$spec.Name+"' đang mở cho mạng Public/Any. Sửa hoặc xóa luật đó thủ công rồi chạy lại; TechMaster không mở rộng phạm vi tường lửa.")}
+            # An existing rule of ours is reused only when its real direction, action, profile, address, port and
+            # application filters verify as the LAN-only SMB rule; otherwise refuse before any mutation.
+            if($rule){
+                $ruleProblems=@(Get-DeployShareFirewallRuleProblems $rule $spec)
+                if($ruleProblems.Count){throw ("Luật tường lửa có sẵn '"+$spec.Name+"' không xác minh được là chỉ-LAN: "+($ruleProblems -join '; ')+". Sửa hoặc xóa luật đó thủ công rồi chạy lại; TechMaster không mở rộng phạm vi tường lửa.")}
+            }
             $before.Firewall+=@{Name=$spec.Name;State=(Get-DeployShareRuleStatus $spec.Name)}
         }
     }

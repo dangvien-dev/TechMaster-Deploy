@@ -15,8 +15,10 @@
 
 ## NEXT
 
-- PR #39 branch is currently 1 commit behind main after PR #38 merge; Claude must synchronize with current main before product implementation and verify the resulting exact head.
-- **LAN Share completion — PR #39 (implementation authorized)** ([link](https://github.com/dangvien-dev/TechMaster-Deploy/pull/39)): HIGH risk because it mutates NTFS/SMB ACL, firewall, Server service and optionally network profiles. Architect specification is in [`_architect/LAN-SHARE-COMPLETION-SPEC.md`](LAN-SHARE-COMPLETION-SPEC.md). Founder confirmed scope and HIGH risk on 03/12/2026; Claude Code is authorized to implement in this PR branch; Architect reviews against frozen acceptance criteria (maximum two rounds); VM snapshot and Founder real-machine validation required. Diagnose printer-share `0x000003eb` only from real logs; no guessed driver/security changes.
+- **LAN Share completion — PR #39 (DRAFT, implementation authorized)** ([link](https://github.com/dangvien-dev/TechMaster-Deploy/pull/39)): HIGH risk (NTFS/SMB ACL, firewall, Server service, optional network profiles). Spec: [`_architect/LAN-SHARE-COMPLETION-SPEC.md`](LAN-SHARE-COMPLETION-SPEC.md); Founder approved scope and HIGH risk on 03/12/2026.
+- **Branch state:** already synchronized with `main` at `f7273a2a` (PR #38 merge) by a non-force merge; it is not behind main. Host-side Batch 1 (transaction journal, reverse rollback, drift guard) is in the branch; Architect review rounds are exhausted.
+- **Current work:** Founder-approved narrow remediation of 4 Architect P1 blockers in `App/LanShare.Core.ps1` and `App/Test-LanShare.ps1` only: (A) preserve explicit Deny ACEs, (B) verify real firewall filters before reusing a rule, (C) mutate-then-throw failure injection for NTFS and `ShareCreate`, (D) share Description / FolderEnumerationMode drift guard. Architect then checks the 4 P1 criteria; Founder runs the VM snapshot and internal-machine validation with before/after logs. Unit tests or green CI alone do not accept this work.
+- **Not started / not authorized:** Batch 2 (Client Connect), WPF integration, printer `0x000003eb` (needs real Founder logs; no guessed driver/security changes). PR stays Draft and unmerged until Founder approves. The PR description needs a sync to this state.
 - Keep scope to LAN folder sharing and client share connection. Do not reopen stopped LAN-01 audit or broaden into network redesign.
 
 ## Founder decisions and boundaries

@@ -21,6 +21,38 @@ try{
     Set-DeployFolderAccess $ntfsFolder $me 'None'
     Assert ((Get-DeployFolderAccess $ntfsFolder $me) -ceq 'None' -and (Test-Path -LiteralPath $ntfsFolder) -and (Get-DeployFolderSddl $ntfsFolder) -match '^D:') 'None removes only the explicit entry; inherited access keeps the folder usable'
 
+    # P1-A: explicit Deny, inherited and unrelated ACEs survive every managed change (real NTFS on a temp folder).
+    $denyFolder=Join-Path $temp 'NtfsDeny';New-Item -ItemType Directory $denyFolder | Out-Null
+    $aceFlags=[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
+    $aceNone=[Security.AccessControl.PropagationFlags]::None
+    $aceDeny=[Security.AccessControl.AccessControlType]::Deny;$aceAllow=[Security.AccessControl.AccessControlType]::Allow
+    $mySid=[Security.Principal.NTAccount]::new($me).Translate([Security.Principal.SecurityIdentifier])
+    $usersSid=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
+    $denyDir=[IO.DirectoryInfo]::new($denyFolder);$denyAcl=$denyDir.GetAccessControl()
+    $denyAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.NTAccount]::new($me),[Security.AccessControl.FileSystemRights]::WriteExtendedAttributes,$aceFlags,$aceNone,$aceDeny))
+    $denyAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($usersSid,[Security.AccessControl.FileSystemRights]::ReadAndExecute,$aceFlags,$aceNone,$aceAllow))
+    $denyDir.SetAccessControl($denyAcl)
+    function Get-UnmanagedAces([string]$Path,$Sid){
+        $acl=[IO.DirectoryInfo]::new($Path).GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
+        @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) | Where-Object {-not ($_.IdentityReference -eq $Sid -and $_.AccessControlType -eq $aceAllow -and -not $_.IsInherited)} | ForEach-Object {[string]$_.IdentityReference+'|'+$_.AccessControlType+'|'+[int]$_.FileSystemRights+'|'+$_.IsInherited+'|'+[int]$_.InheritanceFlags+'|'+[int]$_.PropagationFlags} | Sort-Object)
+    }
+    function Get-ExplicitDenyCount([string]$Path,$Sid){@([IO.DirectoryInfo]::new($Path).GetAccessControl([Security.AccessControl.AccessControlSections]::Access).GetAccessRules($true,$false,[Security.Principal.SecurityIdentifier]) | Where-Object {$_.IdentityReference -eq $Sid -and $_.AccessControlType -eq $aceDeny}).Count}
+    $aceBase=(Get-UnmanagedAces $denyFolder $mySid) -join "`n"
+    Assert ((Get-ExplicitDenyCount $denyFolder $mySid) -eq 1 -and $aceBase -match [regex]::Escape($usersSid.Value)) 'Test setup: the folder has an explicit Deny for the managed identity and an unrelated Allow'
+    foreach($level in 'Read','Change','Read','None'){
+        Set-DeployFolderAccess $denyFolder $me $level
+        Assert ((Get-ExplicitDenyCount $denyFolder $mySid) -eq 1) "Setting $level keeps the explicit Deny entry (it is never purged)"
+        Assert (((Get-UnmanagedAces $denyFolder $mySid) -join "`n") -ceq $aceBase) "Setting $level keeps every inherited, unrelated and Deny entry byte-for-byte"
+    }
+    Set-DeployFolderAccess $denyFolder $me 'Read'
+    Assert ((Get-DeployFolderAccess $denyFolder $me) -ceq 'Read') 'A Deny that does not overlap the requested access leaves it effective'
+    Set-DeployFolderAccess $denyFolder $me 'Change'
+    Assert ((Get-DeployFolderAccess $denyFolder $me) -ceq 'Read') 'A preserved Deny that blocks write is reported: Change is not claimed as effective'
+    $denyAcl=$denyDir.GetAccessControl()
+    $denyAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.NTAccount]::new($me),[Security.AccessControl.FileSystemRights]::ReadExtendedAttributes,$aceFlags,$aceNone,$aceDeny))
+    $denyDir.SetAccessControl($denyAcl)
+    Assert ((Get-DeployFolderAccess $denyFolder $me) -ceq 'None') 'A preserved Deny that blocks read means no effective access'
+
     $check=Get-DeployShareFolderCheck $folderPath
     Assert ($check.Path -ceq $folderPath -and $check.DefaultName -ceq 'Ke_Toan_Dac_biet' -and -not $check.Warning) 'A normal folder is accepted with a plain ASCII share name'
     Assert ((ConvertTo-DeployShareName 'D:\') -ceq 'Data_D' -and (ConvertTo-DeployShareName 'D:\Kế toán; 2026') -ceq 'Ke_toan__2026') 'Drive roots and special characters get usable share names'
@@ -50,7 +82,7 @@ try{
     function Get-SmbShare {param($ErrorAction)@($script:shares.Values)}
     function New-SmbShare {param($Name,$Path,$FullAccess,$ChangeAccess,$ReadAccess,$FolderEnumerationMode,$Description,$ErrorAction)
         $script:newShare=[pscustomobject]@{Name=$Name;Path=$Path;Full=@($FullAccess | Where-Object {$_});Change=@($ChangeAccess | Where-Object {$_});Read=@($ReadAccess | Where-Object {$_});Mode=[string]$FolderEnumerationMode}
-        $script:shares[$Name]=[pscustomobject]@{Name=$Name;Path=$Path;Special=$false}
+        $script:shares[$Name]=[pscustomobject]@{Name=$Name;Path=$Path;Special=$false;Description=[string]$Description;FolderEnumerationMode=[string]$FolderEnumerationMode}
         $script:shareAccess[$Name]=@(@($FullAccess | Where-Object {$_} | ForEach-Object {[pscustomobject]@{AccountName=$_;AccessControlType='Allow';AccessRight='Full'}})+@($ChangeAccess | Where-Object {$_} | ForEach-Object {[pscustomobject]@{AccountName=$_;AccessControlType='Allow';AccessRight='Change'}})+@($ReadAccess | Where-Object {$_} | ForEach-Object {[pscustomobject]@{AccountName=$_;AccessControlType='Allow';AccessRight='Read'}}))
         [void]$script:calls.Add('New:'+$Name)
     }
@@ -60,10 +92,20 @@ try{
     function Get-Service {param($Name,$ErrorAction)$script:service}
     function Set-Service {param($Name,$StartupType,$ErrorAction)$script:service.StartType=$StartupType}
     function Start-Service {param($Name,$ErrorAction)[void]$script:calls.Add('Start:'+$Name);$script:service.Status='Running'}
+    # A mock firewall rule carries the direction / action / profile and the address, port and application filter data
+    # that the real Get-NetFirewallRule + Get-Net*Filter cmdlets expose; defaults describe the LAN-only SMB rule.
+    function New-MockFwRule($Name,$Enabled='True',$Direction='Inbound',$Action='Allow',$Profile='Private, Domain',$RemoteAddress='LocalSubnet',$Protocol='',$Ports=$null,$Program='Any'){
+        if(-not $Protocol){$Protocol=$(if($Name -like '*UDP'){'UDP'}else{'TCP'})}
+        if($null -eq $Ports){$Ports=$(if($Protocol -eq 'UDP'){@('137','138')}else{@('139','445')})}
+        [pscustomobject]@{Name=$Name;Enabled=$Enabled;Direction=$Direction;Action=$Action;Profile=$Profile;RemoteAddress=$RemoteAddress;Protocol=$Protocol;LocalPort=@($Ports);RemotePort='Any';Program=$Program;Package='Any'}
+    }
     function Get-NetFirewallRule {param($Name,$ErrorAction)if($script:rules.ContainsKey($Name)){$script:rules[$Name]}}
+    function Get-NetFirewallAddressFilter {param($AssociatedNetFirewallRule,$ErrorAction)[pscustomobject]@{RemoteAddress=$AssociatedNetFirewallRule.RemoteAddress;LocalAddress='Any'}}
+    function Get-NetFirewallPortFilter {param($AssociatedNetFirewallRule,$ErrorAction)[pscustomobject]@{Protocol=$AssociatedNetFirewallRule.Protocol;LocalPort=$AssociatedNetFirewallRule.LocalPort;RemotePort=$AssociatedNetFirewallRule.RemotePort}}
+    function Get-NetFirewallApplicationFilter {param($AssociatedNetFirewallRule,$ErrorAction)[pscustomobject]@{Program=$AssociatedNetFirewallRule.Program;Package=$AssociatedNetFirewallRule.Package}}
     function New-NetFirewallRule {param($Name,$DisplayName,$Group,$Direction,$Action,$Protocol,$LocalPort,$Profile,$RemoteAddress,$ErrorAction)
         Assert (@($Profile) -contains 'Private' -and @($Profile) -notcontains 'Public' -and $RemoteAddress -ceq 'LocalSubnet' -and $Direction -ceq 'Inbound' -and $Action -ceq 'Allow' -and $Group -ceq 'TechMaster LAN') 'Firewall rules only allow inbound sharing from the local subnet on Private / Domain networks'
-        $script:rules[$Name]=[pscustomobject]@{Name=$Name;Enabled='True';Ports=@($LocalPort)}
+        $script:rules[$Name]=New-MockFwRule $Name 'True' $Direction $Action (@($Profile) -join ', ') $RemoteAddress $Protocol @($LocalPort)
         [void]$script:calls.Add('Rule:'+$Name)
     }
     function Enable-NetFirewallRule {param($Name,$ErrorAction)$script:rules[$Name].Enabled='True';[void]$script:calls.Add('Enable:'+$Name)}
@@ -142,12 +184,16 @@ try{
         [void]$script:calls.Add('Ntfs:'+$Account+':'+$Access)
         if($Access -eq 'None'){$script:ntfs.Remove($Account)}else{$script:ntfs[$Account]=$Access}
         $script:sddlVersion++;$script:sddl='D:v'+$script:sddlVersion;$script:sddlSnap[$script:sddl]=@{}+$script:ntfs
+        # mutate-then-throw: the DACL really changed before the error surfaced.
+        if($script:failAt -eq 'NtfsAfter'){throw 'injected NtfsAfter'}
     }
     function New-SmbShare {param($Name,$Path,$FullAccess,$ChangeAccess,$ReadAccess,$FolderEnumerationMode,$Description,$ErrorAction)
         if($script:failAt -eq 'ShareCreate'){throw 'injected ShareCreate'}
-        $script:shares[$Name]=[pscustomobject]@{Name=$Name;Path=$Path;Special=$false}
+        $script:shares[$Name]=[pscustomobject]@{Name=$Name;Path=$Path;Special=$false;Description=[string]$Description;FolderEnumerationMode=[string]$FolderEnumerationMode}
         $script:shareAccess[$Name]=@(@($FullAccess | Where-Object {$_} | ForEach-Object {[pscustomobject]@{AccountName=$_;AccessControlType='Allow';AccessRight='Full'}})+@($ChangeAccess | Where-Object {$_} | ForEach-Object {[pscustomobject]@{AccountName=$_;AccessControlType='Allow';AccessRight='Change'}})+@($ReadAccess | Where-Object {$_} | ForEach-Object {[pscustomobject]@{AccountName=$_;AccessControlType='Allow';AccessRight='Read'}}))
         [void]$script:calls.Add('New:'+$Name)
+        # mutate-then-throw: the share really exists before the error surfaced.
+        if($script:failAt -eq 'ShareCreateAfter'){throw 'injected ShareCreateAfter'}
     }
     function Remove-SmbShare {param($Name,[switch]$Force,$ErrorAction)
         if($script:removeShareFails){throw 'injected Remove-SmbShare'}
@@ -163,7 +209,7 @@ try{
     function New-NetFirewallRule {param($Name,$DisplayName,$Group,$Direction,$Action,$Protocol,$LocalPort,$Profile,$RemoteAddress,$ErrorAction)
         Assert (@($Profile) -contains 'Private' -and @($Profile) -notcontains 'Public' -and @($Profile) -notcontains 'Any' -and $RemoteAddress -ceq 'LocalSubnet' -and $Direction -ceq 'Inbound' -and $Action -ceq 'Allow') 'Firewall rules stay inbound, LocalSubnet only, Private / Domain only'
         if($script:failAt -eq 'FirewallNew' -or ($script:failAt -eq 'FirewallSecond' -and $Name -ceq 'TechMaster-LAN-NetBIOS-UDP')){if($script:drift){& $script:drift};throw 'injected Firewall'}
-        $script:rules[$Name]=[pscustomobject]@{Name=$Name;Enabled='True';Ports=@($LocalPort)}
+        $script:rules[$Name]=New-MockFwRule $Name 'True' $Direction $Action (@($Profile) -join ', ') $RemoteAddress $Protocol @($LocalPort)
         [void]$script:calls.Add('Rule:'+$Name)
     }
     function Remove-NetFirewallRule {param($Name,$ErrorAction)[void]$script:calls.Add('RemoveRule:'+$Name);$script:rules.Remove($Name)}
@@ -200,7 +246,7 @@ try{
 
     # Updating an existing share on the same folder: only managed principals change; failure restores the exact ACL.
     Reset-TxState;Add-TxExistingShare;$script:service=[pscustomobject]@{Status='Running';StartType='Manual'}
-    foreach($name in 'TechMaster-LAN-SMB-TCP','TechMaster-LAN-NetBIOS-UDP'){$script:rules[$name]=[pscustomobject]@{Name=$name;Enabled='True'}}
+    foreach($name in 'TechMaster-LAN-SMB-TCP','TechMaster-LAN-NetBIOS-UDP'){$script:rules[$name]=New-MockFwRule $name 'True'}
     $base=Get-TxSnapshot
     $updateGrants=@([pscustomobject]@{Role='Scan';Access='None'},[pscustomobject]@{Role='Share';Access='Change'})
     $script:failAt='ShareGrant'
@@ -216,8 +262,8 @@ try{
 
     # Existing firewall rule is reused (not duplicated); rollback only disables what this run enabled.
     Reset-TxState
-    $script:rules['TechMaster-LAN-SMB-TCP']=[pscustomobject]@{Name='TechMaster-LAN-SMB-TCP';Enabled='False'}
-    $script:rules['TechMaster-LAN-NetBIOS-UDP']=[pscustomobject]@{Name='TechMaster-LAN-NetBIOS-UDP';Enabled='True'}
+    $script:rules['TechMaster-LAN-SMB-TCP']=New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'False'
+    $script:rules['TechMaster-LAN-NetBIOS-UDP']=New-MockFwRule 'TechMaster-LAN-NetBIOS-UDP' 'True'
     $base=Get-TxSnapshot;$script:failAt='ProfileSet'
     $r=Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(7) $log
     Assert ($r.Status -ceq 'RolledBack' -and (Get-TxSnapshot) -ceq $base -and $script:calls -contains 'Enable:TechMaster-LAN-SMB-TCP' -and $script:calls -contains 'DisableRule:TechMaster-LAN-SMB-TCP' -and -not @($script:calls | Where-Object {([string]$_) -like 'Rule:*' -or ([string]$_) -like 'RemoveRule:*'}).Count -and $script:rules.Count -eq 2) 'An existing firewall rule is enabled, never recreated, and rollback restores its disabled state without deleting it'
@@ -237,6 +283,50 @@ try{
     $r=Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(7) $log
     Assert ($r.Status -ceq 'RollbackIncomplete' -and $r.Kind -eq 'Attention' -and $r.ManualRecoverySteps.Count -ge 1 -and ($r.ManualRecoverySteps -join ' ') -match 'TxShare' -and $script:shares.ContainsKey('TxShare') -and $script:ntfs.Count -eq 0 -and $r.EvidenceRefs -contains $log -and $r.Message -match 'CHƯA hoàn tác') 'A failed rollback returns RollbackIncomplete with the failed resource and still rolls back the rest'
 
+    # P1-C: mutate-then-throw. Windows changes state first and then throws; rollback must recognise it as this
+    # invocation's own change (not external drift) and restore it, leaving nothing orphaned.
+    foreach($point in 'NtfsAfter','ShareCreateAfter'){
+        Reset-TxState;$base=Get-TxSnapshot;$script:failAt=$point
+        $r=Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(7) $log
+        Assert ($r.Kind -eq 'Attention' -and $r.Status -ceq 'RolledBack' -and $r.DriftDetected.Count -eq 0 -and $r.ManualRecoverySteps.Count -eq 0 -and $r.RolledBackMutations.Count -ge 1 -and $r.Message -match 'injected') "mutate-then-throw at $point is rolled back, not misclassified as drift"
+        Assert ((Get-TxSnapshot) -ceq $base -and $script:calls -contains 'RestoreNtfs') "mutate-then-throw at $point restores the exact before-state"
+        if($point -eq 'ShareCreateAfter'){Assert (-not $script:shares.ContainsKey('TxShare') -and $script:calls -contains 'RemoveShare:TxShare') 'A share created before the error is removed, not left orphaned'}
+    }
+    # P1-D: drift on tracked share attributes (Description / FolderEnumerationMode) after our ShareCreate.
+    foreach($attr in @(@{Name='Description';Value='changed by an admin'},@{Name='FolderEnumerationMode';Value='Unrestricted'})){
+        Reset-TxState;$script:failAt='FirewallNew';$script:driftAttr=$attr;$script:drift={$script:shares['TxShare'].($script:driftAttr.Name)=$script:driftAttr.Value}
+        $r=Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(7) $log
+        Assert ($r.Status -ceq 'Attention' -and $r.DriftDetected.Count -eq 1 -and $r.DriftDetected[0].Resource -match 'SMB share TxShare' -and $script:shares.ContainsKey('TxShare') -and [string]$script:shares['TxShare'].($attr.Name) -ceq $attr.Value -and -not ($script:calls -contains 'RemoveShare:TxShare')) ("Drift on share "+$attr.Name+" is never deleted or overwritten and is reported")
+        Assert (($r.ManualRecoverySteps -join ' ') -match 'TxShare' -and $r.DriftDetected[0].Actual -match [regex]::Escape($attr.Value) -and $script:ntfs.Count -eq 0 -and $script:service.StartType -ceq 'Disabled') ("Drift on share "+$attr.Name+" names the manual-recovery item while the other resources are still rolled back")
+    }
+    # P1-B: an existing rule is reused only when its real filters verify as LAN-only SMB.
+    $unsafeRules=@(
+        @{Label='RemoteAddress Any';Pattern='RemoteAddress';Rule={New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'True' -RemoteAddress 'Any'}},
+        @{Label='RemoteAddress 0.0.0.0/0';Pattern='RemoteAddress';Rule={New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'False' -RemoteAddress '0.0.0.0/0'}},
+        @{Label='RemoteAddress other subnet';Pattern='RemoteAddress';Rule={New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'True' -RemoteAddress '10.0.0.0/8'}},
+        @{Label='RemoteAddress missing';Pattern='RemoteAddress';Rule={New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'True' -RemoteAddress ''}},
+        @{Label='Profile Any';Pattern='Profile';Rule={New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'True' -Profile 'Any'}},
+        @{Label='Profile Private + Public';Pattern='Profile';Rule={New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'True' -Profile 'Private, Public'}},
+        @{Label='Direction Outbound';Pattern='Direction';Rule={New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'True' -Direction 'Outbound'}},
+        @{Label='Action Block';Pattern='Action';Rule={New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'True' -Action 'Block'}},
+        @{Label='extra local port';Pattern='LocalPort';Rule={New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'True' -Ports @('139','445','3389')}},
+        @{Label='wrong protocol';Pattern='Protocol';Rule={New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'True' -Protocol 'UDP' -Ports @('139','445')}},
+        @{Label='application restriction';Pattern='Application filter';Rule={New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'True' -Program 'C:\Windows\System32\svchost.exe'}})
+    foreach($case in $unsafeRules){
+        Reset-TxState;$script:rules['TechMaster-LAN-SMB-TCP']=& $case.Rule;$base=Get-TxSnapshot
+        Throws {Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @() $log} ("Existing rule with "+$case.Label+" is refused at preflight") $case.Pattern
+        Assert ($script:calls.Count -eq 0 -and (Get-TxSnapshot) -ceq $base) ("Refusing a rule with "+$case.Label+" performs zero mutations")
+        $unsafeState=@(Get-DeployShareFirewallState | Where-Object Name -eq 'TechMaster-LAN-SMB-TCP')[0]
+        Assert ($unsafeState.Exists -and -not $unsafeState.Safe -and -not $unsafeState.Enabled -and $unsafeState.Problems.Count -ge 1) ("State never reports a rule with "+$case.Label+" as ready")
+        Throws {Enable-DeployShareFirewall $log} ("Enable-DeployShareFirewall refuses a rule with "+$case.Label) $case.Pattern
+    }
+    Reset-TxState
+    foreach($name in 'TechMaster-LAN-SMB-TCP','TechMaster-LAN-NetBIOS-UDP'){$script:rules[$name]=New-MockFwRule $name 'True'}
+    $safeState=@(Get-DeployShareFirewallState)
+    Assert (@($safeState | Where-Object {$_.Safe -and $_.Enabled}).Count -eq 2) 'Verified LAN-only rules are reported ready'
+    $script:rules['TechMaster-LAN-NetBIOS-UDP']=New-MockFwRule 'TechMaster-LAN-NetBIOS-UDP' 'True' -RemoteAddress 'Any'
+    Assert ((Get-DeployShareState).FirewallReady -eq $false) 'FirewallReady is false when any existing rule is not verified LAN-only'
+
     # Preflight failures: no mutation at all.
     Reset-TxState
     $script:shares['TxShare']=[pscustomobject]@{Name='TxShare';Path=$other;Special=$false};$script:shareAccess['TxShare']=@()
@@ -246,7 +336,7 @@ try{
     Throws {Set-DeployFolderShare (Join-Path $temp 'missing') 'TxShare' $txGrants $true @(7) $log} 'A missing folder fails preflight' 'Không tìm thấy'
     Throws {Set-DeployFolderShare $folderPath 'TxShare' @([pscustomobject]@{Role='Print';Access='Read'}) $true @(7) $log} 'A missing local account fails preflight' 'Chưa có tài khoản print'
     Throws {Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(99) $log} 'A profile index that does not exist fails preflight' 'kết nối mạng'
-    $script:rules['TechMaster-LAN-SMB-TCP']=[pscustomobject]@{Name='TechMaster-LAN-SMB-TCP';Enabled='False';Profile='Public'}
+    $script:rules['TechMaster-LAN-SMB-TCP']=New-MockFwRule 'TechMaster-LAN-SMB-TCP' 'False' -Profile 'Public'
     Throws {Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @() $log} 'An existing rule that already covers Public / Any is refused' 'Public'
     $script:rules.Remove('TechMaster-LAN-SMB-TCP')
     $script:admin=$false
@@ -266,5 +356,5 @@ try{
     # Security evidence: no credential material, no Everyone / Guest / anonymous in the evidence trail.
     $logText=Get-Content -LiteralPath $log -Raw
     Assert ($logText -notmatch '(?i)password|securestring|credential|everyone|guest|anonymous' -and $logText -match 'mutation-applied' -and $logText -match 'rollback-restored' -and $logText -match 'rollback-drift' -and $logText -match 'rollback-failed') 'The log records mutations and rollback outcomes without passwords, SecureString or Everyone / Guest entries'
-    Write-Host "PASS: $checks LAN share assertions; real NTFS entries, protected folders, share names, share / NTFS permissions, LAN-only firewall, network profile, verification, transaction rollback and drift guard."
+    Write-Host "PASS: $checks LAN share assertions; real NTFS entries, protected folders, share names, share / NTFS permissions, LAN-only firewall, network profile, verification, transaction rollback, Deny preservation, firewall filter verification, mutate-then-throw and share drift guard."
 }finally{if(Test-Path $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
