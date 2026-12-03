@@ -270,6 +270,54 @@ function Restore-DeployShareStep($Entry) {
         default {throw ('Loại thay đổi không hỗ trợ: '+$Entry.Type)}
     }
 }
+# Ownership check for the mutate-then-throw path: is the live state exactly what this invocation planned to write?
+# Scalar resources: the live value must be one of the Expected / Partial values. NTFS: every ACE except this
+# account's explicit Allow entries must equal the before-state. SMB share: path, description, enumeration mode and
+# the exact set of ACL entries must match the planned New-SmbShare arguments. Anything else (including a share
+# somebody else created, or any attribute changed by someone else) is NOT owned and is never rolled back.
+function Test-DeployNtfsDeltaOwned([string]$Path,[string]$Account,[string]$Access,[string]$Before,[string]$Current) {
+    $sid=[Security.Principal.NTAccount]::new($Account).Translate([Security.Principal.SecurityIdentifier]).Value
+    $split={param($sddl)
+        $sd=[Security.AccessControl.RawSecurityDescriptor]::new($sddl)
+        $other=@();$managed=0
+        if($sd.DiscretionaryAcl){
+            foreach($ace in $sd.DiscretionaryAcl){
+                $isInherited=(([int]$ace.AceFlags -band 0x10) -ne 0)
+                if(-not $isInherited -and $ace.AceType -eq [Security.AccessControl.AceType]::AccessAllowed -and $ace.SecurityIdentifier.Value -eq $sid){$managed++}
+                else{$other+=([string]$ace.AceType+'|'+[int]$ace.AceFlags+'|'+[int]$ace.AccessMask+'|'+$ace.SecurityIdentifier.Value)}
+            }
+        }
+        [pscustomobject]@{Control=[string]$sd.ControlFlags;Other=($other -join ';');Managed=$managed}
+    }
+    $b=& $split $Before;$c=& $split $Current
+    if($b.Control -cne $c.Control -or $b.Other -cne $c.Other){return $false}
+    if($Access -eq 'None'){if($c.Managed -ne 0){return $false}}elseif($c.Managed -lt 1){return $false}
+    return ((Get-DeployFolderAccess $Path $Account) -ceq $Access)
+}
+function Test-DeployShareCreateOwned($Target) {
+    $splat=$Target.Splat
+    $share=@(Get-SmbShare -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $Target.Name})[0]
+    if(-not $share){return $false}
+    if((ConvertTo-DeploySharePath $share.Path) -ine $Target.Path){return $false}
+    if([string]$share.Description -cne [string]$splat.Description -or [string]$share.FolderEnumerationMode -cne [string]$splat.FolderEnumerationMode){return $false}
+    $full=@($splat.FullAccess | Where-Object {$_});$change=@($splat.ChangeAccess | Where-Object {$_});$read=@($splat.ReadAccess | Where-Object {$_})
+    $acl=@(Get-SmbShareAccess -Name $Target.Name -ErrorAction Stop | Where-Object {$_})
+    if(@($acl | Where-Object {[string]$_.AccessControlType -ne 'Allow'}).Count){return $false}
+    if($acl.Count -ne ($full.Count+$change.Count+$read.Count)){return $false}
+    if(@($acl | Where-Object {[string]$_.AccessRight -eq 'Full'}).Count -ne $full.Count -or @($acl | Where-Object {[string]$_.AccessRight -eq 'Change'}).Count -ne $change.Count -or @($acl | Where-Object {[string]$_.AccessRight -eq 'Read'}).Count -ne $read.Count){return $false}
+    return (@(Get-DeployShareAclProblems $Target.Name $Target.Path $Target.Grants).Count -eq 0)
+}
+function Test-DeployShareStateOwned($Entry,[string]$Live) {
+    $t=$Entry.Target
+    switch($Entry.Type){
+        'Ntfs' {return [bool](Test-DeployNtfsDeltaOwned $t.Path $t.Account $t.Access $Entry.Before $Live)}
+        'ShareCreate' {return [bool](Test-DeployShareCreateOwned $t)}
+        default {
+            foreach($candidate in @($Entry.Expected)+@($Entry.Partial)){if(-not [string]::IsNullOrEmpty([string]$candidate) -and $Live -ceq [string]$candidate){return $true}}
+            return $false
+        }
+    }
+}
 # Journals the mutation BEFORE it runs (so a half-applied change is still rolled back), applies it, re-reads the
 # real state and verifies the postcondition before the caller moves on. Expected / Partial list the states that
 # can only have been produced by this invocation (used by the drift guard).
@@ -279,12 +327,15 @@ function Invoke-DeployShareMutation($Tx,[string]$Type,[string]$Resource,$Target,
     $Tx.Step=$Resource
     Write-DeployWindowsToolsLog $LogPath 'mutation-start' @{Seq=$entry.Seq;Resource=$Resource;Before=$Before}
     try{& $Apply $Target}catch{
-        # The operation may have changed Windows before it threw. Record what is there now as a state this invocation
-        # produced, so rollback restores it instead of mistaking it for external drift (or leaving it orphaned).
+        # The operation may have changed Windows before it threw, but an external process may also have touched the
+        # resource in between. After is recorded ONLY when the live state is verified as exactly what this invocation
+        # planned to write; otherwise After stays empty, so rollback sees an unowned state and reports drift instead
+        # of overwriting or deleting it.
         $applyError=$_
         try{
-            $entry.After=[string](Get-DeployShareStepState $entry)
-            Write-DeployWindowsToolsLog $LogPath 'mutation-failed' @{Seq=$entry.Seq;Resource=$Resource;Before=$Before;After=$entry.After}
+            $live=[string](Get-DeployShareStepState $entry)
+            if(Test-DeployShareStateOwned $entry $live){$entry.After=$live}
+            Write-DeployWindowsToolsLog $LogPath 'mutation-failed' @{Seq=$entry.Seq;Resource=$Resource;Before=$Before;Live=$live;OwnedByThisRun=([bool]$entry.After)}
         }catch{}
         throw $applyError
     }

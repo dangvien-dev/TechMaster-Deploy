@@ -185,15 +185,29 @@ try{
         if($Access -eq 'None'){$script:ntfs.Remove($Account)}else{$script:ntfs[$Account]=$Access}
         $script:sddlVersion++;$script:sddl='D:v'+$script:sddlVersion;$script:sddlSnap[$script:sddl]=@{}+$script:ntfs
         # mutate-then-throw: the DACL really changed before the error surfaced.
-        if($script:failAt -eq 'NtfsAfter'){throw 'injected NtfsAfter'}
+        if($script:failAt -eq 'NtfsAfter'){if($script:drift){& $script:drift};throw 'injected NtfsAfter'}
+    }
+    # Mock of the real SDDL structural comparison (the real one needs Windows ACLs; it is exercised on the VM / real machine):
+    # the live DACL is "ours" only when it equals the before-DACL plus exactly this account's planned entry.
+    function Test-DeployNtfsDeltaOwned([string]$Path,[string]$Account,[string]$Access,[string]$Before,[string]$Current){
+        if(-not $script:sddlSnap.ContainsKey($Current) -or -not $script:sddlSnap.ContainsKey($Before)){return $false}
+        $want=@{}+$script:sddlSnap[$Before];if($Access -eq 'None'){$want.Remove($Account)}else{$want[$Account]=$Access}
+        $fmt={param($m) (@($m.Keys | Sort-Object | ForEach-Object {$_+'='+$m[$_]}) -join ',')}
+        return ((& $fmt $want) -ceq (& $fmt $script:sddlSnap[$Current]))
     }
     function New-SmbShare {param($Name,$Path,$FullAccess,$ChangeAccess,$ReadAccess,$FolderEnumerationMode,$Description,$ErrorAction)
         if($script:failAt -eq 'ShareCreate'){throw 'injected ShareCreate'}
+        if($script:failAt -eq 'ShareCreateExternal'){
+            # Somebody else created the same share name first (different path / ACL); New-SmbShare then fails and created nothing.
+            $script:shares[$Name]=[pscustomobject]@{Name=$Name;Path='C:\ExternalOwned';Special=$false;Description='external';FolderEnumerationMode='Unrestricted'}
+            $script:shareAccess[$Name]=@([pscustomobject]@{AccountName='EXTERNAL\admin';AccessControlType='Allow';AccessRight='Full'})
+            throw 'injected ShareCreateExternal: share already exists'
+        }
         $script:shares[$Name]=[pscustomobject]@{Name=$Name;Path=$Path;Special=$false;Description=[string]$Description;FolderEnumerationMode=[string]$FolderEnumerationMode}
         $script:shareAccess[$Name]=@(@($FullAccess | Where-Object {$_} | ForEach-Object {[pscustomobject]@{AccountName=$_;AccessControlType='Allow';AccessRight='Full'}})+@($ChangeAccess | Where-Object {$_} | ForEach-Object {[pscustomobject]@{AccountName=$_;AccessControlType='Allow';AccessRight='Change'}})+@($ReadAccess | Where-Object {$_} | ForEach-Object {[pscustomobject]@{AccountName=$_;AccessControlType='Allow';AccessRight='Read'}}))
         [void]$script:calls.Add('New:'+$Name)
         # mutate-then-throw: the share really exists before the error surfaced.
-        if($script:failAt -eq 'ShareCreateAfter'){throw 'injected ShareCreateAfter'}
+        if($script:failAt -eq 'ShareCreateAfter'){if($script:drift){& $script:drift};throw 'injected ShareCreateAfter'}
     }
     function Remove-SmbShare {param($Name,[switch]$Force,$ErrorAction)
         if($script:removeShareFails){throw 'injected Remove-SmbShare'}
@@ -292,6 +306,27 @@ try{
         Assert ((Get-TxSnapshot) -ceq $base -and $script:calls -contains 'RestoreNtfs') "mutate-then-throw at $point restores the exact before-state"
         if($point -eq 'ShareCreateAfter'){Assert (-not $script:shares.ContainsKey('TxShare') -and $script:calls -contains 'RemoveShare:TxShare') 'A share created before the error is removed, not left orphaned'}
     }
+    # Ownership: mutate-then-throw where an external process changed the SAME resource before rollback. The failing
+    # invocation must not claim that state as its own, so rollback never overwrites or deletes it.
+    Reset-TxState;$base=Get-TxSnapshot;$script:failAt='NtfsAfter';$script:drift={$script:sddl='D:external'}
+    $r=Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(7) $log
+    Assert ($r.Kind -eq 'Attention' -and $r.Status -ceq 'Attention' -and $r.DriftDetected.Count -eq 1 -and $r.DriftDetected[0].Resource -match '^NTFS ' -and $r.DriftDetected[0].Actual -ceq 'D:external' -and $r.ManualRecoverySteps.Count -ge 1) 'mutate-then-throw with external NTFS drift is reported as drift with manual recovery guidance'
+    Assert ($script:sddl -ceq 'D:external' -and -not ($script:calls -contains 'RestoreNtfs') -and $script:service.StartType -ceq 'Disabled' -and $script:rules.Count -eq 0 -and -not $script:shares.ContainsKey('TxShare')) 'External NTFS DACL written during a failing mutation is never overwritten'
+    $script:drift=$null
+    foreach($attr in @(@{Name='Description';Value='changed by an admin'},@{Name='FolderEnumerationMode';Value='Unrestricted'})){
+        Reset-TxState;$script:failAt='ShareCreateAfter';$script:driftAttr=$attr;$script:drift={$script:shares['TxShare'].($script:driftAttr.Name)=$script:driftAttr.Value}
+        $r=Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(7) $log
+        Assert ($r.Kind -eq 'Attention' -and $r.Status -ceq 'Attention' -and $r.DriftDetected.Count -eq 1 -and $r.DriftDetected[0].Resource -match 'SMB share TxShare' -and $r.ManualRecoverySteps.Count -ge 1) ("mutate-then-throw with external share "+$attr.Name+" drift is reported as drift")
+        Assert ($script:shares.ContainsKey('TxShare') -and [string]$script:shares['TxShare'].($attr.Name) -ceq $attr.Value -and -not ($script:calls -contains 'RemoveShare:TxShare') -and $script:ntfs.Count -eq 0) ("External share "+$attr.Name+" change during a failing ShareCreate is never deleted; NTFS this run changed is still rolled back")
+    }
+    Reset-TxState;$script:failAt='ShareCreateAfter';$script:drift={$script:shareAccess['TxShare']+=[pscustomobject]@{AccountName="$pc\other";AccessControlType='Allow';AccessRight='Read'}}
+    $r=Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(7) $log
+    Assert ($r.Status -ceq 'Attention' -and $r.DriftDetected.Count -eq 1 -and $script:shares.ContainsKey('TxShare') -and -not ($script:calls -contains 'RemoveShare:TxShare') -and @($script:shareAccess['TxShare'] | Where-Object {$_.AccountName -ieq "$pc\other"}).Count -eq 1) 'An ACL entry added by someone else during a failing ShareCreate is never deleted'
+    # A share with this name created concurrently by someone else: New-SmbShare created nothing, so it is not ours.
+    Reset-TxState;$script:failAt='ShareCreateExternal'
+    $r=Set-DeployFolderShare $folderPath 'TxShare' $txGrants $true @(7) $log
+    Assert ($r.Kind -eq 'Attention' -and $r.DriftDetected.Count -eq 1 -and $r.DriftDetected[0].Resource -match 'SMB share TxShare' -and $script:shares.ContainsKey('TxShare') -and $script:shares['TxShare'].Description -ceq 'external' -and -not ($script:calls -contains 'RemoveShare:TxShare') -and $script:ntfs.Count -eq 0) 'A share created concurrently by someone else is never removed by a failing ShareCreate'
+    $script:drift=$null
     # P1-D: drift on tracked share attributes (Description / FolderEnumerationMode) after our ShareCreate.
     foreach($attr in @(@{Name='Description';Value='changed by an admin'},@{Name='FolderEnumerationMode';Value='Unrestricted'})){
         Reset-TxState;$script:failAt='FirewallNew';$script:driftAttr=$attr;$script:drift={$script:shares['TxShare'].($script:driftAttr.Name)=$script:driftAttr.Value}
