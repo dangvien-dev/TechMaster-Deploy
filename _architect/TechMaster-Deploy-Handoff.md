@@ -6,7 +6,7 @@
 
 ## Current state
 
-- **main:** release **2.2.33.0**, merge commit `a859515c93e30332d56c8d3414b21a4771294261` (verified directly on GitHub this session).
+- **main:** release **2.2.33.0**, merge commit `a0472dcd058b94470a22824ecf60d7cfe041fb42` (verified as the current main base SHA when PR #41 was opened; release `2.2.33.0` verified from `version.txt`).
 - **PR #39: MERGED (04/12/2026).** LAN Share host-side Batch 1 P1 corrections only. Reviewed code HEAD: `7a31bb6ff9e9d2a68c92f030e41e473a4e70b2df`; final PR branch included handoff/description update `be3b2baaaad17b7e6e779a0efac32e39d499f40f`. Merge commit verified on `main`.
 - **PR #39 validation:** CI [#47185084892](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47185084892) succeeded on the reviewed PR code head. Founder confirmed VM snapshot and internal-machine validation. Detailed logs/snapshot identifiers were not independently inspected. No separate post-merge push CI run was found; do not claim post-merge CI passed.
 - **Batch Execution Protocol v1.0:** Founder approved; integrated into root `CLAUDE.md`. The specialist skill `techmaster-deploy-architect` was not found in the available skill catalog; root `CLAUDE.md` remains authoritative.
