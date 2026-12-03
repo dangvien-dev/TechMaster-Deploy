@@ -12,7 +12,7 @@
 
 ## NEXT
 
-- **UI Input Consistency — Draft PR #37** ([link](https://github.com/dangvien-dev/TechMaster-Deploy/pull/37)). Lead completed: the CI failure was the loop variable `$input` (PowerShell automatic variable), renamed; per-input rule moved to `Get-DeployInputFrameProblem` with negative self-checks (unwrapped, nested, double-wrapped, wrong height, multiline out of scope); static XAML inventory found all 51 single-line inputs in 13 windows already correctly wrapped, so no XAML change; `update-source.json` synced. Remaining: Windows WPF CI green, Founder visual check at 100%/150%, Founder decides whether to ship the `Wpf.Runtime.ps1` change as a release (version bump).
+- **UI Input Consistency — Draft PR #37** ([link](https://github.com/dangvien-dev/TechMaster-Deploy/pull/37)). Lead completed: the CI failure came from the direct-child assertion not accounting for `Initialize-DeployRoundedBorder`, which re-parents the input as `RoundedClip > Grid > RoundedContent > input` at runtime; the rule now accepts exactly that structure and still rejects any other nesting (loop variable `$input` also renamed); per-input rule moved to `Get-DeployInputFrameProblem` with negative self-checks (unwrapped, nested, double-wrapped, wrong height, multiline out of scope); static XAML inventory found all 51 single-line inputs in 13 windows already correctly wrapped, so no XAML change; `update-source.json` synced. Remaining: Windows WPF CI green, Founder visual check at 100%/150%, Founder decides whether to ship the `Wpf.Runtime.ps1` change as a release (version bump).
 - **LAN Share completion** remains queued as a separate MEDIUM/HIGH work item after UI; diagnose printer-share `0x000003eb` from real evidence. No security weakening.
 
 ## Founder decisions in force

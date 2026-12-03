@@ -32,7 +32,10 @@ function Get-DeployInputFrameProblem($field) {
     # Empty when the input sits as the direct child of exactly one RoundedClip frame of the standard height.
     $frames=@(Get-DeployInputFrames $field)
     if($frames.Count -ne 1){return "must have exactly one RoundedClip wrapper (found $($frames.Count))"}
-    if(-not [object]::ReferenceEquals($frames[0].Child,$field)){return 'must be the direct child of its RoundedClip wrapper'}
+    # Import-DeployWindow re-parents the child as RoundedClip > Grid > Border 'RoundedContent' > input.
+    $holder=[Windows.LogicalTreeHelper]::GetParent($field)
+    if($holder -is [Windows.Controls.Border] -and $holder.Tag -ceq 'RoundedContent'){$holder=[Windows.LogicalTreeHelper]::GetParent([Windows.LogicalTreeHelper]::GetParent($holder))}
+    if(-not [object]::ReferenceEquals($holder,$frames[0])){return 'must be the direct child of its RoundedClip wrapper'}
     if($frames[0].Height -ne $script:DeployInputHeight){return "frame height must be $($script:DeployInputHeight) (found $($frames[0].Height))"}
     return ''
 }
@@ -46,6 +49,8 @@ $sample=[Windows.Markup.XamlReader]::Parse(@'
  <Border Tag="RoundedClip"><Border Tag="RoundedClip" Height="40"><PasswordBox x:Name="Double"/></Border></Border>
  <Border Tag="RoundedClip" Height="32"><ComboBox x:Name="Short"/></Border>
  <Border Tag="RoundedClip" Height="40"><TextBox x:Name="Good"/></Border>
+ <Border x:Name="Clipped" Tag="RoundedClip" Height="40" CornerRadius="8" BorderThickness="1"><TextBox x:Name="Rounded"/></Border>
+ <Border x:Name="ClippedNested" Tag="RoundedClip" Height="40" CornerRadius="8" BorderThickness="1"><Grid><TextBox x:Name="RoundedNested"/></Grid></Border>
  <TextBox x:Name="Notes" AcceptsReturn="True" TextWrapping="Wrap"/>
 </StackPanel>
 '@)
@@ -54,6 +59,9 @@ Assert ((Get-DeployInputFrameProblem $sample.FindName('Nested')) -like '*direct 
 Assert ((Get-DeployInputFrameProblem $sample.FindName('Double')) -like '*exactly one*(found 2)') 'Self-check: an input inside two RoundedClip wrappers fails'
 Assert ((Get-DeployInputFrameProblem $sample.FindName('Short')) -like '*height must be*') 'Self-check: an input frame of the wrong height fails'
 Assert (-not (Get-DeployInputFrameProblem $sample.FindName('Good'))) 'Self-check: a correctly framed input passes'
+Initialize-DeployRoundedBorder $sample.FindName('Clipped');Initialize-DeployRoundedBorder $sample.FindName('ClippedNested')
+Assert (-not (Get-DeployInputFrameProblem $sample.FindName('Rounded'))) 'Self-check: a correctly framed input passes after runtime rounding'
+Assert ((Get-DeployInputFrameProblem $sample.FindName('RoundedNested')) -like '*direct child*') 'Self-check: a nested input still fails after runtime rounding'
 Assert (-not (Test-DeploySingleLineInput $sample.FindName('Notes'))) 'Self-check: a multiline TextBox is not a single-line input'
 function Get-DeployRowKey($element) {
     # The Grid cell that holds the element: 'grid:row' plus its column. Fields stacked inside one cell are
