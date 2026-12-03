@@ -99,5 +99,50 @@ try{
     $snapshot.Printers=@();$snapshot.Apps=@();Set-DeployDefaultsView $view $snapshot
     Assert (-not $view.FindName('ApplyPrinter').IsEnabled -and -not $view.FindName('OpenBrowser').IsEnabled -and -not $view.FindName('OpenPdf').IsEnabled) 'Missing queues/apps disable their actions'
     Assert (-not $view.FindName('RemoveOffline').IsEnabled -and -not $view.FindName('CleanupAll').IsEnabled -and $view.FindName('CleanupItems').Children.Count -eq 0) 'No offline printers disables cleanup actions'
+    # G-03 fault injection: a fault while drawing cleanup progress must never stop the window from
+    # receiving the finished worker. Receive at most once, job kept until done, timer stops, UI restored.
+    $originalProgress=${function:Update-DeployCleanupProgressView}
+    $originalReceive=${function:Receive-DeployWork}
+    $originalTick=${function:Invoke-DeployDefaultsTick}
+    try{
+        function Update-DeployCleanupProgressView($Window){& $script:progressFault $Window}
+        function Receive-DeployWork($work){$script:receives++;if($script:receiveFails){throw 'receive failed'};[pscustomobject]@{Snapshot=$snapshot;Message='Đã gỡ xong 1 mục.';Kind='Success';Log=''}}
+        $faults=[ordered]@{
+            Control={param($w)& $originalProgress $w}
+            ThrowPersistent={param($w)throw 'progress broken'}
+            DotNetPersistent={param($w)[void][int]::Parse('x')}
+            ThrowTransient={param($w)if(-not $script:thrown){$script:thrown=$true;throw 'progress broken once'};& $originalProgress $w}
+            DataFault={param($w)$w.Tag.Progress.Percent='không phải số';& $originalProgress $w}
+            ThrowBare={param($w)throw}
+        }
+        foreach($receiveFails in $false,$true){
+            foreach($name in $faults.Keys){
+                $script:progressFault=$faults[$name];$script:receives=0;$script:thrown=$false;$script:receiveFails=$receiveFails
+                $label="$name/"+$(if($receiveFails){'receive fails'}else{'receive ok'})
+                $async=[pscustomobject]@{IsCompleted=$false};$job=[pscustomobject]@{Async=$async}
+                $view.Tag.Job=$job;$view.Tag.Action='Cleanup';$view.Tag.Shown=0;$view.Tag.ProgressFault=$null
+                $view.Tag.Progress=[hashtable]::Synchronized(@{Index=1;Total=1;Current='USB old';Step='xoá thiết bị';Percent=10;Lines=[Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))})
+                $view.FindName('Choices').IsEnabled=$false;foreach($n in 'Close','Refresh','DefaultsSettings'){$view.FindName($n).IsEnabled=$false}
+                $timer=$view.Tag.Timer;$timer.Start();$escaped=$null
+                for($i=0;$i -lt 3;$i++){try{Invoke-DeployDefaultsTick $timer}catch{$escaped=$_}}
+                Assert (-not $escaped -and [object]::ReferenceEquals($view.Tag.Job,$job) -and $timer.IsEnabled -and $script:receives -eq 0 -and -not $view.FindName('Close').IsEnabled) "${label}: while the worker runs the job is kept, the timer keeps polling and nothing escapes ($escaped)"
+                if($name -in 'ThrowPersistent','DotNetPersistent','DataFault','ThrowBare'){Assert ($view.Tag.ProgressFault -and $view.FindName('CleanupStatus').Text -match 'Không cập nhật được tiến độ') "${label}: a progress fault is shown once in the card"}
+                $async.IsCompleted=$true
+                for($i=0;$i -lt 2;$i++){try{Invoke-DeployDefaultsTick $timer}catch{$escaped=$_}}
+                Assert (-not $escaped -and $script:receives -eq 1 -and $null -eq $view.Tag.Job -and -not $timer.IsEnabled) "${label}: the finished worker is received exactly once and the timer stops ($escaped)"
+                Assert ($view.FindName('Close').IsEnabled -and $view.FindName('Refresh').IsEnabled -and $view.FindName('Choices').IsEnabled -and $null -eq $view.Tag.Progress -and $null -eq $view.Tag.ProgressFault) "${label}: the window is unlocked and can be closed again"
+                if($receiveFails){Assert ($view.FindName('Status').Text -match 'receive failed' -and $view.FindName('CleanupStatus').Text -match 'receive failed') "${label}: a receive failure is reported, not hidden"}
+                else{Assert ($view.FindName('CleanupStatus').Text -match 'Đã gỡ xong' -and $view.FindName('CleanupBar').Value -eq 100) "${label}: the final cleanup result replaces any progress fault"}
+            }
+        }
+        # The real DispatcherTimer handler must not let anything escape to the Dispatcher either.
+        function Invoke-DeployDefaultsTick($Timer){throw 'tick broken'}
+        $tick=[Windows.Threading.DispatcherTimer].GetField('Tick',[Reflection.BindingFlags]'NonPublic,Instance').GetValue($view.Tag.Timer)
+        $escaped=$null;try{$tick.Invoke($view.Tag.Timer,[EventArgs]::Empty)}catch{$escaped=$_}
+        Assert (-not $escaped -and $view.FindName('Status').Text -match 'tick broken') "The timer handler reports an unexpected tick failure instead of throwing to the Dispatcher ($escaped)"
+    }finally{
+        Set-Item Function:Update-DeployCleanupProgressView $originalProgress;Set-Item Function:Receive-DeployWork $originalReceive;Set-Item Function:Invoke-DeployDefaultsTick $originalTick
+        $view.Tag.Timer.Stop();$view.Tag.Job=$null;$view.Tag.Progress=$null
+    }
 }finally{Set-Item Function:Start-DeployWork $originalWorker;Set-Item Function:Confirm-Box $originalConfirm;$view.Tag.Job=$null;$view.Close();$view.Tag.Timer.Stop()}
-Write-Host "PASS: $checks native defaults UI assertions; layout, rounded selectors, actual button routing, offline printer cleanup and safe worker arguments."
+Write-Host "PASS: $checks native defaults UI assertions; layout, rounded selectors, actual button routing, offline printer cleanup, safe worker arguments and G-03 timer fault isolation."

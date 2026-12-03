@@ -1,6 +1,11 @@
 ﻿# Tiến độ TechMaster Deploy
 
-Cập nhật ngày 30/11/2026.
+Cập nhật ngày 03/12/2026.
+
+## Phiên bản 2.2.32.0 (2026-12-03)
+- Sửa G-03 (`App/Defaults.UI.ps1`): lỗi khi vẽ tiến độ Dọn máy in (`Update-DeployCleanupProgressView`) từng thoát khỏi Timer callback trước bước kiểm tra worker xong, nên `Receive-DeployWork` không chạy, Job / Pipeline / Runspace không được thu và cửa sổ không đóng được. Nay vòng lặp Timer tách ra `Invoke-DeployDefaultsTick`; lỗi tiến độ đi qua `Update-DeployCleanupProgressSafe` (báo một lần trong thẻ, không chặn); Receive đúng một lần khi worker xong; Timer dừng và UI mở khoá trong `finally`; handler Timer bắt mọi lỗi còn lại, không ném ra Dispatcher. `Receive-DeployWork` vẫn giữ việc dispose Pipeline / Runspace.
+- `Test-DefaultsWpf.ps1`: fault injection Control / ThrowPersistent / DotNetPersistent / ThrowTransient / DataFault / ThrowBare, mỗi ca với Receive thành công và Receive lỗi; kiểm handler Timer thật không ném lỗi.
+- Chưa thử trên máy thật: cần chạy Dọn máy in trên VM hoặc máy nội bộ (xem hướng dẫn trong PR).
 
 ## Phiên bản 2.2.31.0 (2026-11-30)
 - Chuẩn hóa cấu trúc PROGRESS.md và giữ tiêu đề tài liệu khi tăng phiên bản.
