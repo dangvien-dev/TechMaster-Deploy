@@ -1,3 +1,15 @@
+# HISTORICAL / SUPERSEDED — Process Rules
+
+**Status:** NOT CURRENT OPERATING RULES as of 03/12/2026. This file is retained for historical LAN-01 audit provenance only.
+
+Do not apply PR-LAN-* requirements, recurrence-check mandates, AST coverage procedures, ledger or Boundary Matrix requirements to current work unless Founder explicitly requests them for that work. They do not override risk-based acceptance in repository-root [`CLAUDE.md`](../CLAUDE.md).
+
+Current work/NEXT: [`TechMaster-Deploy-Handoff.md`](TechMaster-Deploy-Handoff.md).
+
+---
+
+## Historical rules — reference only
+
 # Process Rules
 
 Các quy tắc sau áp dụng cho mọi workstream theo [FOUNDER-DECISION-LAN-LESSONS-01](AGENT-GOVERNANCE.md#founder-decision-lan-lessons-01). Executor lập bằng chứng trước khi nộp. Architect kiểm tra độc lập trên đúng head trước khi nghiệm thu.
