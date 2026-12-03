@@ -272,7 +272,7 @@ function Restore-DeployShareStep($Entry) {
 }
 # Ownership check for the mutate-then-throw path: is the live state exactly what this invocation planned to write?
 # Scalar resources: the live value must be one of the Expected / Partial values. NTFS: every ACE except this
-# account's explicit Allow entries must equal the before-state. SMB share: path, description, enumeration mode and
+# account's explicit Allow entries must equal the before-state and the DACL-protected bit must be unchanged. SMB share: path, description, enumeration mode and
 # the exact set of ACL entries must match the planned New-SmbShare arguments. Anything else (including a share
 # somebody else created, or any attribute changed by someone else) is NOT owned and is never rolled back.
 function Test-DeployNtfsDeltaOwned([string]$Path,[string]$Account,[string]$Access,[string]$Before,[string]$Current) {
@@ -287,10 +287,11 @@ function Test-DeployNtfsDeltaOwned([string]$Path,[string]$Account,[string]$Acces
                 else{$other+=([string]$ace.AceType+'|'+[int]$ace.AceFlags+'|'+[int]$ace.AccessMask+'|'+$ace.SecurityIdentifier.Value)}
             }
         }
-        [pscustomobject]@{Control=[string]$sd.ControlFlags;Other=($other -join ';');Managed=$managed}
+        # Only the DACL-protected bit matters: Windows sets/clears the auto-inherit bits by itself when it writes a DACL.
+        [pscustomobject]@{Protected=[bool]($sd.ControlFlags -band [Security.AccessControl.ControlFlags]::DiscretionaryAclProtected);Other=($other -join ';');Managed=$managed}
     }
     $b=& $split $Before;$c=& $split $Current
-    if($b.Control -cne $c.Control -or $b.Other -cne $c.Other){return $false}
+    if($b.Protected -ne $c.Protected -or $b.Other -cne $c.Other){return $false}
     if($Access -eq 'None'){if($c.Managed -ne 0){return $false}}elseif($c.Managed -lt 1){return $false}
     return ((Get-DeployFolderAccess $Path $Account) -ceq $Access)
 }

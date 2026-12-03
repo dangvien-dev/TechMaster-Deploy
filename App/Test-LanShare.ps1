@@ -21,6 +21,30 @@ try{
     Set-DeployFolderAccess $ntfsFolder $me 'None'
     Assert ((Get-DeployFolderAccess $ntfsFolder $me) -ceq 'None' -and (Test-Path -LiteralPath $ntfsFolder) -and (Get-DeployFolderSddl $ntfsFolder) -match '^D:') 'None removes only the explicit entry; inherited access keeps the folder usable'
 
+    # Ownership helper against REAL SDDL (runs before the Tx section replaces it with a mock): Windows adds the
+    # auto-inherit control bit by itself, which must not look like external drift; real external changes must.
+    $ownFolder=Join-Path $temp 'NtfsOwn';New-Item -ItemType Directory $ownFolder | Out-Null
+    $o0=[string](Get-DeployFolderSddl $ownFolder)
+    Set-DeployFolderAccess $ownFolder $me 'Read'
+    $o1=[string](Get-DeployFolderSddl $ownFolder)
+    Assert ([bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Read' $o0 $o1)) 'Real SDDL: this invocation own NTFS change is recognised as owned'
+    Assert (-not [bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Change' $o0 $o1)) 'Real SDDL: live access that differs from the planned access is not owned'
+    Assert (-not [bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Read' $o0 $o0)) 'Real SDDL: an unchanged DACL is not owned when a change was planned'
+    $ownDir=[IO.DirectoryInfo]::new($ownFolder);$ownSec=$ownDir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
+    $ownSec.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.NTAccount]'NT AUTHORITY\Authenticated Users','Read','ContainerInherit,ObjectInherit','None','Allow'));$ownDir.SetAccessControl($ownSec)
+    $o2=[string](Get-DeployFolderSddl $ownFolder)
+    Assert (-not [bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Read' $o0 $o2)) 'Real SDDL: a foreign ACE added by someone else is not owned'
+    $ownSec=$ownDir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
+    $null=$ownSec.RemoveAccessRuleAll([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.NTAccount]'NT AUTHORITY\Authenticated Users','Read','ContainerInherit,ObjectInherit','None','Allow'));$ownDir.SetAccessControl($ownSec)
+    $ownSec=$ownDir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access);$ownSec.SetAccessRuleProtection($true,$true);$ownDir.SetAccessControl($ownSec)
+    $o3=[string](Get-DeployFolderSddl $ownFolder)
+    Assert (-not [bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Read' $o0 $o3)) 'Real SDDL: a DACL protection flip by someone else is not owned'
+    $ownSec=$ownDir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access);$ownSec.SetAccessRuleProtection($false,$false);$ownDir.SetAccessControl($ownSec)
+    $o4=[string](Get-DeployFolderSddl $ownFolder)
+    Set-DeployFolderAccess $ownFolder $me 'None'
+    $o5=[string](Get-DeployFolderSddl $ownFolder)
+    Assert ([bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'None' $o4 $o5)) 'Real SDDL: removing this account explicit entry is recognised as owned'
+
     # P1-A: explicit Deny, inherited and unrelated ACEs survive every managed change (real NTFS on a temp folder).
     $denyFolder=Join-Path $temp 'NtfsDeny';New-Item -ItemType Directory $denyFolder | Out-Null
     $aceFlags=[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
