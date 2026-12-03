@@ -37,8 +37,9 @@ try{
     $ownSec=$ownDir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
     $null=$ownSec.RemoveAccessRuleAll([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.NTAccount]'NT AUTHORITY\Authenticated Users','Read','ContainerInherit,ObjectInherit','None','Allow'));$ownDir.SetAccessControl($ownSec)
     # Same identity, another explicit Allow ACE added by someone else after our change: not owned (exact ACE set, not a count).
+    # Inheritance flags differ from ours on purpose: with identical flags .NET merges the rights into our ACE instead of adding a second one.
     $ownSec=$ownDir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
-    $sameRule=[Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.NTAccount]$me,'Write','ContainerInherit,ObjectInherit','None','Allow')
+    $sameRule=[Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.NTAccount]$me,'Write','None','None','Allow')
     $ownSec.AddAccessRule($sameRule);$ownDir.SetAccessControl($ownSec)
     $o1b=[string](Get-DeployFolderSddl $ownFolder)
     Assert (-not [bool](Test-DeployNtfsDeltaOwned $ownFolder $me 'Read' $o0 $o1b)) 'Real SDDL: an extra explicit Allow ACE of the same SID added by someone else is not owned'
