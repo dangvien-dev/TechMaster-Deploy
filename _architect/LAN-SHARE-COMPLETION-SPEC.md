@@ -2,7 +2,7 @@
 
 **Risk:** HIGH — host-side NTFS/SMB ACL, firewall and service mutations.  
 **Owner:** Founder (scope/risk/acceptance/merge); Claude Code (implementation); ChatGPT (architecture/review).  
-**Status:** Draft specification for Founder confirmation. No product implementation is authorized by this document alone.
+**Status:** Founder approved scope and HIGH risk on 03/12/2026. Claude Code is authorized to implement this frozen scope in this PR branch.
 
 ## Objective
 
@@ -50,10 +50,10 @@ Out of scope: changing business logic outside LAN sharing; Update Engine/Worker 
 
 ## Evidence gate and execution sequence
 
-1. Founder confirms this scope and HIGH risk.
+1. **COMPLETED — Founder confirmed this scope and HIGH risk on 03/12/2026.**
 2. Claude Code implements in this PR branch, adds focused tests and reports changed files, test results and limitations.
 3. Architect reviews against the frozen criteria (maximum two rounds).
 4. Claude/Founder run the specified VM and internal-machine validation with exported logs.
 5. Founder decides accept/narrow/cancel and separately approves any merge.
 
-No implementation, release/version bump, or merge is authorized merely by opening this draft PR.
+This approval authorizes implementation only within the scope above. It does not authorize scope expansion, release/version bump, acceptance or merge.
