@@ -1,19 +1,18 @@
 # TechMaster Deploy — Current Handoff
 
 **Updated:** 03/12/2026  
-**Authority:** Current operating rules are in repository-root [`CLAUDE.md`](../CLAUDE.md). This file records only current work, NEXT and Founder decisions.
+**Authority:** Current operating rules are in repository-root [`CLAUDE.md`](../CLAUDE.md). This file records only current work, NEXT and Founder decisions. Commit, PR head and CI history live in Git/GitHub, not here.
 
-## Current work
+## Current state
 
-- **PR #34 — governance/bootstrap cleanup:** OPEN, Draft, not merged. This PR aligns all current bootstrap entry points with FOUNDER-DECISION-PROCESS-RESET-01. CI must pass on its exact final head; Founder decides merge.
-- **PR #35 — G-03 remediation:** OPEN, Ready for review, not merged. Head `c7ecfc87f95dadb148b422d7dcc317d5d1a25405`. Claude Code changed `App/Defaults.UI.ps1` and `App/Test-DefaultsWpf.ps1`, with release metadata for version `2.2.32.0`. Windows WPF CI #218 passed on this exact head. VM snapshot / internal-machine validation remains outstanding per PR description.
-- **Main baseline:** `1b50a026707c017a3aaadfe8709ba1008d1f9144`; main product version `2.2.31.0`. PR #35's version is not on main unless/ until merged.
+- Product version on `main`: **2.2.32.0**.
+- **G-03 (cleanup timer could stop before receiving the finished worker): DONE.** Merged via PR #35 (HIGH risk path: CI fault injection, one Architect review round with no blocking defect, internal-machine test on KY-THUAT passed 4/4). Architect's non-blocking note on the transient-fault warning was answered in the PR and not changed.
+- **LAN-01 and ARCH-02 audits: STOPPED** at their current state by Founder decision. Their records under `_architect/` are historical only. PRs #16, #20, #22 closed.
+- This governance cleanup (PR #34) is the only open work item when it merges.
 
 ## NEXT
 
-1. Finish the cross-document bootstrap review of PR #34 and verify CI on its exact final head. Founder decides whether to merge it.
-2. Architect performs the single focused behavioral review of PR #35 against the approved G-03 design and frozen acceptance criteria. Do not expand into `Wpf.Runtime.ps1`, `Defaults.Core.ps1`, Update Engine, Worker Runspace logic or security.
-3. Complete HIGH-risk validation for PR #35: VM snapshot, VM test and internal-machine test, with exported logs. Founder decides accept/narrow/cancel and merge.
+- None assigned. Founder picks the next product item (bug or feature), states its risk level and acceptance criteria, then Lead implements.
 
 ## Founder decisions in force
 
@@ -25,4 +24,4 @@
 
 ## Boundaries
 
-No direct commit to `main`, no merge without explicit Founder approval. G-03 implementation remains with Lead Developer; Architect reviews independently and does not modify core logic, Update Engine, Worker Runspace or security mechanisms.
+No direct commit to `main`, no merge without explicit Founder approval. Core business logic, Update Engine, Worker Runspace and security-mechanism implementation stay with Lead Developer; Architect reviews independently.

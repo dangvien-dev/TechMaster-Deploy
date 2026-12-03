@@ -42,7 +42,7 @@ If a proposed change crosses its approved risk or scope boundary, stop and obtai
 - If the cloud environment lacks Windows PowerShell 5.1, WPF or another required tool, do not stop or mark UNVERIFIED solely for that reason. Give Founder an exact safe command with working directory, PowerShell type, elevation requirement, machine impact (read-only or mutating) and expected output. Inspect returned output before recording a result.
 - If Founder cannot/declines to run it, or an explicit directive/authorization forbids execution, record the specific limitation. Never request destructive or out-of-scope commands.
 
-## 5.1 Founder-run Windows verification commands
+## 5. Founder-run Windows verification commands
 
 Whenever Claude Code or ChatGPT asks the Founder to run a verification command on a real Windows machine, the command must be a **single copy-paste-ready PowerShell block** and must do all of the following:
 
@@ -56,7 +56,7 @@ Use robust PowerShell 5.1-compatible syntax. Prefer `Start-Transcript` plus expl
 
 Do not ask the Founder to manually create folders, edit paths in multiple places, locate logs, or assemble separate outputs. The goal is one paste, one run, one ready-to-send evidence package.
 
-## 5. Work management and handoff
+## 6. Work management and handoff
 
 - Maximum **two open PRs** in progress.
 - Handoff maximum one page: current work, next work, decisions/blockers. No audit history, commit ledger or repeated evidence archive.
@@ -64,7 +64,7 @@ Do not ask the Founder to manually create folders, edit paths in multiple places
 - Stop expanding governance documents. Prioritize product code, tests and real defects.
 - Historical governance and audit records may be retained for provenance, but they are not current operating authority.
 
-## 6. Technical invariants — product work
+## 7. Technical invariants — product work
 
 - **WPF design:** Follow `DESIGN.md` (button/input/CheckBox corner radius, single-line input height 40, aligned controls). `App/Test-DesignRules.ps1` enforces these rules; fix XAML rather than loosening tests.
 - **System safety:** Follow the safety principles in `DESIGN.md`: security first, lowest risk, narrowest scope, backup/rollback before system changes. Never disable Windows Update/patching, enable Guest, disable Firewall/Defender/UAC, or force unsigned driver installation.
@@ -73,7 +73,7 @@ Do not ask the Founder to manually create folders, edit paths in multiple places
 - **Release metadata:** For a product release, update `version.txt`, `CHANGELOG.md` and `PROGRESS.md` according to the release workflow. Documentation-only governance changes do not require a product version bump.
 - **Tests:** Run `App/Test-DesignRules.ps1` for XAML changes and the relevant test/CI workflow for the touched scope. Do not run destructive system changes on a development machine.
 
-## 7. Specialist implementation references
+## 8. Specialist implementation references
 
 Read only the specialist skill relevant to the code being changed:
 - `.claude/skills/wpf-powershell-runner/SKILL.md` for Runspace, PowerShell execution or Update transactions.
