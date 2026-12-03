@@ -1,11 +1,13 @@
 # TechMaster Deploy — Current Handoff
 
-**Updated:** 03/12/2026  
+**Updated:** 03/12/2026 
+
 **Authority:** Root [`CLAUDE.md`](../CLAUDE.md) is the sole operating rulebook. This file records current state and NEXT only.
 
 ## Current state
 
 - **main:** release **2.2.33.0**, merge commit `22beb0ef`.
+- **G-03: DONE**, merged via PR #35; internal-machine test on KY-THUAT passed 4/4.
 - **PR #37: MERGED.** WPF single-line input and button-row consistency completed; Founder real-machine validation passed 1,044 assertions / 58 screenshots; post-merge CI passed.
 - **PR #36: MERGED.** LAN Share completion plan and WPF sizing plan.
 - **PR #38: MERGED** — token-efficient Claude execution rules; merge commit `f7273a2a00b4f4e8a480588faf7d3d07681a0874`.

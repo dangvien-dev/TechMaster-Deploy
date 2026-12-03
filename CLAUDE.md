@@ -80,3 +80,16 @@ Read only the specialist skill relevant to the code being changed:
 - `.claude/skills/release-index-sync/SKILL.md` for update-source index, version, release metadata or related CI changes.
 
 These technical references do not override the authority, risk, review or approval rules in this file.
+
+## 9. Token-efficient execution
+
+- Work from the approved task scope; inspect the smallest relevant file set and direct dependencies. Do not scan the whole repository without a concrete reason.
+- Use progressive disclosure: read specialist skills, historical records, long logs and adjacent modules only when the task requires them.
+- Reuse prior findings, test results and artifacts only when the relevant source revision, inputs and environment still match. Otherwise revalidate the affected part.
+- Prefer targeted diffs, focused searches and filtered log excerpts over dumping full files, repository trees or complete logs into context. Keep full evidence in files/artifacts.
+- Run the smallest relevant test set first; expand testing when changes, failures or risk justify it. Never skip required acceptance, safety, regression or real-machine validation to save tokens.
+- Avoid duplicate exploration, repeated summaries and unnecessary subagents. Delegate only genuinely independent work whose parallel benefit exceeds its context and coordination cost.
+- Keep progress notes compact and durable: objective, scope, files changed, checks/results, blockers and next action. Do not preserve exploratory dead ends unless they explain a decision.
+- If context becomes unreliable or a task changes materially, checkpoint durable work and start a clean task context rather than carrying unrelated history forward.
+- Token budgets are advisory, not correctness gates. Report usage only when the tool exposes reliable measurements; otherwise mark it unmeasured. Stop for scope, safety or approval blockers, never merely to meet an arbitrary token target.
+
