@@ -64,6 +64,35 @@ Do not ask the Founder to manually create folders, edit paths in multiple places
 - Stop expanding governance documents. Prioritize product code, tests and real defects.
 - Historical governance and audit records may be retained for provenance, but they are not current operating authority.
 
+## 7. Technical invariants — product work
+
+- **WPF design:** Follow `DESIGN.md` (button/input/CheckBox corner radius, single-line input height 40, aligned controls). `App/Test-DesignRules.ps1` enforces these rules; fix XAML rather than loosening tests.
+- **System safety:** Follow the safety principles in `DESIGN.md`: security first, lowest risk, narrowest scope, backup/rollback before system changes. Never disable Windows Update/patching, enable Guest, disable Firewall/Defender/UAC, or force unsigned driver installation.
+- **PowerShell compatibility and encoding:** Windows PowerShell 5.1; WPF on STA. `.ps1` files use UTF-8 with BOM and LF. `.cs` files used by Add-Type remain ASCII.
+- **Update index:** After changing program files under `App/`, regenerate `update-source.json` with `App/Build-UpdateIndex.ps1`; validate with `App/Build-UpdateIndex.ps1 -Check`.
+- **Release metadata:** For a product release, update `version.txt`, `CHANGELOG.md` and `PROGRESS.md` according to the release workflow. Documentation-only governance changes do not require a product version bump.
+- **Tests:** Run `App/Test-DesignRules.ps1` for XAML changes and the relevant test/CI workflow for the touched scope. Do not run destructive system changes on a development machine.
+
+## 8. Specialist implementation references
+
+Read only the specialist skill relevant to the code being changed:
+- `.claude/skills/wpf-powershell-runner/SKILL.md` for Runspace, PowerShell execution or Update transactions.
+- `.claude/skills/release-index-sync/SKILL.md` for update-source index, version, release metadata or related CI changes.
+
+These technical references do not override the authority, risk, review or approval rules in this file.
+
+## 9. Token-efficient execution
+
+- Work from the approved task scope; inspect the smallest relevant file set and direct dependencies. Do not scan the whole repository without a concrete reason.
+- Use progressive disclosure: read specialist skills, historical records, long logs and adjacent modules only when the task requires them.
+- Reuse prior findings, test results and artifacts only when the relevant source revision, inputs and environment still match. Otherwise revalidate the affected part.
+- Prefer targeted diffs, focused searches and filtered log excerpts over dumping full files, repository trees or complete logs into context. Keep full evidence in files/artifacts.
+- Run the smallest relevant test set first; expand testing when changes, failures or risk justify it. Never skip required acceptance, safety, regression or real-machine validation to save tokens.
+- Avoid duplicate exploration, repeated summaries and unnecessary subagents. Delegate only genuinely independent work whose parallel benefit exceeds its context and coordination cost.
+- Keep progress notes compact and durable: objective, scope, files changed, checks/results, blockers and next action. Do not preserve exploratory dead ends unless they explain a decision.
+- If context becomes unreliable or a task changes materially, checkpoint durable work and start a clean task context rather than carrying unrelated history forward.
+- Token budgets are advisory, not correctness gates. Report usage only when the tool exposes reliable measurements; otherwise mark it unmeasured. Stop for scope, safety or approval blockers, never merely to meet an arbitrary token target.
+
 ## 10. Batch Execution Protocol v1.0
 
 Apply this protocol to each approved batch work item. It is an execution checklist within the existing **risk-based completion path**, not a new project-wide Phase Gate and not a reason to add governance paperwork.
@@ -98,33 +127,3 @@ Freeze scope and acceptance criteria before implementation. Do not start impleme
 ### 10.4 Completion note
 
 At completion, provide a compact report: objective, scope delivered, files/PR and final SHA, checks and evidence, deviations/limitations, acceptance/merge state, and next authorized action. Do not create a separate scorecard or audit package by default. Track cycle time or rework only when it helps diagnose a concrete delivery problem.
-
-## 7. Technical invariants — product work
-
-- **WPF design:** Follow `DESIGN.md` (button/input/CheckBox corner radius, single-line input height 40, aligned controls). `App/Test-DesignRules.ps1` enforces these rules; fix XAML rather than loosening tests.
-- **System safety:** Follow the safety principles in `DESIGN.md`: security first, lowest risk, narrowest scope, backup/rollback before system changes. Never disable Windows Update/patching, enable Guest, disable Firewall/Defender/UAC, or force unsigned driver installation.
-- **PowerShell compatibility and encoding:** Windows PowerShell 5.1; WPF on STA. `.ps1` files use UTF-8 with BOM and LF. `.cs` files used by Add-Type remain ASCII.
-- **Update index:** After changing program files under `App/`, regenerate `update-source.json` with `App/Build-UpdateIndex.ps1`; validate with `App/Build-UpdateIndex.ps1 -Check`.
-- **Release metadata:** For a product release, update `version.txt`, `CHANGELOG.md` and `PROGRESS.md` according to the release workflow. Documentation-only governance changes do not require a product version bump.
-- **Tests:** Run `App/Test-DesignRules.ps1` for XAML changes and the relevant test/CI workflow for the touched scope. Do not run destructive system changes on a development machine.
-
-## 8. Specialist implementation references
-
-Read only the specialist skill relevant to the code being changed:
-- `.claude/skills/wpf-powershell-runner/SKILL.md` for Runspace, PowerShell execution or Update transactions.
-- `.claude/skills/release-index-sync/SKILL.md` for update-source index, version, release metadata or related CI changes.
-
-These technical references do not override the authority, risk, review or approval rules in this file.
-
-## 9. Token-efficient execution
-
-- Work from the approved task scope; inspect the smallest relevant file set and direct dependencies. Do not scan the whole repository without a concrete reason.
-- Use progressive disclosure: read specialist skills, historical records, long logs and adjacent modules only when the task requires them.
-- Reuse prior findings, test results and artifacts only when the relevant source revision, inputs and environment still match. Otherwise revalidate the affected part.
-- Prefer targeted diffs, focused searches and filtered log excerpts over dumping full files, repository trees or complete logs into context. Keep full evidence in files/artifacts.
-- Run the smallest relevant test set first; expand testing when changes, failures or risk justify it. Never skip required acceptance, safety, regression or real-machine validation to save tokens.
-- Avoid duplicate exploration, repeated summaries and unnecessary subagents. Delegate only genuinely independent work whose parallel benefit exceeds its context and coordination cost.
-- Keep progress notes compact and durable: objective, scope, files changed, checks/results, blockers and next action. Do not preserve exploratory dead ends unless they explain a decision.
-- If context becomes unreliable or a task changes materially, checkpoint durable work and start a clean task context rather than carrying unrelated history forward.
-- Token budgets are advisory, not correctness gates. Report usage only when the tool exposes reliable measurements; otherwise mark it unmeasured. Stop for scope, safety or approval blockers, never merely to meet an arbitrary token target.
-
