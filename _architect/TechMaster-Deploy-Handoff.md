@@ -5,9 +5,10 @@
 
 ## Current state
 
+- Token-efficiency rules proposed in [PR #38](https://github.com/dangvien-dev/TechMaster-Deploy/pull/38): documentation-only change to root `CLAUDE.md` and `.claudeignore`.
 - Product version on `main`: **2.2.32.0** (2.2.33.0 pending in PR #37).
 - **G-03: DONE**, merged via PR #35; internal-machine test on KY-THUAT passed 4/4.
-- **PR #36: MERGED** — plan for LAN Share completion and WPF input sizing. Merge commit: `2d601f0f76a0f87ac75105a6c6f5adc16ee7f73e`.
+- **PR #36: MERGED** – plan for LAN Share completion and WPF input sizing. Merge commit: `2d601f0f76a0f87ac75105a6c6f5adc16ee7f73e`.
 - **LAN-01 and ARCH-02 audits: STOPPED** by Founder decision; their records are historical only.
 
 ## NEXT
