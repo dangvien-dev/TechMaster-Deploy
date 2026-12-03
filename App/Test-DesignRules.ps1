@@ -1,6 +1,7 @@
 ﻿# Checks the design rules in DESIGN.md on every WPF window of the app, laid out at 100 % and 150 % scale.
 # Rules: (1) every CheckBox has a rounded box, (2) single-line inputs in rounded frames share one height,
-# (3) inputs on the same row are top-aligned, (4) a button on an input's row has the input's height and top.
+# (3) inputs on the same row are top-aligned, (4) a button on an input's row has the input's height and top,
+# (5) buttons on one line of a horizontal StackPanel / WrapPanel share height and top.
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Wpf.Runtime.ps1')
 $checks=0
@@ -63,6 +64,32 @@ Initialize-DeployRoundedBorder $sample.FindName('Clipped');Initialize-DeployRoun
 Assert (-not (Get-DeployInputFrameProblem $sample.FindName('Rounded'))) 'Self-check: a correctly framed input passes after runtime rounding'
 Assert ((Get-DeployInputFrameProblem $sample.FindName('RoundedNested')) -like '*direct child*') 'Self-check: a nested input still fails after runtime rounding'
 Assert (-not (Test-DeploySingleLineInput $sample.FindName('Notes'))) 'Self-check: a multiline TextBox is not a single-line input'
+function Get-DeployButtonRowProblems($panel,$root) {
+    # Buttons laid out on one line of a horizontal StackPanel / WrapPanel share their height and top edge.
+    $lines=@{}
+    foreach($button in @($panel.Children | Where-Object {$_ -is [Windows.Controls.Button] -and $_.ActualHeight -gt 0})){
+        $top=$button.TranslatePoint([Windows.Point]::new(0,0),$root).Y
+        $line=[string][Math]::Round($top-$button.Margin.Top)
+        if(-not $lines.ContainsKey($line)){$lines[$line]=New-Object Collections.ArrayList}
+        [void]$lines[$line].Add([pscustomobject]@{Name=if($button.Name){$button.Name}else{[string]$button.Content};Top=$top;Height=$button.ActualHeight})
+    }
+    foreach($line in $lines.Values){
+        if($line.Count -lt 2){continue}
+        $tops=@($line | ForEach-Object {$_.Top});$heights=@($line | ForEach-Object {$_.Height})
+        $spread=([double]($tops | Measure-Object -Maximum).Maximum)-([double]($tops | Measure-Object -Minimum).Minimum)
+        $heightSpread=([double]($heights | Measure-Object -Maximum).Maximum)-([double]($heights | Measure-Object -Minimum).Minimum)
+        if($spread -ge 0.6 -or $heightSpread -ge 0.6){'buttons '+(($line | ForEach-Object {"'$($_.Name)' $([Math]::Round($_.Height,1)) @ $([Math]::Round($_.Top,1))"}) -join ', ')}
+    }
+}
+$buttonSample=[Windows.Markup.XamlReader]::Parse(@'
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+ <StackPanel Orientation="Horizontal"><Button Content="A" Padding="16,10" Margin="0,0,10,0"/><Button Content="B" Padding="16,10" Margin="0,0,10,8"/></StackPanel>
+ <StackPanel Orientation="Horizontal"><Button Content="C" Padding="16,10" Margin="0,0,10,0"/><Button Content="D" Padding="16,10" Margin="0"/></StackPanel>
+</StackPanel>
+'@)
+$buttonSample.Measure([Windows.Size]::new(600,400));$buttonSample.Arrange([Windows.Rect]::new(0,0,600,400));$buttonSample.UpdateLayout()
+Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[0] $buttonSample).Count -eq 1) 'Self-check: buttons on one row with different bottom margins fail'
+Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[1] $buttonSample).Count -eq 0) 'Self-check: buttons on one row with matching margins pass'
 function Get-DeployRowKey($element) {
     # The Grid cell that holds the element: 'grid:row' plus its column. Fields stacked inside one cell are
     # separate rows and are not compared with each other; one field per cell in different columns is one row.
@@ -91,6 +118,7 @@ foreach($file in $files){
             Assert (-not $problem) "$($file.Name): single-line input '$($field.Name)' $problem"
             [void]$frames.Add(@(Get-DeployInputFrames $field)[0])
         }
+        $buttonRows=@($items | Where-Object {($_ -is [Windows.Controls.WrapPanel] -and $_.Orientation -eq 'Horizontal') -or ($_ -is [Windows.Controls.StackPanel] -and $_.Orientation -eq 'Horizontal')})
         $tabs=@($items | Where-Object {$_ -is [Windows.Controls.TabControl]})
         $pages=if($tabs.Count){@(0..($tabs[0].Items.Count-1))}else{@(0)}
         foreach($page in $pages){
@@ -116,6 +144,10 @@ foreach($file in $files){
                         }
                     }
                 }
+                foreach($panel in $buttonRows){
+                    foreach($problem in @(Get-DeployButtonRowProblems $panel $window.Content)){Assert $false "$($file.Name): $problem on one row must share height and top at $scale"}
+                    $script:checks++
+                }
                 foreach($key in $rows.Keys){
                     $row=@($rows[$key].Values | Where-Object {$_.Count -eq 1} | ForEach-Object {$_[0]})
                     if($row.Count -lt 2){continue}
@@ -128,4 +160,4 @@ foreach($file in $files){
         }
     }finally{$window.Close()}
 }
-Write-Host "PASS: $checks design rule assertions on $($files.Count) windows; rounded check boxes, input height, same-row alignment of inputs and buttons."
+Write-Host "PASS: $checks design rule assertions on $($files.Count) windows; rounded check boxes, input height, same-row alignment of inputs and buttons, button rows."
