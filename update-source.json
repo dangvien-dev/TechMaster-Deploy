@@ -428,8 +428,8 @@
                   {
                       "path":  "App/Test-DesignRules.ps1",
                       "mode":  "100644",
-                      "size":  8673,
-                      "sha":  "548c247b3dbd30abe7e66ff0b6c99d1803e402e3"
+                      "size":  8749,
+                      "sha":  "6bbd9f04381c83067f290193e5fb5f081fcba366"
                   },
                   {
                       "path":  "App/Test-Encoding.ps1",

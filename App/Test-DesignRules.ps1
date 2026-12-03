@@ -36,6 +36,7 @@ function Get-DeployInputFrameProblem($field) {
     if($frames[0].Height -ne $script:DeployInputHeight){return "frame height must be $($script:DeployInputHeight) (found $($frames[0].Height))"}
     return ''
 }
+Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 # Self-check: the rule rejects an unwrapped, an indirectly wrapped, a double-wrapped and a wrongly sized input,
 # and still treats a multiline TextBox as outside its scope.
 $sample=[Windows.Markup.XamlReader]::Parse(@'
