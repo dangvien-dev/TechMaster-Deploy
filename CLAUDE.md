@@ -1,21 +1,68 @@
-# Ghi chú cho trợ lý lập trình — TechMaster-Deploy
+# TechMaster Deploy — Operating Rules
 
-## 1. Quy tắc bất biến của dự án (Giữ nguyên)
-- **Giao diện WPF:** Phải theo `DESIGN.md` (bo góc nút / ô nhập / CheckBox, ô nhập một dòng cao 40, ô và nút cùng hàng thẳng hàng). `App/Test-DesignRules.ps1` kiểm tra các quy tắc này trên mọi cửa sổ; khi test báo lỗi thì **sửa giao diện, không nới test**.
-- **An toàn hệ thống:** Sửa lỗi / cấu hình máy theo **Nguyên tắc xử lý lỗi trên máy** trong `DESIGN.md`: bảo mật trước nhất, phương án rủi ro thấp nhất, phạm vi hẹp nhất, có sao lưu / hoàn tác. Không bao giờ tắt bản vá, bật Guest, tắt tường lửa / Defender / UAC hay cài driver không chữ ký để "cho chạy được".
-- **Chuẩn file & Chỉ mục:** File `.ps1` lưu **UTF-8 có BOM** (Windows PowerShell 5.1), xuống dòng **LF**. Sau khi đổi tệp chương trình trong `App/`, chạy `App/Build-UpdateIndex.ps1` để cập nhật `update-source.json`; CI kiểm bằng `-Check`.
-- **Phiên bản:** Tăng `version.txt`, ghi `CHANGELOG.md` và `PROGRESS.md` cho mỗi bản.
+**Authority:** This file at repository root is the single authoritative source of current operating rules for all AI agents and contributors. Updated 03/12/2026 under FOUNDER-DECISION-PROCESS-RESET-01. If another governance, bootstrap, skill, Project Source or historical document conflicts with this file, follow this file and report the conflict; do not revive superseded instructions.
 
-## 2. Kỷ luật quy trình & Tiết kiệm Quota
-- **Phân vai:** Architect (ChatGPT) chốt spec/PR; Claude Code làm Lead Code chỉ thực thi đúng phạm vi PR được giao. Khi CI `windows-smoke.yml` đang đỏ, ưu tiên vá lỗi dứt điểm trước khi thêm tính năng mới.
-- **Discovery trước khi sửa:** Liệt kê nhanh cấu trúc thư mục `App/` (bỏ qua `bin/`, `obj/`) nếu chưa rõ tên file; không tự đoán đường dẫn hoặc tên class.
-- **Không chạy tác vụ phá hoại trên máy dev:** Chỉ chạy build, `App/Test-DesignRules.ps1` và unit/smoke test an toàn; không tự kích hoạt lệnh chỉnh sửa hệ thống thật trên máy local.
-- **Giao việc tốn token cho Ollama local:** Khi session chạy trên máy dev (có `http://localhost:11434`), dùng `tools/Ask-Ollama.ps1` (mặc định `qwen2.5-coder:14b`; chỉ gửi tới IP loopback, bỏ qua proxy, không theo redirect; test: `tools/Test-AskOllama.ps1`) cho việc tốn token, rủi ro thấp: tóm tắt log/output CI/file lớn, nháp `CHANGELOG.md`/`PROGRESS.md`, dịch/viết lại văn bản, rà soát sơ bộ. **Không** giao cho Ollama: sửa code Runspace/Update transactions, quyết định an toàn hệ thống theo `DESIGN.md`, commit/push. Kết quả của Ollama chỉ là nháp, phải kiểm lại trước khi dùng. Session cloud không gọi được Ollama thì tự làm và tiết kiệm token (đọc đoạn cần thiết, dùng `grep`).
-- **Kiểm chứng cần máy Windows thật:** Khi session (nhất là cloud/Linux) thiếu công cụ để kiểm chứng (PowerShell 5.1, AST parser, build, kiểm tra hệ thống…), **không** dừng lại hay ghi UNVERIFIED với lý do "môi trường thiếu công cụ". Đưa ngay lệnh chính xác cho Founder chạy trên máy thật: thư mục, loại cửa sổ PowerShell, có cần Administrator không, lệnh chỉ đọc hay có thay đổi gì trên máy, và cần gửi lại output gì. Nhận output thì đối chiếu (ví dụ SHA-256 với manifest) rồi mới ghi bằng chứng. Chỉ ghi UNVERIFIED khi Founder không chạy được hoặc từ chối, hoặc khi directive/Execution Authorization cấm chạy (ví dụ Runner, HSV); khi đó ghi rõ lý do là quy trình.
+Current work state and NEXT are recorded only in [`_architect/TechMaster-Deploy-Handoff.md`](_architect/TechMaster-Deploy-Handoff.md). That handoff is a one-page status note, not a second rulebook. Read both files directly from GitHub at the current branch/main before starting work.
 
-## 3. Cổng kiểm chứng bắt buộc trước khi kết thúc tác vụ
-1. Chạy `App/Test-DesignRules.ps1` nếu có chạm vào file `.xaml`.
-2. Chạy `App/Build-UpdateIndex.ps1` và kiểm tra `App/Build-UpdateIndex.ps1 -Check` nếu có thay đổi trong `App/`.
-3. Đọc và tuân thủ skill chuyên biệt khi cần:
-   - `.claude/skills/wpf-powershell-runner/SKILL.md` (khi sửa Runspace, PowerShell execution, Update transactions).
-   - `.claude/skills/release-index-sync/SKILL.md` (khi đồng bộ `update-source.json`, `version.txt`, CI).
+## 1. Authority and roles
+
+- **Founder** owns priority, scope approval, risk acceptance, acceptance decisions and final merge approval.
+- **Claude Code** is Lead Developer and Primary Executor. It implements approved product changes, runs available tests and reports concrete blockers.
+- **ChatGPT** is Software Architect. It defines architecture/specifications and acceptance criteria, audits/reviews medium- and high-risk work, and may directly handle approved documentation, CI/CD and non-core Quick Fixes.
+- There is **no Audit Executor** role. Antigravity and Gemini are not assigned work under the current reset.
+- Architect must hand core business logic, Update Engine, Worker Runspace and security-mechanism implementation to the Lead Developer. Architect reviews independently and does not expand approved scope.
+- No direct commit to `main`; no merge without explicit Founder approval. Verify exact PR base/head and CI SHA before recommending acceptance or merge.
+
+## 2. Risk-based completion path
+
+Each work item has its own risk classification. There is no project-wide Phase Gate.
+
+| Risk | Typical scope | Minimum completion evidence |
+|---|---|---|
+| **LOW** | UI text, presentation-only changes, documentation | Relevant CI passes. Founder may review and merge without Architect review. |
+| **MEDIUM** | Read-only logic, diagnostics, non-mutating checks | One Architect review and test in a VM. |
+| **HIGH** | Update Engine, Worker Runspace, Registry writes, Defender, disks or NTFS | Approved specification before implementation; at most two review rounds; VM snapshot and internal-machine validation. |
+
+If a proposed change crosses its approved risk or scope boundary, stop and obtain Founder approval before proceeding. A green CI run does not grant scope or execution authorization.
+
+## 3. Acceptance and review limits
+
+- Freeze measurable acceptance criteria before implementation. Do not silently change them during review.
+- Review against those criteria, regressions and the evidence required by the agreed risk level.
+- Maximum **two review rounds per work item**. After round two, Founder decides: accept, narrow scope or cancel. No R3+.
+- Lessons or rules discovered later apply prospectively; do not apply them retroactively to reject completed work.
+- Never weaken assertions, remove tests, suppress errors, hide exit codes or change behavior outside approved scope merely to obtain a pass.
+
+## 4. Evidence and Windows validation
+
+- Use relevant CI plus the required VM/real-machine test and exported logs/results.
+- CI proves only what that workflow actually runs. Documentation-only CI does not prove product runtime behavior.
+- Do not require AST inventories, ledgers, mutation matrices, pinned blob hashes or large audit packages unless Founder requests them or a concrete risk makes them necessary.
+- Reuse evidence only when its code, inputs, environment and test conditions still match the item under review.
+- If the cloud environment lacks Windows PowerShell 5.1, WPF or another required tool, do not stop or mark UNVERIFIED solely for that reason. Give Founder an exact safe command with working directory, PowerShell type, elevation requirement, machine impact (read-only or mutating) and expected output. Inspect returned output before recording a result.
+- If Founder cannot/declines to run it, or an explicit directive/authorization forbids execution, record the specific limitation. Never request destructive or out-of-scope commands.
+
+## 5. Work management and handoff
+
+- Maximum **two open PRs** in progress.
+- Handoff maximum one page: current work, next work, decisions/blockers. No audit history, commit ledger or repeated evidence archive.
+- Update the handoff in the relevant work PR. Do not create a separate reconciliation PR.
+- Stop expanding governance documents. Prioritize product code, tests and real defects.
+- Historical governance and audit records may be retained for provenance, but they are not current operating authority.
+
+## 6. Technical invariants — product work
+
+- **WPF design:** Follow `DESIGN.md` (button/input/CheckBox corner radius, single-line input height 40, aligned controls). `App/Test-DesignRules.ps1` enforces these rules; fix XAML rather than loosening tests.
+- **System safety:** Follow the safety principles in `DESIGN.md`: security first, lowest risk, narrowest scope, backup/rollback before system changes. Never disable Windows Update/patching, enable Guest, disable Firewall/Defender/UAC, or force unsigned driver installation.
+- **PowerShell compatibility and encoding:** Windows PowerShell 5.1; WPF on STA. `.ps1` files use UTF-8 with BOM and LF. `.cs` files used by Add-Type remain ASCII.
+- **Update index:** After changing program files under `App/`, regenerate `update-source.json` with `App/Build-UpdateIndex.ps1`; validate with `App/Build-UpdateIndex.ps1 -Check`.
+- **Release metadata:** For a product release, update `version.txt`, `CHANGELOG.md` and `PROGRESS.md` according to the release workflow. Documentation-only governance changes do not require a product version bump.
+- **Tests:** Run `App/Test-DesignRules.ps1` for XAML changes and the relevant test/CI workflow for the touched scope. Do not run destructive system changes on a development machine.
+
+## 7. Specialist implementation references
+
+Read only the specialist skill relevant to the code being changed:
+- `.claude/skills/wpf-powershell-runner/SKILL.md` for Runspace, PowerShell execution or Update transactions.
+- `.claude/skills/release-index-sync/SKILL.md` for update-source index, version, release metadata or related CI changes.
+
+These technical references do not override the authority, risk, review or approval rules in this file.
