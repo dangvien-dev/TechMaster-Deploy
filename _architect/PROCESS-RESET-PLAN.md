@@ -1,3 +1,11 @@
+# DECISION RECORD — Founder-confirmed Process Reset
+
+**Status:** FOUNDER_CONFIRMED — 03/12/2026. This file records the decision and rationale; it is not a parallel operating manual. The sole current operating rules are in repository-root [`CLAUDE.md`](../CLAUDE.md). Current work/NEXT is in [`TechMaster-Deploy-Handoff.md`](TechMaster-Deploy-Handoff.md).
+
+Do not use this document instead of CLAUDE.md for task execution. If wording differs, CLAUDE.md controls.
+
+---
+
 # Founder-confirmed Process Reset — TechMaster Deploy
 
 **Status:** FOUNDER_CONFIRMED — 03/12/2026  
