@@ -1,3 +1,15 @@
+# HISTORICAL / SUPERSEDED — Prevention Checklist
+
+**Status:** NOT CURRENT OPERATING CHECKLIST as of 03/12/2026. Retained only as historical audit evidence.
+
+Do not treat PC-LAN-* or PC-AUDIT-* as mandatory gates for current work. Use the risk-based completion path in repository-root [`CLAUDE.md`](../CLAUDE.md). Any additional test/evidence requirement must be tied to a concrete risk or explicitly requested by Founder.
+
+Current work/NEXT: [`TechMaster-Deploy-Handoff.md`](TechMaster-Deploy-Handoff.md).
+
+---
+
+## Historical checklist — reference only
+
 # Prevention Checklist
 
 Trước khi nộp và khi review độc lập, kiểm từng mục liên quan trên đúng baseline và head của batch.

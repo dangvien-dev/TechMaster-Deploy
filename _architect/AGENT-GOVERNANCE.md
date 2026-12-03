@@ -1,3 +1,18 @@
+# DEPRECATED — Agent Governance v1.0 (historical record)
+
+**Status:** HISTORICAL / SUPERSEDED on 03/12/2026 by FOUNDER-DECISION-PROCESS-RESET-01.
+
+Do not use role allocations, token budgets, Audit Executor rules, Gemini recovery rules, LAN lesson mandates, Phase Gate statements or bootstrap steps in the body below as current instructions. They are preserved only as historical decision/evidence records and may conflict with current Founder decisions.
+
+- **Sole current operating rules:** repository-root [`CLAUDE.md`](../CLAUDE.md).
+- **Current work/NEXT:** [`TechMaster-Deploy-Handoff.md`](TechMaster-Deploy-Handoff.md).
+
+No Audit Executor role exists under the current reset. Claude Code is Lead Developer + Primary Executor; ChatGPT is Software Architect for MEDIUM/HIGH work; Antigravity and Gemini are not assigned work.
+
+---
+
+## Historical content — not operational authority
+
 # AI Agent Governance — v1.0
 
 Founder approved 01/12/2026 — FOUNDER_CONFIRMED.

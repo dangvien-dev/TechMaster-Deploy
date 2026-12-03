@@ -1,3 +1,15 @@
+# HISTORICAL / NON-BINDING — Lessons Learned
+
+**Status:** Historical LAN-01 lessons retained for reference. As of 03/12/2026, they are not automatic requirements or retroactive rejection criteria.
+
+Under FOUNDER-DECISION-PROCESS-RESET-01, new lessons/rules apply prospectively to later work only. Do not impose LL-LAN-* → PR-LAN-* → PC-LAN-* traceability or recurrence reports unless Founder explicitly requests them or a concrete risk justifies them.
+
+Current operating rules: repository-root [`CLAUDE.md`](../CLAUDE.md). Current work/NEXT: [`TechMaster-Deploy-Handoff.md`](TechMaster-Deploy-Handoff.md).
+
+---
+
+## Historical lesson register — reference only
+
 # Lessons Learned
 
 Áp dụng FOUNDER-DECISION-LAN-LESSONS-01 (FOUNDER_CONFIRMED, 01/12/2026) trong quy trình Continuous Improvement hiện hành của toàn dự án. Nguồn gốc bài học là [review B00](https://github.com/dangvien-dev/TechMaster-Deploy/pull/17#pullrequestreview-6129646287) và [hồ sơ R1](https://github.com/dangvien-dev/TechMaster-Deploy/blob/35d050988826380a5777ae359567c0fcad04b02d/_architect/LAN-01-RV01-B00-R1.md).
