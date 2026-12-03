@@ -46,7 +46,7 @@
    <TextBlock Text="Chế độ tương thích RPC (khi vẫn lỗi 0x00000709 / 0x0000011b)" Style="{StaticResource Heading}"/>
    <TextBlock Text="Windows 11 22H2 trở lên kết nối máy chủ in qua RPC over TCP; máy chủ Windows 10 / bản cũ hoặc tường lửa chặn cổng 135 thì lỗi. Chế độ này chỉ đổi máy này sang RPC qua named pipes (vẫn xác thực và mã hoá), không tắt bản vá PrintNightmare, không đổi máy chủ. Có sao lưu và Hoàn tác." Style="{StaticResource Label}" Margin="0,0,0,10"/>
    <TextBlock x:Name="RpcState" Text="Đang đọc…" Margin="0,0,0,12"/>
-   <WrapPanel><Button x:Name="RpcEnable" Content="Bật chế độ tương thích" Background="#E7EEF8" Foreground="#183655" Margin="0,0,8,0"/><Button x:Name="RpcUndo" Content="Hoàn tác" Background="#E7EEF8" Foreground="#183655"/></WrapPanel>
+   <WrapPanel><Button x:Name="RpcEnable" Content="Bật chế độ tương thích" Background="#E7EEF8" Foreground="#183655" Margin="0,0,8,0"/><Button x:Name="RpcUndo" Margin="0" Content="Hoàn tác" Background="#E7EEF8" Foreground="#183655"/></WrapPanel>
   </StackPanel></Border>
  </StackPanel>
  <TextBlock x:Name="Log" Foreground="#526880" FontSize="12"/>

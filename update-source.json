@@ -260,8 +260,8 @@
                   {
                       "path":  "App/MainWindow.xml",
                       "mode":  "100644",
-                      "size":  47752,
-                      "sha":  "8cba91c2f530ff6b109371ca1e87209266fc82ec"
+                      "size":  47763,
+                      "sha":  "ec59c89d7cece73e65120f805d93cc0481f21f63"
                   },
                   {
                       "path":  "App/Network.Launch.ps1",
@@ -326,8 +326,8 @@
                   {
                       "path":  "App/PrinterConnectWindow.xml",
                       "mode":  "100644",
-                      "size":  9060,
-                      "sha":  "3f8e0440595e8458954b43d7acc86eb7a2171f3b"
+                      "size":  9071,
+                      "sha":  "9e6091395c311b9e050dfe809eaa11e15b04345d"
                   },
                   {
                       "path":  "App/QuickGuide.md",
@@ -836,8 +836,8 @@
                   {
                       "path":  "FixClone/Master-Preflight.xml",
                       "mode":  "100644",
-                      "size":  4392,
-                      "sha":  "a77d5cf6505e743eff0b83e1be66167c75b9c765"
+                      "size":  4414,
+                      "sha":  "2fcd5897ca1d16039eb8a43870e6ba52110c7910"
                   },
                   {
                       "path":  "FixClone/New-Unattend.ps1",
@@ -986,8 +986,8 @@
                   {
                       "path":  "FixClone/Windows-SetupKey.xml",
                       "mode":  "100644",
-                      "size":  3614,
-                      "sha":  "0d98bc8ba96f40dc5c05fc64b9b577a5c50ca47d"
+                      "size":  3625,
+                      "sha":  "9f329a355e0e0916aa2233709ce0e26e3e046e21"
                   },
                   {
                       "path":  "FixClone/Word.Settings.Core.ps1",
