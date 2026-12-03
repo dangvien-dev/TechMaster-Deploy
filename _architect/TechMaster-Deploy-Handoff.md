@@ -5,6 +5,8 @@
 
 ## Current state
 
+- Token-efficiency rules proposed in [PR #38](https://github.com/dangvien-dev/TechMaster-Deploy/pull/38): documentation-only change to root `CLAUDE.md`, awaiting Founder review/merge; no CI result or merge claimed.
+
 - Product version on `main`: **2.2.32.0**.
 - **G-03 (cleanup timer could stop before receiving the finished worker): DONE.** Merged via PR #35 (HIGH risk path: CI fault injection, one Architect review round with no blocking defect, internal-machine test on KY-THUAT passed 4/4). Architect's non-blocking note on the transient-fault warning was answered in the PR and not changed.
 - **LAN-01 and ARCH-02 audits: STOPPED** at their current state by Founder decision. Their records under `_architect/` are historical only. PRs #16, #20, #22 closed.
