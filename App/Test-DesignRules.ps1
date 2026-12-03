@@ -78,10 +78,12 @@ Assert ((Get-DeployInputFrameProblem $sample.FindName('RoundedNested')) -like '*
 Assert (-not (Test-DeploySingleLineInput $sample.FindName('Notes'))) 'Self-check: a multiline TextBox is not a single-line input'
 function Get-DeployButtonRowProblems($panel,$root) {
     # Buttons laid out on one line of a horizontal StackPanel / WrapPanel share their height and top edge.
+    # A line is identified by the layout slot the panel gives each child: every child on one line gets the
+    # same slot top, whatever its margin or VerticalAlignment, so a misaligned button is still compared.
     $lines=@{}
     foreach($button in @($panel.Children | Where-Object {$_ -is [Windows.Controls.Button] -and $_.ActualHeight -gt 0})){
         $top=$button.TranslatePoint([Windows.Point]::new(0,0),$root).Y
-        $line=[string][Math]::Round($top-$button.Margin.Top)
+        $line=[Windows.Controls.Primitives.LayoutInformation]::GetLayoutSlot($button).Y.ToString('R',[Globalization.CultureInfo]::InvariantCulture)
         if(-not $lines.ContainsKey($line)){$lines[$line]=New-Object Collections.ArrayList}
         [void]$lines[$line].Add([pscustomobject]@{Name=if($button.Name){$button.Name}else{[string]$button.Content};Top=$top;Height=$button.ActualHeight})
     }
