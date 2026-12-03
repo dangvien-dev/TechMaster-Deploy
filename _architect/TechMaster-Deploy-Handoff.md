@@ -12,7 +12,7 @@
 
 ## NEXT
 
-- **UI Input Consistency — implementation PR (branch `fix/ui-input-consistency`).** The initial change closes the test gap for missing/duplicate `RoundedClip` wrappers and includes single-line TextBoxes with explicit Height in runtime normalization. Still required before review-ready: inspect/fix all affected XAML wrappers, preserve multiline controls, regenerate and check `update-source.json`, and pass Windows WPF CI at 100%/150% plus visual confirmation on the relevant windows.
+- **UI Input Consistency — Draft PR #37** ([link](https://github.com/dangvien-dev/TechMaster-Deploy/pull/37), branch `fix/ui-input-consistency`). The initial change closes the test gap for missing/duplicate `RoundedClip` wrappers and includes single-line TextBoxes with explicit Height in runtime normalization. Still required before review-ready: inspect/fix all affected XAML wrappers, preserve multiline controls, regenerate and check `update-source.json`, and pass Windows WPF CI at 100%/150% plus visual confirmation on the relevant windows.
 - **LAN Share completion** remains queued as a separate MEDIUM/HIGH work item after UI; diagnose printer-share `0x000003eb` from real evidence. No security weakening.
 
 ## Founder decisions in force
