@@ -15,11 +15,12 @@
 
 ## NEXT
 
-- **LAN Share completion — PR #39 (DRAFT, implementation authorized)** ([link](https://github.com/dangvien-dev/TechMaster-Deploy/pull/39)): HIGH risk (NTFS/SMB ACL, firewall, Server service, optional network profiles). Spec: [`_architect/LAN-SHARE-COMPLETION-SPEC.md`](LAN-SHARE-COMPLETION-SPEC.md); Founder approved scope and HIGH risk on 03/12/2026.
-- **Branch state:** already synchronized with `main` at `f7273a2a` (PR #38 merge) by a non-force merge; it is not behind main. Host-side Batch 1 (transaction journal, reverse rollback, drift guard) is in the branch; Architect review rounds are exhausted.
-- **Current work:** Founder-approved narrow remediation of 4 Architect P1 blockers in `App/LanShare.Core.ps1` and `App/Test-LanShare.ps1` only: (A) preserve explicit Deny ACEs, (B) verify real firewall filters before reusing a rule, (C) mutate-then-throw failure injection for NTFS and `ShareCreate`, (D) share Description / FolderEnumerationMode drift guard. Architect then checks the 4 P1 criteria; Founder runs the VM snapshot and internal-machine validation with before/after logs. Unit tests or green CI alone do not accept this work.
-- **Not started / not authorized:** Batch 2 (Client Connect), WPF integration, printer `0x000003eb` (needs real Founder logs; no guessed driver/security changes). PR stays Draft and unmerged until Founder approves. The PR description needs a sync to this state.
-- Host-side LAN folder sharing only; Client Connect excluded from this Batch 1 narrow remediation. Do not reopen stopped LAN-01 audit or broaden into network redesign.
+- **LAN Share completion — PR #39: Founder accepted; merge authorized (04/12/2026).** HIGH-risk host-side Batch 1 only. Architect reviewed the four narrow P1 corrections at HEAD `7a31bb6ff9e9d2a68c92f030e41e473a4e70b2df`: NTFS explicit Deny/inherited/unrelated ACE preservation; complete firewall-filter verification; exact NTFS ACE and SMB principal ownership checks for mutate-then-throw rollback; Description / FolderEnumerationMode share drift guard.
+- **Verification evidence:** CI run [#47185084892](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47185084892) completed Success (Windows WPF validation; `App/Test-LanShare.ps1`, `App/Build-UpdateIndex.ps1 -Check`, Windows application build all succeeded). Founder explicitly confirms VM snapshot validation and internal-machine validation were run. Detailed before/after logs and snapshot identifiers were not attached to this handoff; record this as Founder confirmation, not independently inspected evidence.
+- **Merge gate:** Founder accepted the work and explicitly instructed Architect to merge PR #39 on 04/12/2026. Merge only the reviewed HEAD above; do not merge if the head changes before merge.
+- **After merge:** verify merge commit, main branch state and post-merge CI; then record the final merge SHA and release state here. No version bump or release is authorized by this acceptance.
+- **Not started / not authorized:** Batch 2 (Client Connect), WPF integration and printer `0x000003eb` diagnosis/changes. No network/IP redesign. These require separate Founder approval.
+- Host-side LAN folder sharing only; Client Connect excluded from this Batch 1 narrow remediation. Do not reopen stopped LAN-01 audit or broaden scope.
 
 ## Founder decisions and boundaries
 
