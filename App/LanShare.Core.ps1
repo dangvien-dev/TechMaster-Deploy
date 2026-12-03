@@ -102,7 +102,7 @@ function Enable-DeployShareFirewall([string]$LogPath) {
     foreach($spec in $script:DeployShareFirewallRules){
         $rule=@(Get-NetFirewallRule -Name $spec.Name -ErrorAction SilentlyContinue)[0]
         # Own rules: LAN subnet only, never the Public profile; built-in rules are left untouched.
-        if(-not $rule){New-NetFirewallRule -Name $spec.Name -DisplayName $spec.DisplayName -Group $script:DeployShareFirewallGroup -Direction Inbound -Action Allow -Protocol $spec.Protocol -LocalPort $spec.Ports -Profile Private,Domain -RemoteAddress LocalSubnet -ErrorAction Stop | Out-Null;Write-DeployWindowsToolsLog $LogPath 'firewall-rule-created' $spec.Name}
+        if(-not $rule){New-DeployShareFirewallRule $spec;Write-DeployWindowsToolsLog $LogPath 'firewall-rule-created' $spec.Name}
         elseif([string]$rule.Enabled -ne 'True'){Enable-NetFirewallRule -Name $spec.Name -ErrorAction Stop;Write-DeployWindowsToolsLog $LogPath 'firewall-rule-enabled' $spec.Name}
     }
 }
@@ -137,7 +137,144 @@ function Get-DeployShareState([string]$Path='') {
     $server='';try{$server=[string](Get-Service -Name LanmanServer -ErrorAction Stop).Status}catch{}
     [pscustomobject]@{Computer=$computer;Accounts=@($accounts);Folder=$folder;FolderError=$folderError;Shares=$shares;SharesError=$sharesError;Existing=$existing;CurrentAccess=$current;Firewall=$firewall;FirewallReady=[bool](@($firewall).Count -and -not @($firewall | Where-Object {-not $_.Enabled}).Count);Profiles=$profiles;ProfileError=$profileError;Server=$server}
 }
-function Set-DeployFolderShare([string]$Path,[string]$ShareName,$Grants,[bool]$Firewall,[int[]]$MakePrivate,[string]$LogPath) {
+# ---- Host-side share transaction: before-state, mutation journal, postconditions, rollback ----
+# Journal entries are plain data (Type + Target + Before/After strings) so that rollback can re-read and restore
+# the exact resource later. Nothing in a journal entry or log holds a password or any credential material.
+function Restore-DeployFolderSddl([string]$Path,[string]$Sddl) {
+    $dir=[IO.DirectoryInfo]::new($Path)
+    $security=$dir.GetAccessControl([Security.AccessControl.AccessControlSections]::Access)
+    $security.SetSecurityDescriptorSddlForm($Sddl,[Security.AccessControl.AccessControlSections]::Access)
+    $dir.SetAccessControl($security)
+}
+function Get-DeployShareRuleStatus([string]$Name) {
+    $rule=@(Get-NetFirewallRule -Name $Name -ErrorAction SilentlyContinue)[0]
+    if(-not $rule){return 'Absent'}
+    if([string]$rule.Enabled -eq 'True'){return 'Enabled'}
+    return 'Disabled'
+}
+# One comparable string for a whole share (path + every ACL entry); 'Absent' when the share does not exist.
+function Get-DeployShareCombinedState([string]$Name) {
+    $share=@(Get-SmbShare -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $Name})[0]
+    if(-not $share){return 'Absent'}
+    $acl=@(Get-SmbShareAccess -Name $Name -ErrorAction Stop | Where-Object {$_} | ForEach-Object {([string]$_.AccountName).ToLowerInvariant()+'='+[string]$_.AccessControlType+':'+[string]$_.AccessRight} | Sort-Object)
+    return ((ConvertTo-DeploySharePath $share.Path)+'|'+($acl -join ';'))
+}
+# Problems with a share and its share-level ACL for the managed grants (empty list = confirmed).
+function Get-DeployShareAclProblems([string]$ShareName,[string]$FolderPath,$Grants) {
+    $problems=@()
+    $share=@(Get-SmbShare -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $ShareName})[0]
+    if(-not $share -or (ConvertTo-DeploySharePath $share.Path) -ine $FolderPath){return @('Windows chưa ghi nhận thư mục chia sẻ.')}
+    $after=Get-DeployShareAccessMap $ShareName @($Grants | ForEach-Object {$_.Account})
+    foreach($grant in @($Grants)){
+        if($after[$grant.Account] -ne $grant.Access){$problems+=('Quyền chia sẻ của '+$grant.Name+' đang là '+$script:DeployShareAccessLabels[$after[$grant.Account]]+'.')}
+    }
+    return $problems
+}
+function Get-DeployShareStepState($Entry) {
+    $t=$Entry.Target
+    switch($Entry.Type){
+        'Ntfs' {return [string](Get-DeployFolderSddl $t.Path)}
+        'ShareCreate' {return [string](Get-DeployShareCombinedState $t.Name)}
+        'ShareAccess' {$map=Get-DeployShareAccessMap $t.Name @($t.Account) -Raw;return [string]$map[$t.Account]}
+        'FirewallRule' {return [string](Get-DeployShareRuleStatus $t.RuleName)}
+        'ServiceStartType' {return [string](Get-Service -Name LanmanServer -ErrorAction Stop).StartType}
+        'ServiceRun' {return [string](Get-Service -Name LanmanServer -ErrorAction Stop).Status}
+        'NetProfile' {$found=@(Get-DeployNetworkProfiles | Where-Object {$_.Index -eq $t.Index})[0];return [string]$found.Category}
+    }
+    throw ('Loại thay đổi không hỗ trợ: '+$Entry.Type)
+}
+# Postcondition read-back after one mutation; throws a user-readable message when Windows does not confirm it.
+function Assert-DeployShareStep($Entry) {
+    $t=$Entry.Target
+    switch($Entry.Type){
+        'Ntfs' {$now=Get-DeployFolderAccess $t.Path $t.Account;if($now -ne $t.Access){throw ('Quyền NTFS của '+$t.Name+' đang là '+$script:DeployShareAccessLabels[$now]+'.')}}
+        'ShareCreate' {$problems=@(Get-DeployShareAclProblems $t.Name $t.Path $t.Grants);if($problems.Count){throw ($problems -join ' ')}}
+        'ShareAccess' {$problems=@(Get-DeployShareAclProblems $t.Name $t.Path @($t.Grant));if($problems.Count){throw ($problems -join ' ')}}
+        'FirewallRule' {if($Entry.After -ne 'Enabled'){throw ('Windows chưa xác nhận luật tường lửa '+$t.RuleName+'.')}}
+        'ServiceStartType' {if($Entry.After -ne 'Automatic'){throw 'Windows chưa xác nhận kiểu khởi động Automatic của dịch vụ Server.'}}
+        'ServiceRun' {if($Entry.After -ne 'Running'){throw 'Dịch vụ Server (LanmanServer) chưa chạy.'}}
+        'NetProfile' {if($Entry.After -ne 'Private'){throw ('Windows chưa xác nhận mạng '+$t.Alias+' đã chuyển sang Private.')}}
+    }
+}
+function Restore-DeployShareStep($Entry) {
+    $t=$Entry.Target
+    switch($Entry.Type){
+        'Ntfs' {Restore-DeployFolderSddl $t.Path $Entry.Before}
+        'ShareCreate' {Remove-SmbShare -Name $t.Name -Force -ErrorAction Stop | Out-Null}
+        'ShareAccess' {
+            $map=Get-DeployShareAccessMap $t.Name @($t.Account) -Raw;$now=[string]$map[$t.Account]
+            if($now -ne 'None'){Revoke-SmbShareAccess -Name $t.Name -AccountName $t.Account -Force -ErrorAction Stop | Out-Null}
+            if($Entry.Before -ne 'None'){Grant-SmbShareAccess -Name $t.Name -AccountName $t.Account -AccessRight $Entry.Before -Force -ErrorAction Stop | Out-Null}
+        }
+        'FirewallRule' {
+            if($Entry.Before -eq 'Absent'){Remove-NetFirewallRule -Name $t.RuleName -ErrorAction Stop}
+            elseif($Entry.Before -eq 'Disabled'){Disable-NetFirewallRule -Name $t.RuleName -ErrorAction Stop}
+            else{throw ('Không có cách hoàn tác từ trạng thái '+$Entry.Before)}
+        }
+        'ServiceStartType' {Set-Service -Name LanmanServer -StartupType $Entry.Before -ErrorAction Stop}
+        # No -Force: stopping LanmanServer must not silently stop dependent services.
+        'ServiceRun' {if($Entry.Before -eq 'Stopped'){Stop-Service -Name LanmanServer -ErrorAction Stop}else{throw ('Không có cách hoàn tác từ trạng thái dịch vụ '+$Entry.Before)}}
+        'NetProfile' {Set-NetConnectionProfile -InterfaceIndex $t.Index -NetworkCategory $Entry.Before -ErrorAction Stop}
+        default {throw ('Loại thay đổi không hỗ trợ: '+$Entry.Type)}
+    }
+}
+# Journals the mutation BEFORE it runs (so a half-applied change is still rolled back), applies it, re-reads the
+# real state and verifies the postcondition before the caller moves on. Expected / Partial list the states that
+# can only have been produced by this invocation (used by the drift guard).
+function Invoke-DeployShareMutation($Tx,[string]$Type,[string]$Resource,$Target,[string]$Before,[scriptblock]$Apply,[string]$LogPath,[string]$Expected='',[string[]]$Partial=@()) {
+    $entry=[pscustomobject]@{Seq=($Tx.Journal.Count+1);Type=$Type;Resource=$Resource;Target=$Target;Before=$Before;After='';Expected=$Expected;Partial=@($Partial);Applied=$false;Verified=$false}
+    [void]$Tx.Journal.Add($entry)
+    $Tx.Step=$Resource
+    Write-DeployWindowsToolsLog $LogPath 'mutation-start' @{Seq=$entry.Seq;Resource=$Resource;Before=$Before}
+    & $Apply $Target
+    $entry.After=[string](Get-DeployShareStepState $entry)
+    $entry.Applied=$true
+    Write-DeployWindowsToolsLog $LogPath 'mutation-applied' @{Seq=$entry.Seq;Resource=$Resource;Before=$Before;After=$entry.After}
+    Assert-DeployShareStep $entry
+    $entry.Verified=$true
+}
+# Reverse-order rollback of this invocation's journal only. A resource is restored only when its current state is
+# one this invocation produced (or the unchanged prior state); anything else is external drift and is never overwritten.
+function Invoke-DeployShareRollback($Tx,[string]$LogPath) {
+    $rolled=@();$drift=@();$manual=@();$failed=@();$logErrors=@()
+    $entries=@($Tx.Journal);[array]::Reverse($entries)
+    foreach($entry in $entries){
+        $evt='';$data=@{Seq=$entry.Seq;Resource=$entry.Resource}
+        try{
+            $current=[string](Get-DeployShareStepState $entry)
+            $ours=@();foreach($candidate in @($entry.After,$entry.Expected)+@($entry.Partial)){if(-not [string]::IsNullOrEmpty([string]$candidate)){$ours+=[string]$candidate}}
+            if($current -ceq $entry.Before){$evt='rollback-unchanged'}
+            elseif($ours -ccontains $current){
+                Restore-DeployShareStep $entry
+                $verify=[string](Get-DeployShareStepState $entry)
+                if($verify -ceq $entry.Before){$rolled+=('#'+$entry.Seq+' '+$entry.Resource);$evt='rollback-restored'}
+                else{$failed+=$entry.Resource;$manual+=('Khôi phục thủ công "'+$entry.Resource+'" về trạng thái trước đó (log, mục mutation-start #'+$entry.Seq+'); Windows chưa xác nhận sau khi hoàn tác.');$evt='rollback-failed';$data.Actual=$verify}
+            }else{
+                $drift+=[pscustomobject]@{Seq=$entry.Seq;Resource=$entry.Resource;Expected=$entry.After;Actual=$current;Before=$entry.Before}
+                $manual+=('"'+$entry.Resource+'" đã bị thay đổi bên ngoài sau lần chạy này nên KHÔNG bị ghi đè. Kiểm tra rồi khôi phục thủ công về trạng thái trước (log, mục mutation-start #'+$entry.Seq+').')
+                $evt='rollback-drift';$data.Actual=$current
+            }
+        }catch{
+            $failed+=$entry.Resource;$msg=$_.Exception.GetBaseException().Message
+            $manual+=('Hoàn tác "'+$entry.Resource+'" thất bại: '+$msg+'. Khôi phục thủ công về trạng thái trước (log, mục mutation-start #'+$entry.Seq+').')
+            $evt='rollback-failed';$data.Error=$msg
+        }
+        try{Write-DeployWindowsToolsLog $LogPath $evt $data}catch{$logErrors+=$_.Exception.GetBaseException().Message}
+    }
+    if($logErrors.Count){$manual+=('Không ghi được log hoàn tác: '+$logErrors[0]+'. Giữ lại kết quả này làm bằng chứng.')}
+    $status=if($failed.Count){'RollbackIncomplete'}elseif($drift.Count){'Attention'}else{'RolledBack'}
+    [pscustomobject]@{Status=$status;RolledBack=@($rolled);Drift=@($drift);Manual=@($manual)}
+}
+function New-DeployShareFirewallRule($Spec) {
+    # Own rules: LAN subnet only, never the Public profile; built-in rules are left untouched.
+    New-NetFirewallRule -Name $Spec.Name -DisplayName $Spec.DisplayName -Group $script:DeployShareFirewallGroup -Direction Inbound -Action Allow -Protocol $Spec.Protocol -LocalPort $Spec.Ports -Profile Private,Domain -RemoteAddress LocalSubnet -ErrorAction Stop | Out-Null
+}
+# Host-side share transaction. Public networks are only changed for interface indexes listed in -MakePrivate (the
+# explicit per-interface opt-in; default empty = never) and only when that interface is currently Public.
+# Returns Kind Success/Attention; Status Success / RolledBack / RollbackIncomplete / Attention. Preflight problems throw
+# before any mutation; a failure after the first mutation rolls back and never reports Success.
+function Set-DeployFolderShare([string]$Path,[string]$ShareName,$Grants,[bool]$Firewall,[int[]]$MakePrivate=@(),[string]$LogPath) {
+    # ---- Preflight: validation + before-state capture, zero mutation ----
     Assert-DeployLanAdmin
     $folder=Get-DeployShareFolderCheck $Path
     $ShareName=([string]$ShareName).Trim()
@@ -157,59 +294,120 @@ function Set-DeployFolderShare([string]$Path,[string]$ShareName,$Grants,[bool]$F
         $grants+=[pscustomobject]@{Role=$spec.Role;Name=$spec.Name;Account=($computer+'\'+$spec.Name);Access=[string]$grant.Access}
     }
     if(-not @($grants | Where-Object {$_.Access -ne 'None'}).Count){throw 'Chọn Chỉ đọc hoặc Đọc & ghi cho ít nhất một tài khoản.'}
+    $needed=@('Get-SmbShare','Get-SmbShareAccess','New-SmbShare','Grant-SmbShareAccess','Revoke-SmbShareAccess','Get-Service','Set-Service','Start-Service')
+    if($Firewall){$needed+=@('Get-NetFirewallRule','New-NetFirewallRule','Enable-NetFirewallRule')}
+    if(@($MakePrivate).Count){$needed+=@('Get-NetConnectionProfile','Set-NetConnectionProfile')}
+    $missing=@($needed | Where-Object {-not (Get-Command $_ -ErrorAction SilentlyContinue)})
+    if($missing.Count){throw ('Máy này thiếu chức năng Windows cần thiết: '+($missing -join ', ')+'.')}
     $existing=@(Get-SmbShare -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $ShareName})[0]
     if($existing -and (ConvertTo-DeploySharePath $existing.Path) -ine $folder.Path){throw ("Tên chia sẻ '$ShareName' đang dùng cho thư mục khác ("+$existing.Path+'). Chọn tên khác.')}
-    Write-DeployWindowsToolsLog $LogPath 'share-request' @{Path=$folder.Path;Share=$ShareName;Grants=$grants;Firewall=$Firewall;MakePrivate=$MakePrivate;Existing=[bool]$existing;NtfsBefore=(Get-DeployFolderSddl $folder.Path)}
-    foreach($grant in $grants){Set-DeployFolderAccess $folder.Path $grant.Account $grant.Access}
-    Write-DeployWindowsToolsLog $LogPath 'ntfs-updated' @{Path=$folder.Path;NtfsAfter=(Get-DeployFolderSddl $folder.Path)}
-    if(-not $existing){
-        $splat=@{Name=$ShareName;Path=$folder.Path;FullAccess=@(Get-DeployAdminsAccount);FolderEnumerationMode='AccessBased';Description='TechMaster LAN';ErrorAction='Stop'}
-        $change=@($grants | Where-Object {$_.Access -eq 'Change'} | ForEach-Object {$_.Account})
-        $read=@($grants | Where-Object {$_.Access -eq 'Read'} | ForEach-Object {$_.Account})
-        if($change.Count){$splat.ChangeAccess=$change}
-        if($read.Count){$splat.ReadAccess=$read}
-        New-SmbShare @splat | Out-Null
-        Write-DeployWindowsToolsLog $LogPath 'share-created' @{Share=$ShareName;Change=$change;Read=$read}
-    }else{
-        $current=Get-DeployShareAccessMap $ShareName @($grants | ForEach-Object {$_.Account}) -Raw
-        foreach($grant in $grants){
-            if($current[$grant.Account] -eq $grant.Access){continue}
-            if($current[$grant.Account] -ne 'None'){Revoke-SmbShareAccess -Name $ShareName -AccountName $grant.Account -Force -ErrorAction Stop | Out-Null}
-            if($grant.Access -ne 'None'){Grant-SmbShareAccess -Name $ShareName -AccountName $grant.Account -AccessRight $grant.Access -Force -ErrorAction Stop | Out-Null}
-        }
-        Write-DeployWindowsToolsLog $LogPath 'share-updated' @{Share=$ShareName;Before=$current}
-    }
-    $lines=@();$problems=@()
     $service=Get-Service -Name LanmanServer -ErrorAction Stop
-    if([string]$service.Status -ne 'Running'){
-        if([string]$service.StartType -eq 'Disabled'){Set-Service -Name LanmanServer -StartupType Automatic -ErrorAction Stop}
-        Start-Service -Name LanmanServer -ErrorAction Stop
-        $lines+='✓ Đã bật dịch vụ Server (LanmanServer) để chia sẻ file.'
-    }
+    $before=[ordered]@{NtfsSddl=(Get-DeployFolderSddl $folder.Path);Share=(Get-DeployShareCombinedState $ShareName);Service=@{Status=[string]$service.Status;StartType=[string]$service.StartType};Firewall=@();Profiles=@()}
     if($Firewall){
-        try{Enable-DeployShareFirewall $LogPath;$lines+='✓ Đã mở tường lửa cho chia sẻ file trong LAN: TCP 139, 445 và UDP 137, 138; chỉ mạng Private / Domain, chỉ máy cùng dải mạng.'}
-        catch{$problems+=('Tường lửa: '+$_.Exception.GetBaseException().Message)}
+        foreach($spec in $script:DeployShareFirewallRules){
+            $rule=@(Get-NetFirewallRule -Name $spec.Name -ErrorAction SilentlyContinue)[0]
+            # An existing rule of ours that already covers Public / Any is never reused or reported as LAN-only.
+            if($rule -and $rule.PSObject.Properties['Profile'] -and ([string]$rule.Profile) -match 'Public|Any'){throw ("Luật tường lửa có sẵn '"+$spec.Name+"' đang mở cho mạng Public/Any. Sửa hoặc xóa luật đó thủ công rồi chạy lại; TechMaster không mở rộng phạm vi tường lửa.")}
+            $before.Firewall+=@{Name=$spec.Name;State=(Get-DeployShareRuleStatus $spec.Name)}
+        }
     }
-    foreach($index in @($MakePrivate)){
-        try{Set-NetConnectionProfile -InterfaceIndex $index -NetworkCategory Private -ErrorAction Stop;Write-DeployWindowsToolsLog $LogPath 'network-private' $index}
-        catch{$problems+=('Chuyển mạng sang Private: '+$_.Exception.GetBaseException().Message)}
+    $profileTargets=@()
+    if(@($MakePrivate).Count){
+        $profiles=@(Get-DeployNetworkProfiles)
+        foreach($index in @($MakePrivate | Select-Object -Unique)){
+            $found=@($profiles | Where-Object {$_.Index -eq $index})[0]
+            if(-not $found){throw ('Không tìm thấy kết nối mạng số '+$index+' để chuyển sang Private.')}
+            $before.Profiles+=@{Index=$found.Index;Alias=$found.Alias;Category=$found.Category}
+            if($found.Category -eq 'Public'){$profileTargets+=$found}
+        }
     }
-    # Read back share, NTFS, firewall and network before reporting.
-    $share=@(Get-SmbShare -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $ShareName})[0]
-    if(-not $share -or (ConvertTo-DeploySharePath $share.Path) -ine $folder.Path){$problems+='Windows chưa ghi nhận thư mục chia sẻ.'}
-    else{
-        $after=Get-DeployShareAccessMap $ShareName @($grants | ForEach-Object {$_.Account})
+    Write-DeployWindowsToolsLog $LogPath 'share-request' @{Path=$folder.Path;Share=$ShareName;Grants=$grants;Firewall=$Firewall;MakePrivate=$MakePrivate;Existing=[bool]$existing;NtfsBefore=$before.NtfsSddl;BeforeState=$before}
+
+    # ---- Transaction: each mutation is journaled, applied, re-read and verified in order ----
+    $tx=@{Journal=(New-Object Collections.ArrayList);Step='preflight'}
+    $lines=@();$failure=$null
+    try{
         foreach($grant in $grants){
-            if($after[$grant.Account] -ne $grant.Access){$problems+=('Quyền chia sẻ của '+$grant.Name+' đang là '+$script:DeployShareAccessLabels[$after[$grant.Account]]+'.')}
+            if((Get-DeployFolderAccess $folder.Path $grant.Account) -ceq $grant.Access){continue}
+            Invoke-DeployShareMutation $tx 'Ntfs' ('NTFS '+$grant.Account) @{Path=$folder.Path;Account=$grant.Account;Name=$grant.Name;Access=$grant.Access} ([string](Get-DeployFolderSddl $folder.Path)) {param($t) Set-DeployFolderAccess $t.Path $t.Account $t.Access} $LogPath
+        }
+        Write-DeployWindowsToolsLog $LogPath 'ntfs-updated' @{Path=$folder.Path;NtfsAfter=(Get-DeployFolderSddl $folder.Path)}
+        if(-not $existing){
+            $splat=@{Name=$ShareName;Path=$folder.Path;FullAccess=@(Get-DeployAdminsAccount);FolderEnumerationMode='AccessBased';Description='TechMaster LAN';ErrorAction='Stop'}
+            $change=@($grants | Where-Object {$_.Access -eq 'Change'} | ForEach-Object {$_.Account})
+            $read=@($grants | Where-Object {$_.Access -eq 'Read'} | ForEach-Object {$_.Account})
+            if($change.Count){$splat.ChangeAccess=$change}
+            if($read.Count){$splat.ReadAccess=$read}
+            Invoke-DeployShareMutation $tx 'ShareCreate' ('SMB share '+$ShareName) @{Name=$ShareName;Path=$folder.Path;Grants=$grants;Splat=$splat} 'Absent' {param($t) $s=$t.Splat;New-SmbShare @s | Out-Null} $LogPath
+            Write-DeployWindowsToolsLog $LogPath 'share-created' @{Share=$ShareName;Change=$change;Read=$read}
+        }else{
+            $current=Get-DeployShareAccessMap $ShareName @($grants | ForEach-Object {$_.Account}) -Raw
+            foreach($grant in $grants){
+                if($current[$grant.Account] -eq $grant.Access){continue}
+                $target=@{Name=$ShareName;Path=$folder.Path;Account=$grant.Account;Access=$grant.Access;Prior=[string]$current[$grant.Account];Grant=$grant}
+                # Only this principal changes; other principals, description and enumeration mode stay as found.
+                Invoke-DeployShareMutation $tx 'ShareAccess' ('SMB ACL '+$ShareName+' '+$grant.Account) $target ([string]$current[$grant.Account]) {param($t)
+                    if($t.Prior -ne 'None'){Revoke-SmbShareAccess -Name $t.Name -AccountName $t.Account -Force -ErrorAction Stop | Out-Null}
+                    if($t.Access -ne 'None'){Grant-SmbShareAccess -Name $t.Name -AccountName $t.Account -AccessRight $t.Access -Force -ErrorAction Stop | Out-Null}
+                } $LogPath -Expected $grant.Access -Partial @('None')
+            }
+            Write-DeployWindowsToolsLog $LogPath 'share-updated' @{Share=$ShareName;Before=$current}
+        }
+        if([string]$service.Status -ne 'Running'){
+            if([string]$service.StartType -eq 'Disabled'){
+                Invoke-DeployShareMutation $tx 'ServiceStartType' 'Service LanmanServer start type' @{} 'Disabled' {param($t) Set-Service -Name LanmanServer -StartupType Automatic -ErrorAction Stop} $LogPath -Expected 'Automatic'
+            }
+            Invoke-DeployShareMutation $tx 'ServiceRun' 'Service LanmanServer running state' @{} ([string]$before.Service.Status) {param($t) Start-Service -Name LanmanServer -ErrorAction Stop} $LogPath -Expected 'Running'
+            $lines+='✓ Đã bật dịch vụ Server (LanmanServer) để chia sẻ file.'
+        }
+        if($Firewall){
+            foreach($spec in $script:DeployShareFirewallRules){
+                $status=Get-DeployShareRuleStatus $spec.Name
+                if($status -eq 'Enabled'){continue}
+                Invoke-DeployShareMutation $tx 'FirewallRule' ('Firewall rule '+$spec.Name) @{RuleName=$spec.Name;Spec=$spec;Prior=$status} $status {param($t)
+                    if($t.Prior -eq 'Absent'){New-DeployShareFirewallRule $t.Spec}else{Enable-NetFirewallRule -Name $t.RuleName -ErrorAction Stop}
+                } $LogPath -Expected 'Enabled'
+                Write-DeployWindowsToolsLog $LogPath $(if($status -eq 'Absent'){'firewall-rule-created'}else{'firewall-rule-enabled'}) $spec.Name
+            }
+            $lines+='✓ Đã mở tường lửa cho chia sẻ file trong LAN: TCP 139, 445 và UDP 137, 138; chỉ mạng Private / Domain, chỉ máy cùng dải mạng.'
+        }
+        foreach($profile in $profileTargets){
+            Invoke-DeployShareMutation $tx 'NetProfile' ('Network profile '+$profile.Alias) @{Index=$profile.Index;Alias=$profile.Alias;Name=$profile.Name} 'Public' {param($t) Set-NetConnectionProfile -InterfaceIndex $t.Index -NetworkCategory Private -ErrorAction Stop} $LogPath -Expected 'Private'
+            Write-DeployWindowsToolsLog $LogPath 'network-private' $profile.Index
+        }
+        # Final read-back of everything this request is responsible for, including steps that needed no change.
+        $problems=@(Get-DeployShareAclProblems $ShareName $folder.Path $grants)
+        foreach($grant in $grants){
             $ntfs=Get-DeployFolderAccess $folder.Path $grant.Account
             if($ntfs -ne $grant.Access){$problems+=('Quyền NTFS của '+$grant.Name+' đang là '+$script:DeployShareAccessLabels[$ntfs]+'.')}
         }
+        $tx.Step='final-verification'
+        $state=Get-DeployShareState
+        if($Firewall -and -not $state.FirewallReady){$problems+='Windows chưa xác nhận luật tường lửa.'}
+        if($problems.Count){throw ($problems -join ' ')}
+    }catch{$failure=$_.Exception.GetBaseException().Message}
+
+    if($null -ne $failure){
+        $completed=@($tx.Journal | Where-Object {$_.Verified} | ForEach-Object {'#'+$_.Seq+' '+$_.Resource})
+        # Roll back first: a log problem must never stop the rollback or hide its result.
+        $rollback=Invoke-DeployShareRollback $tx $LogPath
+        $logProblem=''
+        try{
+            Write-DeployWindowsToolsLog $LogPath 'share-failed' @{Share=$ShareName;FailedStep=$tx.Step;Error=$failure;Completed=$completed}
+            Write-DeployWindowsToolsLog $LogPath 'share-rollback-result' @{Status=$rollback.Status;RolledBack=$rollback.RolledBack;Drift=$rollback.Drift}
+        }catch{$logProblem=$_.Exception.GetBaseException().Message}
+        $out=@('✗ Không hoàn tất chia sẻ '+$folder.Path+' (bước: '+$tx.Step+'): '+$failure)
+        if($rollback.Status -eq 'RolledBack'){$out+=$(if($tx.Journal.Count){'↩ Đã hoàn tác các thay đổi của lần chạy này theo thứ tự ngược; trạng thái trước đó đã được khôi phục.'}else{'Chưa có thay đổi nào được ghi vào hệ thống.'})}
+        else{$out+='✗ CHƯA hoàn tác hết (trạng thái: '+$rollback.Status+'). Cần xử lý thủ công:';$out+=@($rollback.Manual | ForEach-Object {'  - '+$_})}
+        if($logProblem){$out+=('! Không ghi được log: '+$logProblem)}
+        return [pscustomobject]@{Message=($out -join "`n");Kind='Attention';Log=$LogPath;Unc=('\\'+$computer+'\'+$ShareName);Status=$rollback.Status;FailedStep=$tx.Step;CompletedMutations=$completed;RolledBackMutations=@($rollback.RolledBack);DriftDetected=@($rollback.Drift);ManualRecoverySteps=@($rollback.Manual);EvidenceRefs=@($LogPath)}
     }
+
+    # ---- Success report ----
     $state=Get-DeployShareState
-    if($Firewall -and -not $state.FirewallReady){$problems+='Windows chưa xác nhận luật tường lửa.'}
     $public=@($state.Profiles | Where-Object {$_.Category -eq 'Public'})
     foreach($profile in $public){$lines+=('! Mạng "'+$profile.Name+'" ('+$profile.Alias+') đang Public: máy khác chưa vào được. Nếu đây là mạng nội bộ, tích chuyển sang Private.')}
-    Write-DeployWindowsToolsLog $LogPath 'share-verified' @{Share=$ShareName;Problems=$problems;Firewall=$state.Firewall;Profiles=$state.Profiles}
+    Write-DeployWindowsToolsLog $LogPath 'share-verified' @{Share=$ShareName;Problems=@();Firewall=$state.Firewall;Profiles=$state.Profiles}
     $addresses=@(Get-DeployShareAddresses $state.Profiles)
     $rights=@($grants | Where-Object {$_.Access -ne 'None'} | ForEach-Object {$_.Name+': '+$script:DeployShareAccessLabels[$_.Access]})
     $head='✓ '+$(if($existing){'Đã cập nhật'}else{'Đã chia sẻ'})+' '+$folder.Path+' thành \\'+$computer+'\'+$ShareName
@@ -217,6 +415,5 @@ function Set-DeployFolderShare([string]$Path,[string]$ShareName,$Grants,[bool]$F
     $lines=@($head+'.','Quyền: '+($rights -join '; ')+'. Mật khẩu vẫn bắt buộc; không mở cho Everyone / Guest.')+$lines
     if($folder.Warning){$lines+=('! '+$folder.Warning)}
     $lines+='Máy người dùng: dùng Kết nối thư mục chia sẻ để lưu mật khẩu một lần và tạo lối tắt.'
-    if($problems.Count){$lines+=@($problems | ForEach-Object {'✗ '+$_})}
-    [pscustomobject]@{Message=($lines -join "`n");Kind=$(if($problems.Count){'Attention'}elseif($public.Count){'Attention'}else{'Success'});Log=$LogPath;Unc=('\\'+$computer+'\'+$ShareName)}
+    [pscustomobject]@{Message=($lines -join "`n");Kind=$(if($public.Count){'Attention'}else{'Success'});Log=$LogPath;Unc=('\\'+$computer+'\'+$ShareName);Status='Success';FailedStep='';CompletedMutations=@($tx.Journal | ForEach-Object {'#'+$_.Seq+' '+$_.Resource});RolledBackMutations=@();DriftDetected=@();ManualRecoverySteps=@();EvidenceRefs=@($LogPath)}
 }
