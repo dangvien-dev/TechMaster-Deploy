@@ -1,3 +1,15 @@
+# SUPERSEDED — Audit Executor Governance v1.0.1
+
+**Status:** HISTORICAL / REVOKED FOR CURRENT OPERATIONS on 03/12/2026 by FOUNDER-DECISION-PROCESS-RESET-01.
+
+The temporary ChatGPT Work Audit Executor assignment is no longer in force. Do not use the role allocation, Runner Review Gate, execution authorization or bootstrap rules below for current work. No Audit Executor role exists under the current reset.
+
+Current operating authority: repository-root [`CLAUDE.md`](../CLAUDE.md). Current work/NEXT: [`TechMaster-Deploy-Handoff.md`](TechMaster-Deploy-Handoff.md).
+
+---
+
+## Historical governance — reference only
+
 # TECHMASTER DEPLOY — AUDIT EXECUTOR GOVERNANCE v1.0.1
 
 **Status:** FOUNDER_APPROVED — 02/12/2026  
