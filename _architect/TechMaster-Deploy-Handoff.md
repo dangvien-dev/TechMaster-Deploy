@@ -8,11 +8,11 @@
 - Product version on `main`: **2.2.32.0**.
 - **G-03 (cleanup timer could stop before receiving the finished worker): DONE.** Merged via PR #35 (HIGH risk path: CI fault injection, one Architect review round with no blocking defect, internal-machine test on KY-THUAT passed 4/4). Architect's non-blocking note on the transient-fault warning was answered in the PR and not changed.
 - **LAN-01 and ARCH-02 audits: STOPPED** at their current state by Founder decision. Their records under `_architect/` are historical only. PRs #16, #20, #22 closed.
-- This governance cleanup (PR #34) is the only open work item when it merges.
+- PRs previously reported as open have now been closed/merged per Founder; current GitHub open-PR search returned no open PRs. The current branch is the source of truth for this work.
 
 ## NEXT
 
-- None assigned. Founder picks the next product item (bug or feature), states its risk level and acceptance criteria, then Lead implements.
+- **Draft plan PR: LAN Share completion + WPF single-line input consistency.** UI rule clarification is LOW risk/documentation; enforcing the rule in `App/Test-DesignRules.ps1` is a test-only follow-up; runtime/XAML fixes are assigned to Claude Code after scope and acceptance are frozen. LAN Share is a separate MEDIUM/HIGH product item depending on whether it changes credentials, firewall, SMB, printer-driver or registry behavior. No security weakening.
 
 ## Founder decisions in force
 
