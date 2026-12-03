@@ -97,11 +97,15 @@ $buttonSample=[Windows.Markup.XamlReader]::Parse(@'
 <StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
  <StackPanel Orientation="Horizontal"><Button Content="A" Padding="16,10" Margin="0,0,10,0"/><Button Content="B" Padding="16,10" Margin="0,0,10,8"/></StackPanel>
  <StackPanel Orientation="Horizontal"><Button Content="C" Padding="16,10" Margin="0,0,10,0"/><Button Content="D" Padding="16,10" Margin="0"/></StackPanel>
+ <StackPanel Orientation="Horizontal"><Button Content="E" Height="40" Margin="0,0,0,1.2" VerticalAlignment="Top"/><Button Content="F" Height="40" Margin="0" VerticalAlignment="Center"/></StackPanel>
+ <StackPanel Orientation="Horizontal"><Button Content="G" Height="40" Margin="0,0,0,1" VerticalAlignment="Top"/><Button Content="H" Height="40" Margin="0" VerticalAlignment="Center"/></StackPanel>
 </StackPanel>
 '@)
 $buttonSample.Measure([Windows.Size]::new(600,400));$buttonSample.Arrange([Windows.Rect]::new(0,0,600,400));$buttonSample.UpdateLayout()
 Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[0] $buttonSample).Count -eq 1) 'Self-check: buttons on one row with different bottom margins fail'
 Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[1] $buttonSample).Count -eq 0) 'Self-check: buttons on one row with matching margins pass'
+Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[2] $buttonSample).Count -eq 1) 'Self-check: buttons on one row whose tops differ by exactly 0.6 DIP fail, whatever their alignment'
+Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[3] $buttonSample).Count -eq 0) 'Self-check: buttons on one row whose tops differ by 0.5 DIP pass'
 function Get-DeployRowKey($element) {
     # The Grid cell that holds the element: 'grid:row' plus its column. Fields stacked inside one cell are
     # separate rows and are not compared with each other; one field per cell in different columns is one row.
