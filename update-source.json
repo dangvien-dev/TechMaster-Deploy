@@ -3,7 +3,7 @@
     "product":  "TechMaster.Deploy",
     "repository":  "dangvien-dev/TechMaster-Deploy",
     "branch":  "main",
-    "version":  "2.2.31.0",
+    "version":  "2.2.32.0",
     "files":  [
                   {
                       "path":  "App/AV.Diagnostics.ps1",
@@ -116,8 +116,8 @@
                   {
                       "path":  "App/Defaults.UI.ps1",
                       "mode":  "100644",
-                      "size":  16685,
-                      "sha":  "32ecd7c50dc8e5f237f5c213bdfb55a84c47aa15"
+                      "size":  18096,
+                      "sha":  "21936a41fdd893f3b41dd48b55a27de972195c91"
                   },
                   {
                       "path":  "App/DefaultsWindow.xml",
@@ -416,8 +416,8 @@
                   {
                       "path":  "App/Test-DefaultsWpf.ps1",
                       "mode":  "100644",
-                      "size":  13804,
-                      "sha":  "1aeabe0450cdcf4dd891463ed1323181958e1d0a"
+                      "size":  18572,
+                      "sha":  "726eab91787467a0201001e13ba0b4a4a5f738a7"
                   },
                   {
                       "path":  "App/Test-DeployActions.ps1",
@@ -704,8 +704,8 @@
                   {
                       "path":  "CHANGELOG.md",
                       "mode":  "100644",
-                      "size":  45591,
-                      "sha":  "77b7988f920c52017ee1034d7eb7a25a42ddf0dd"
+                      "size":  46013,
+                      "sha":  "50ed55af9cd7d5d661fb62bc30477801375393f7"
                   },
                   {
                       "path":  "FixClone/DriverFix.Core.ps1",
@@ -1130,8 +1130,8 @@
                   {
                       "path":  "PROGRESS.md",
                       "mode":  "100644",
-                      "size":  33282,
-                      "sha":  "868b04b34bc663d44fb74d2686cc38264b5fa5d9"
+                      "size":  34396,
+                      "sha":  "239400e8292fdd2b68988ebe8a9ff9695b2cc725"
                   },
                   {
                       "path":  "README.md",
@@ -1149,7 +1149,7 @@
                       "path":  "version.txt",
                       "mode":  "100644",
                       "size":  12,
-                      "sha":  "5c4e2dd77a68da2d74f6a46e37b8ee8e6b91619c"
+                      "sha":  "38cb0cf8de9982f57fcf7a103d220bc7062989c3"
                   }
               ]
 }

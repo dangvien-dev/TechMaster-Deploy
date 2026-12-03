@@ -79,7 +79,7 @@ function Start-DeployDefaultsTask($Window,[ValidateSet('Inspect','Printer','Brow
         $remove=[string[]]@($rows | ForEach-Object {Get-DeployCleanupKey $_})
     }
     # Progress is shown inside the card: the window's top notice is usually scrolled out of view here.
-    $state.Progress=$null;$state.Shown=0
+    $state.Progress=$null;$state.ProgressFault=$null;$state.Shown=0
     if($Action -eq 'Cleanup'){
         $state.Progress=[hashtable]::Synchronized(@{Index=0;Total=$remove.Count;Current='';Step='Đang chuẩn bị gỡ '+$remove.Count+' mục…';Percent=0;Lines=[Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))})
         $Window.FindName('CleanupLog').Text='';$Window.FindName('CleanupBar').Value=0
@@ -139,45 +139,71 @@ function Test-DeployDefaultsReadProblem([string]$Mode,$Snapshot) {
         default {[bool]$Snapshot.PrinterError}
     }
 }
+# G-03: the timer must reach the completion check on every tick. A fault while drawing progress
+# used to escape the tick before the finished worker was received, so the job was never collected
+# (Pipeline/Runspace kept, window could not close). Progress faults are shown once and ignored.
+function Update-DeployCleanupProgressSafe($Window) {
+    try{Update-DeployCleanupProgressView $Window;return $true}
+    catch{
+        $state=$Window.Tag
+        if(-not $state.ProgressFault){
+            $state.ProgressFault=$_.Exception.GetBaseException().Message
+            try{Set-DeployNotice ($Window.FindName('CleanupStatus')) ('Không cập nhật được tiến độ ('+$state.ProgressFault+'). Việc gỡ vẫn tiếp tục, kết quả sẽ hiện khi xong.') 'Attention'}catch{}
+        }
+        return $false
+    }
+}
+# One tick: receive the worker exactly once when it has finished, then stop the timer and unlock the
+# window. The job is kept until it has completed; Receive-DeployWork still owns Pipeline/Runspace disposal.
+function Invoke-DeployDefaultsTick($Timer) {
+    $view=$Timer.Tag
+    if(-not $view){$Timer.Stop();return}
+    $state=$view.Tag;$job=$state.Job
+    if(-not $job){$Timer.Stop();return}
+    if($state.Progress){[void](Update-DeployCleanupProgressSafe $view)}
+    if(-not $job.Async.IsCompleted){return}
+    $Timer.Stop();$state.Job=$null
+    try{
+        $r=@(Receive-DeployWork $job)[-1]
+        Set-DeployDefaultsView $view $r.Snapshot
+        if($state.Progress){
+            [void](Update-DeployCleanupProgressSafe $view)
+            $view.FindName('CleanupBar').Value=100
+            Set-DeployNotice ($view.FindName('CleanupStatus')) $r.Message $r.Kind
+            $state.Progress=$null
+        }
+        if($r.Log){$view.FindName('Log').Text='Nhật ký: '+$r.Log}
+        if($state.Action -in 'Browser','Pdf' -and $r.Kind -ne 'Error'){$state.Pending[$state.Action]=$state.RequestedApp}
+        if($state.Action -eq 'Inspect' -and $state.Pending.Count){
+            $notes=@();$all=$true
+            foreach($kind in @($state.Pending.Keys)){
+                $app=$state.Pending[$kind]
+                if(Test-DeployDefaultAppChoice $app $kind $r.Snapshot){$notes+='Đã xác nhận '+$(if($kind -eq 'Browser'){'HTTP và HTTPS'}else{'.pdf'})+' dùng '+$app.Display+'.';$state.Pending.Remove($kind)}
+                else{$notes+='Chưa xác nhận '+$app.Display+' là mặc định cho '+$(if($kind -eq 'Browser'){'cả HTTP và HTTPS'}else{'.pdf'})+'. Hoàn tất lựa chọn trong Cài đặt rồi kiểm tra lại.';$all=$false}
+            }
+            $r.Message=$notes -join "`n";$r.Kind=if($all){'Success'}else{'Attention'}
+        }elseif($state.Action -eq 'Inspect' -and (Test-DeployDefaultsReadProblem $state.Mode $r.Snapshot)){
+            $r.Message='Đã đọc những thiết lập khả dụng; có mục chưa đọc được. Xem trạng thái bên dưới.';$r.Kind='Attention'
+        }
+        Set-DeployNotice ($view.FindName('Status')) $r.Message $r.Kind
+    }catch{
+        Set-DeployNotice ($view.FindName('Status')) $_.Exception.GetBaseException().Message 'Error'
+        if($state.Progress){Set-DeployNotice ($view.FindName('CleanupStatus')) $_.Exception.GetBaseException().Message 'Error';$state.Progress=$null}
+    }
+    finally{
+        $state.Progress=$null;$state.ProgressFault=$null
+        $view.FindName('Choices').IsEnabled=$true;foreach($name in 'Refresh','DefaultsSettings','Close'){$view.FindName($name).IsEnabled=$true}
+    }
+}
 function New-DeployDefaultsWindow($Owner=$null,[ValidateSet('Printer','Cleanup','Apps')][string]$Mode='Printer') {
     $window=Import-DeployWindow (Join-Path $PSScriptRoot 'DefaultsWindow.xml')
-    $window.Tag=@{Job=$null;Action='';RequestedApp=$null;Pending=@{};Snapshot=$null;Timer=$null;CleanupBoxes=@();Mode=$Mode;Progress=$null;Shown=0}
+    $window.Tag=@{Job=$null;Action='';RequestedApp=$null;Pending=@{};Snapshot=$null;Timer=$null;CleanupBoxes=@();Mode=$Mode;Progress=$null;ProgressFault=$null;Shown=0}
     Set-DeployDefaultsMode $window $Mode
     $timer=New-DeployTimer 200 {
         param($sender,$event)
-        $view=$sender.Tag;$state=$view.Tag;$job=$state.Job
-        if(-not $job){return}
-        if($state.Progress){Update-DeployCleanupProgressView $view}
-        if(-not $job.Async.IsCompleted){return}
-        $sender.Stop();$state.Job=$null
-        try{
-            $r=@(Receive-DeployWork $job)[-1]
-            Set-DeployDefaultsView $view $r.Snapshot
-            if($state.Progress){
-                Update-DeployCleanupProgressView $view
-                $view.FindName('CleanupBar').Value=100
-                Set-DeployNotice ($view.FindName('CleanupStatus')) $r.Message $r.Kind
-                $state.Progress=$null
-            }
-            if($r.Log){$view.FindName('Log').Text='Nhật ký: '+$r.Log}
-            if($state.Action -in 'Browser','Pdf' -and $r.Kind -ne 'Error'){$state.Pending[$state.Action]=$state.RequestedApp}
-            if($state.Action -eq 'Inspect' -and $state.Pending.Count){
-                $notes=@();$all=$true
-                foreach($kind in @($state.Pending.Keys)){
-                    $app=$state.Pending[$kind]
-                    if(Test-DeployDefaultAppChoice $app $kind $r.Snapshot){$notes+='Đã xác nhận '+$(if($kind -eq 'Browser'){'HTTP và HTTPS'}else{'.pdf'})+' dùng '+$app.Display+'.';$state.Pending.Remove($kind)}
-                    else{$notes+='Chưa xác nhận '+$app.Display+' là mặc định cho '+$(if($kind -eq 'Browser'){'cả HTTP và HTTPS'}else{'.pdf'})+'. Hoàn tất lựa chọn trong Cài đặt rồi kiểm tra lại.';$all=$false}
-                }
-                $r.Message=$notes -join "`n";$r.Kind=if($all){'Success'}else{'Attention'}
-            }elseif($state.Action -eq 'Inspect' -and (Test-DeployDefaultsReadProblem $state.Mode $r.Snapshot)){
-                $r.Message='Đã đọc những thiết lập khả dụng; có mục chưa đọc được. Xem trạng thái bên dưới.';$r.Kind='Attention'
-            }
-            Set-DeployNotice ($view.FindName('Status')) $r.Message $r.Kind
-        }catch{
-            Set-DeployNotice ($view.FindName('Status')) $_.Exception.GetBaseException().Message 'Error'
-            if($state.Progress){Set-DeployNotice ($view.FindName('CleanupStatus')) $_.Exception.GetBaseException().Message 'Error';$state.Progress=$null}
-        }
-        finally{$view.FindName('Choices').IsEnabled=$true;foreach($name in 'Refresh','DefaultsSettings','Close'){$view.FindName($name).IsEnabled=$true}}
+        # Nothing may escape to the Dispatcher: an unhandled tick exception leaves the timer dead.
+        try{Invoke-DeployDefaultsTick $sender}
+        catch{try{Set-DeployNotice ($sender.Tag.FindName('Status')) $_.Exception.GetBaseException().Message 'Error'}catch{}}
     }
     $timer.Tag=$window;$window.Tag.Timer=$timer
     $window.FindName('ApplyPrinter').Add_Click({param($sender,$event)Start-DeployDefaultsTask ([Windows.Window]::GetWindow($sender)) 'Printer'})

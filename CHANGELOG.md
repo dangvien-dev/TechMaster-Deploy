@@ -1,5 +1,9 @@
 ﻿# Có gì mới trong TechMaster Deploy?
 
+## 2.2.32.0 — 03/12/2026
+
+- **Dọn máy in không kết nối:** nếu phần hiển thị tiến độ gặp lỗi giữa chừng, cửa sổ không còn bị treo ở trạng thái đang chạy (không đóng được, nút bị khoá). App báo “Không cập nhật được tiến độ” trong thẻ, vẫn chờ việc gỡ chạy xong rồi hiện kết quả và mở khoá cửa sổ như bình thường.
+
 ## 2.2.31.0 — 30/11/2026
 
 - Chuẩn hóa cấu trúc PROGRESS.md và giữ tiêu đề tài liệu khi tăng phiên bản.
