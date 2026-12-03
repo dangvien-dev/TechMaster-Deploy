@@ -52,3 +52,17 @@ Mọi chức năng sửa lỗi / cấu hình máy chọn cách làm theo thứ t
 5. **Không làm**: tắt bản vá bảo mật, bật Guest / đăng nhập không mật khẩu (`AllowInsecureGuestAuth`, `LimitBlankPasswordUse=0`), tắt tường lửa / Defender / UAC / SMB signing, cài driver không chữ ký, mở chia sẻ cho Everyone. Nếu người dùng tự làm các việc này bên ngoài app, app chỉ báo rủi ro, không tự làm thay.
 
 Mỗi chức năng mới mô tả trong PR / `PROGRESS.md` cách làm đã chọn thuộc bậc nào và vì sao không dùng bậc cao hơn.
+
+
+## Quy tắc bắt buộc cho ô nhập một dòng — bổ sung 03/12/2026
+
+Quy tắc này làm rõ cách áp dụng và cách kiểm thử quy chuẩn 40 DIP ở trên; không tạo thêm kích thước thay thế.
+
+- Mọi `TextBox` một dòng, `PasswordBox` và `ComboBox` dùng như ô nhập trong cửa sổ WPF phải nằm trong đúng một `Border Tag="RoundedClip"` để runtime áp dụng style và chiều cao chuẩn.
+- Sau khi nạp cửa sổ, khung `RoundedClip` của mỗi ô nhập thuộc phạm vi trên phải có chiều cao **40 DIP**. Không đặt `Height`, `MinHeight` hoặc padding dọc riêng trên control con để bù sai lệch.
+- `TextBox` có `AcceptsReturn="True"` hoặc `TextWrapping="Wrap"` là ô nhiều dòng, không thuộc chuẩn 40 DIP. Control được miễn chuẩn vì ràng buộc bố cục đặc biệt phải có ghi chú giải thích ngay tại XAML; không dùng ngoại lệ ngầm bằng cách bỏ khung hoặc đặt chiều cao riêng.
+- Không được để test âm thầm bỏ qua ô nhập thiếu `RoundedClip`. Test phải duyệt toàn bộ control đủ điều kiện, xác nhận từng control có đúng một khung hợp lệ, rồi mới kiểm chiều cao và căn hàng. Thiếu khung, khung sai hoặc chiều cao sai đều là lỗi.
+- Kiểm tra chiều cao và căn hàng tại 100% và 150% scale. So sánh theo DIP/layout thực tế với sai số tối đa 0,6 DIP; không so pixel ảnh chụp.
+- Không thay đổi chuẩn 40 DIP chỉ để làm test xanh. Nếu control native hoặc template đặc biệt không thể tuân thủ, phải mô tả trường hợp, lý do và kiểm thử thay thế rõ ràng trong cùng PR.
+
+**Tiêu chí nghiệm thu:** không còn ô nhập một dòng đủ điều kiện nào bị bỏ khỏi kiểm tra; mọi ô đạt 40 DIP và căn hàng; ô nhiều dòng giữ nguyên hành vi; toàn bộ kiểm tra thiết kế hiện có vẫn chạy ở 100%/150%.
