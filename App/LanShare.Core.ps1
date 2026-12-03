@@ -295,7 +295,8 @@ function Test-DeployNtfsDeltaOwned([string]$Path,[string]$Account,[string]$Acces
     # Exact expected set of this account's explicit Allow ACEs (flags|mask) as Set-DeployFolderAccess writes it: none for
     # 'None', otherwise exactly one ContainerInherit+ObjectInherit ACE with the planned rights. Any extra, replaced or
     # modified ACE of the same SID (e.g. added by an administrator after our change) is therefore not owned.
-    $expected=if($Access -eq 'None'){''}else{'3|'+([int](Get-DeployShareRights $Access)).ToString()}
+    # Windows stores the ACE mask with SYNCHRONIZE added (ReadAndExecute 0x200A9 -> 0x1200A9, Modify 0x301BF -> 0x1301BF).
+    $expected=if($Access -eq 'None'){''}else{'3|'+(([int](Get-DeployShareRights $Access)) -bor ([int][Security.AccessControl.FileSystemRights]::Synchronize)).ToString()}
     if($c.Managed -cne $expected){return $false}
     return ((Get-DeployFolderAccess $Path $Account) -ceq $Access)
 }
