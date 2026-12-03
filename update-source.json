@@ -3,7 +3,7 @@
     "product":  "TechMaster.Deploy",
     "repository":  "dangvien-dev/TechMaster-Deploy",
     "branch":  "main",
-    "version":  "2.2.32.0",
+    "version":  "2.2.33.0",
     "files":  [
                   {
                       "path":  "App/AV.Diagnostics.ps1",
@@ -704,8 +704,8 @@
                   {
                       "path":  "CHANGELOG.md",
                       "mode":  "100644",
-                      "size":  46013,
-                      "sha":  "50ed55af9cd7d5d661fb62bc30477801375393f7"
+                      "size":  46518,
+                      "sha":  "9a7a9fbf8442829ec3eadf15207229ccec8f4809"
                   },
                   {
                       "path":  "FixClone/DriverFix.Core.ps1",
@@ -1130,8 +1130,8 @@
                   {
                       "path":  "PROGRESS.md",
                       "mode":  "100644",
-                      "size":  34396,
-                      "sha":  "239400e8292fdd2b68988ebe8a9ff9695b2cc725"
+                      "size":  35470,
+                      "sha":  "5b51aff7bdd0a408376e147517e94993529eeafa"
                   },
                   {
                       "path":  "README.md",
@@ -1149,7 +1149,7 @@
                       "path":  "version.txt",
                       "mode":  "100644",
                       "size":  12,
-                      "sha":  "38cb0cf8de9982f57fcf7a103d220bc7062989c3"
+                      "sha":  "ad71229fbe742c0d3bab42973c4757690e587448"
                   }
               ]
 }
