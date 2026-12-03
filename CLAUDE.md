@@ -1,6 +1,6 @@
 # TechMaster Deploy — Operating Rules
 
-**Authority:** This file at repository root is the single authoritative source of current operating rules for all AI agents and contributors. Updated 03/12/2026 under FOUNDER-DECISION-PROCESS-RESET-01. If another governance, bootstrap, skill, Project Source or historical document conflicts with this file, follow this file and report the conflict; do not revive superseded instructions.
+**Authority:** This file at repository root is the single authoritative source of current operating rules for all AI agents and contributors. Updated 04/12/2026 under FOUNDER-DECISION-PROCESS-RESET-01 and Founder approval of Batch Execution Protocol v1.0. If another governance, bootstrap, skill, Project Source or historical document conflicts with this file, follow this file and report the conflict; do not revive superseded instructions.
 
 Current work state and NEXT are recorded only in [`_architect/TechMaster-Deploy-Handoff.md`](_architect/TechMaster-Deploy-Handoff.md). That handoff is a one-page status note, not a second rulebook. Read both files directly from GitHub at the current branch/main before starting work.
 
@@ -63,6 +63,41 @@ Do not ask the Founder to manually create folders, edit paths in multiple places
 - Update the handoff in the relevant work PR. Do not create a separate reconciliation PR.
 - Stop expanding governance documents. Prioritize product code, tests and real defects.
 - Historical governance and audit records may be retained for provenance, but they are not current operating authority.
+
+## 10. Batch Execution Protocol v1.0
+
+Apply this protocol to each approved batch work item. It is an execution checklist within the existing **risk-based completion path**, not a new project-wide Phase Gate and not a reason to add governance paperwork.
+
+### 10.1 Work-item brief and scope lock
+
+Before implementation, the work item must have a concise, reviewable brief containing:
+- **Objective / outcome:** the user-visible or technical result required.
+- **In scope / out of scope:** permitted behavior and boundaries; identify protected areas and dependencies.
+- **Risk level:** LOW, MEDIUM or HIGH under Section 2, with the reason for that classification.
+- **Acceptance criteria:** measurable pass/fail conditions, including relevant failure and regression cases.
+- **Validation plan:** proportionate test matrix, required CI, and VM/real-machine evidence dictated by risk.
+- **Stop conditions:** blockers, unexpected state changes, security concerns, or any need to cross scope/risk boundaries.
+
+Freeze scope and acceptance criteria before implementation. Do not start implementation on material ambiguity; ask Founder/Architect to resolve it first.
+
+### 10.2 Implementation and change control
+
+- Lead Developer implements only the approved scope and reports changed paths, rationale and evidence.
+- If implementation reveals an out-of-scope defect or a useful adjacent improvement, record it as a separate backlog item. Do not silently include it in the current PR.
+- If a necessary change would alter scope, acceptance criteria, risk classification, protected components or validation requirements, stop and request explicit Founder approval before proceeding.
+- Keep each PR focused on one coherent outcome. Avoid unrelated refactors, opportunistic cleanup and speculative hardening.
+
+### 10.3 Validation, review and acceptance
+
+- Run the smallest relevant tests first, then the full validation required by the item's risk level. The validation plan must cover the agreed acceptance criteria and credible failure paths.
+- Report exact tested commit SHA, commands/workflows, results, environment and links/locations for logs. Distinguish CI evidence from VM and real-machine evidence; never imply a test ran when it did not.
+- Architect review is independent and risk-based as defined in Sections 1–3; do not impose an unnecessary Architect gate on LOW-risk work.
+- The existing maximum of **two review rounds** applies. Round 2 is limited to verifying requested corrections and any directly affected regression surface. After round 2, stop and ask Founder to accept, narrow or cancel.
+- Close the item only when its risk-appropriate evidence is complete, known limitations are explicit, Founder acceptance is recorded where required, and merge is separately authorized by Founder.
+
+### 10.4 Completion note
+
+At completion, provide a compact report: objective, scope delivered, files/PR and final SHA, checks and evidence, deviations/limitations, acceptance/merge state, and next authorized action. Do not create a separate scorecard or audit package by default. Track cycle time or rework only when it helps diagnose a concrete delivery problem.
 
 ## 7. Technical invariants — product work
 
