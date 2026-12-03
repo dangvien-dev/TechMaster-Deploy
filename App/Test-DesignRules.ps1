@@ -28,6 +28,32 @@ function Get-DeployInputFrames($field) {
     }
     return $frames.ToArray()
 }
+function Get-DeployInputFrameProblem($field) {
+    # Empty when the input sits as the direct child of exactly one RoundedClip frame of the standard height.
+    $frames=@(Get-DeployInputFrames $field)
+    if($frames.Count -ne 1){return "must have exactly one RoundedClip wrapper (found $($frames.Count))"}
+    if(-not [object]::ReferenceEquals($frames[0].Child,$field)){return 'must be the direct child of its RoundedClip wrapper'}
+    if($frames[0].Height -ne $script:DeployInputHeight){return "frame height must be $($script:DeployInputHeight) (found $($frames[0].Height))"}
+    return ''
+}
+# Self-check: the rule rejects an unwrapped, an indirectly wrapped, a double-wrapped and a wrongly sized input,
+# and still treats a multiline TextBox as outside its scope.
+$sample=[Windows.Markup.XamlReader]::Parse(@'
+<StackPanel xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+ <TextBox x:Name="Bare"/>
+ <Border Tag="RoundedClip" Height="40"><Grid><TextBox x:Name="Nested"/></Grid></Border>
+ <Border Tag="RoundedClip"><Border Tag="RoundedClip" Height="40"><PasswordBox x:Name="Double"/></Border></Border>
+ <Border Tag="RoundedClip" Height="32"><ComboBox x:Name="Short"/></Border>
+ <Border Tag="RoundedClip" Height="40"><TextBox x:Name="Good"/></Border>
+ <TextBox x:Name="Notes" AcceptsReturn="True" TextWrapping="Wrap"/>
+</StackPanel>
+'@)
+Assert ((Get-DeployInputFrameProblem $sample.FindName('Bare')) -like '*exactly one*(found 0)') 'Self-check: an input without a RoundedClip wrapper fails'
+Assert ((Get-DeployInputFrameProblem $sample.FindName('Nested')) -like '*direct child*') 'Self-check: an input nested below its RoundedClip wrapper fails'
+Assert ((Get-DeployInputFrameProblem $sample.FindName('Double')) -like '*exactly one*(found 2)') 'Self-check: an input inside two RoundedClip wrappers fails'
+Assert ((Get-DeployInputFrameProblem $sample.FindName('Short')) -like '*height must be*') 'Self-check: an input frame of the wrong height fails'
+Assert (-not (Get-DeployInputFrameProblem $sample.FindName('Good'))) 'Self-check: a correctly framed input passes'
+Assert (-not (Test-DeploySingleLineInput $sample.FindName('Notes'))) 'Self-check: a multiline TextBox is not a single-line input'
 function Get-DeployRowKey($element) {
     # The Grid cell that holds the element: 'grid:row' plus its column. Fields stacked inside one cell are
     # separate rows and are not compared with each other; one field per cell in different columns is one row.
@@ -51,13 +77,10 @@ foreach($file in $files){
         }
         $inputs=@($items | Where-Object {($_ -is [Windows.Controls.TextBox] -or $_ -is [Windows.Controls.PasswordBox] -or $_ -is [Windows.Controls.ComboBox]) -and (Test-DeploySingleLineInput $_)})
         $frames=New-Object Collections.ArrayList
-        foreach($input in $inputs){
-            $inputFrames=@(Get-DeployInputFrames $input)
-            Assert ($inputFrames.Count -eq 1) "$($file.Name): single-line input '$($input.Name)' has exactly one RoundedClip wrapper (found $($inputFrames.Count))"
-            $frame=$inputFrames[0]
-            Assert ([object]::ReferenceEquals($frame.Child,$input)) "$($file.Name): single-line input '$($input.Name)' is the direct child of its RoundedClip wrapper"
-            Assert ($frame.Height -eq $script:DeployInputHeight) "$($file.Name): input '$($input.Name)' frame height is $($script:DeployInputHeight)"
-            [void]$frames.Add($frame)
+        foreach($field in $inputs){
+            $problem=Get-DeployInputFrameProblem $field
+            Assert (-not $problem) "$($file.Name): single-line input '$($field.Name)' $problem"
+            [void]$frames.Add(@(Get-DeployInputFrames $field)[0])
         }
         $tabs=@($items | Where-Object {$_ -is [Windows.Controls.TabControl]})
         $pages=if($tabs.Count){@(0..($tabs[0].Items.Count-1))}else{@(0)}
