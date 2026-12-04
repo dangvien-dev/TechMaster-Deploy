@@ -53,11 +53,15 @@ namespace TechMaster {
         private static extern int WNetCancelConnection2W(string name, int flags, [MarshalAs(UnmanagedType.Bool)] bool force);
 
         // Connects with the given account without saving anything, then disconnects. Returns the Win32 error code (0 = success).
+        // The disconnect is not forced: when the user already had this connection open with files in use, it is left alone.
         public static int TestConnection(string unc, string userName, SecureString password) {
-            return TestConnection(unc, userName, password, RESOURCETYPE_DISK);
+            return TestConnectionCore(unc, userName, password, RESOURCETYPE_DISK, false);
         }
         // resourceType 0 (RESOURCETYPE_ANY) with \\server\IPC$ checks the account on a computer that only shares printers.
         public static int TestConnection(string unc, string userName, SecureString password, int resourceType) {
+            return TestConnectionCore(unc, userName, password, resourceType, true);
+        }
+        private static int TestConnectionCore(string unc, string userName, SecureString password, int resourceType, bool forceDisconnect) {
             if(String.IsNullOrWhiteSpace(unc) || !unc.StartsWith(@"\\")) throw new ArgumentException("UNC path required.");
             if(password==null || password.Length==0) throw new ArgumentException("Password required.");
             if(resourceType!=RESOURCETYPE_ANY && resourceType!=RESOURCETYPE_DISK) throw new ArgumentException("Resource type must be any or disk.");
@@ -67,7 +71,7 @@ namespace TechMaster {
             IntPtr secret=Marshal.SecureStringToGlobalAllocUnicode(password);
             try {
                 int result=WNetAddConnection2W(ref resource, secret, userName, 0);
-                if(result==0) WNetCancelConnection2W(unc, 0, true);
+                if(result==0) WNetCancelConnection2W(unc, 0, forceDisconnect);
                 return result;
             } finally {Marshal.ZeroFreeGlobalAllocUnicode(secret);}
         }

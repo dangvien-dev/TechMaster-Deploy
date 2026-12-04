@@ -1,6 +1,9 @@
 ﻿# Credential Manager, connection test, desktop session and drive mapping are mocked; the shortcut is created for real in a temporary folder.
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'LanConnect.Core.ps1')
+# The registry write is mocked for the Connect scenarios below; keep the real one to test its failure handling.
+$realWriteDriveMapping=(Get-Command Write-DeployDriveMapping -CommandType Function).ScriptBlock
+$realWriteTakesKey=(Get-Command Write-DeployDriveMapping -CommandType Function).Parameters.ContainsKey('BaseKey')
 $checks=0
 function Assert($c,$m){if(-not $c){throw "FAIL: $m"};$script:checks++}
 function Throws([scriptblock]$action,$m,$pattern=''){$failed=$false;$text='';try{& $action | Out-Null}catch{$failed=$true;$text=$_.Exception.GetBaseException().Message};Assert ($failed -and (-not $pattern -or $text -match $pattern)) "$m ($text)"}
@@ -18,16 +21,17 @@ try{
     Assert ((Get-DeployShareLogonError 1326) -match 'Sai tài khoản hoặc mật khẩu' -and (Get-DeployShareLogonError 53) -match 'tường lửa' -and (Get-DeployShareLogonError 5) -match 'quyền' -and (Get-DeployShareLogonError 1219) -match 'tài khoản khác' -and (Get-DeployShareLogonError 1234) -match 'mã 1234') 'Connection errors are explained in Vietnamese with their code'
 
     $script:calls=New-Object Collections.ArrayList;$script:creds=@{'KY-THUAT'='olduser'};$script:logonCode=0;$script:desktopSid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $script:drives=@{};$script:usedLetters=@('C','D');$script:credentialDrift=$false
+    $script:drives=@{};$script:usedLetters=@('C','D');$script:credentialDrift=$false;$script:saveFails=$false;$script:driveFails='';$script:desktop=$temp
     function Test-DeployShareLogon([string]$Unc,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('Test:'+$Unc+':'+$User);Assert ($Password -is [Security.SecureString] -and $Password.Length -gt 0) 'The connection test receives the password only as SecureString';$script:logonCode}
-    function Save-DeployShareCredential([string]$Server,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('Save:'+$Server+':'+$User);$script:creds[$Server]=$User}
+    function Save-DeployShareCredential([string]$Server,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('Save:'+$Server+':'+$User);if($script:saveFails){throw 'ERROR_NO_SUCH_LOGON_SESSION'};$script:creds[$Server]=$User}
     function Get-DeployShareCredentialUser([string]$Server){if($script:credentialDrift){'someone-else'}elseif($script:creds.ContainsKey($Server)){$script:creds[$Server]}else{$null}}
     function Remove-DeployShareCredential([string]$Server){[void]$script:calls.Add('Remove:'+$Server);if($script:creds.ContainsKey($Server)){$script:creds.Remove($Server);$true}else{$false}}
     function Get-DeployDesktopUserSid {$script:desktopSid}
-    function Get-DeployDesktopPath {$temp}
+    function Get-DeployDesktopPath {$script:desktop}
     function Get-DeployUsedDriveLetters {@($script:usedLetters)+@($script:drives.Keys)}
     function Get-DeployDriveMapping([string]$Letter){if($script:drives.ContainsKey($Letter)){$script:drives[$Letter]}else{''}}
-    function Write-DeployDriveMapping([string]$Letter,[string]$Unc){[void]$script:calls.Add('Drive:'+$Letter);$script:drives[$Letter]=$Unc}
+    # driveFails 'throw': the registry write fails; 'silent': it returns but Windows does not report the mapping back.
+    function Write-DeployDriveMapping([string]$Letter,[string]$Unc){[void]$script:calls.Add('Drive:'+$Letter);if($script:driveFails -eq 'throw'){throw 'Access to the registry key is denied.'};if($script:driveFails -ne 'silent'){$script:drives[$Letter]=$Unc}}
 
     $r=Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log
     $test=$script:calls.IndexOf('Test:\\KY-THUAT\KeToan:share');$save=$script:calls.IndexOf('Save:KY-THUAT:share')
@@ -62,7 +66,7 @@ try{
     $script:credentialDrift=$true
     Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false '' $log} 'A password Windows did not keep is reported' 'chưa xác nhận'
     $script:credentialDrift=$false
-    function Get-DeployDesktopPath {Join-Path $temp 'missing\nested'}
+    $script:desktop=Join-Path $temp 'missing\nested'
     $r=Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true '' $log
     Assert ($r.Kind -eq 'Attention' -and $r.Message -match '✗ Lối tắt') 'A shortcut that cannot be created is reported without undoing the saved password'
 
@@ -70,6 +74,116 @@ try{
     Assert ($r.Kind -eq 'Success' -and -not $script:creds.ContainsKey('KY-THUAT')) 'The saved password for a server can be removed'
     $r=Remove-DeployLanConnection '\\KY-THUAT\KeToan' $log
     Assert ($r.Kind -eq 'Info' -and $r.Message -match 'Chưa có mật khẩu') 'Removing when nothing is saved is reported plainly'
+    # ---- B2-01 reliability and failure handling ----
+    function Reset-Scenario {
+        $script:calls.Clear();$script:creds.Clear();$script:creds['KY-THUAT']='olduser';$script:logonCode=0;$script:credentialDrift=$false
+        $script:saveFails=$false;$script:driveFails='';$script:drives=@{};$script:desktop=$temp
+        $script:desktopSid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        foreach($old in @(Get-ChildItem -LiteralPath $temp -Filter '*.lnk')){Remove-Item -LiteralPath $old.FullName -Force}
+    }
+    $shortcutFile=Join-Path $temp 'KeToan trên KY-THUAT.lnk'
+    function Get-ScenarioShortcutCount {@(Get-ChildItem -LiteralPath $temp -Filter '*.lnk').Count}
+
+    # UNC validation: a part that can never be a share is refused with a message naming the part.
+    Throws {ConvertFrom-DeployShareUnc '\\KY-THUAT\Ke*Toan'} 'A share name with a wildcard is refused' 'thư mục chia sẻ không hợp lệ'
+    Throws {ConvertFrom-DeployShareUnc '\\KY-THUAT\KeToan\Q?1'} 'A subfolder with an invalid character is refused' 'thư mục chia sẻ không hợp lệ'
+    Throws {ConvertFrom-DeployShareUnc '\\KY-THUAT\KeToan\..\Luong'} 'A parent-folder segment is refused' 'thư mục chia sẻ không hợp lệ'
+    Throws {ConvertFrom-DeployShareUnc ('\\KY'+[char]1+'THUAT\KeToan')} 'A server name with a control character is refused' 'Tên máy / IP không hợp lệ'
+    Throws {ConvertFrom-DeployShareUnc '\\.\KeToan'} 'A device-namespace style server name is refused' 'Tên máy / IP không hợp lệ'
+    $target=ConvertFrom-DeployShareUnc '\\KY-THUAT\Ke Toan$'
+    Assert ($target.Share -ceq 'Ke Toan$') 'A share name with a space and a trailing $ stays valid'
+    $target=ConvertFrom-DeployShareUnc '\\192.168.1.10\Scan\2026\Q1'
+    Assert ($target.Unc -ceq '\\192.168.1.10\Scan\2026\Q1') 'A valid nested path stays valid'
+
+    # Error codes: wrong password, 1219, unreachable server and missing share are different problems with different advice.
+    Assert ((Get-DeployShareLogonError 67) -match 'không có thư mục chia sẻ' -and (Get-DeployShareLogonError 86) -match 'Sai mật khẩu') 'Missing share (67) and invalid password (86) are explained'
+    foreach($code in 64,121,1231){Assert ((Get-DeployShareLogonError $code) -match 'không phản hồi' -and (Get-DeployShareLogonError $code) -match ('\('+$code+'\)')) ('Error '+$code+' says the server did not answer')}
+    $distinct=@(1219,53,67,1326,5 | ForEach-Object {Get-DeployShareLogonError $_} | Select-Object -Unique)
+    Assert ($distinct.Count -eq 5) 'Wrong credentials, error 1219, unreachable server, missing share and denied access have five different messages'
+
+    # Every failed test connection stops before anything is saved, removed, mapped or created.
+    $failures=@(@(1326,'Sai tài khoản hoặc mật khẩu'),@(86,'Sai mật khẩu'),@(1219,'tài khoản khác'),@(53,'Không tìm thấy máy chia sẻ'),@(67,'không có thư mục chia sẻ'),@(5,'quyền'),@(1909,'bị khoá'),@(121,'không phản hồi'),@(1234,'mã 1234'))
+    foreach($case in $failures){
+        Reset-Scenario;$script:logonCode=[int]$case[0]
+        Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log} ('Logon error '+$case[0]+' is reported') $case[1]
+        Assert ($script:calls.Count -eq 1 -and $script:calls[0] -like 'Test:*') ('Error '+$case[0]+': only the connection test runs; nothing is saved, removed or mapped')
+        Assert ($script:creds['KY-THUAT'] -ceq 'olduser' -and -not $script:drives.ContainsKey('Z') -and (Get-ScenarioShortcutCount) -eq 0) ('Error '+$case[0]+': the saved credential, drive and shortcut are untouched')
+    }
+
+    # The connection test is made on the share itself, so the connection it opens is closed under the same name.
+    Reset-Scenario
+    $r=Connect-DeployLanShare '\\KY-THUAT\KeToan\2026' 'share' $password $true '' $log
+    Assert (($script:calls -contains 'Test:\\KY-THUAT\KeToan:share') -and -not ($script:calls -contains 'Test:\\KY-THUAT\KeToan\2026:share')) 'The account is tested against the share, not against a subfolder of it'
+    $shell=New-Object -ComObject WScript.Shell
+    try{Assert ($shell.CreateShortcut($shortcutFile).TargetPath -ceq '\\KY-THUAT\KeToan\2026') 'The shortcut still opens the subfolder that was entered'}finally{[void][Runtime.InteropServices.Marshal]::ReleaseComObject($shell)}
+
+    # A credential Windows cannot store is explained, and nothing that depends on it is created.
+    Reset-Scenario;$script:saveFails=$true
+    Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log} 'A password Windows could not store is reported with its cause' 'chưa lưu được mật khẩu.*ERROR_NO_SUCH_LOGON_SESSION'
+    Assert ($script:creds['KY-THUAT'] -ceq 'olduser' -and -not $script:drives.ContainsKey('Z') -and (Get-ScenarioShortcutCount) -eq 0) 'No shortcut or drive is created when the password could not be stored'
+
+    # The interactive-user guard also protects removal.
+    Reset-Scenario;$script:desktopSid='S-1-5-21-1-2-3-4444'
+    Throws {Remove-DeployLanConnection '\\KY-THUAT\KeToan' $log} 'Removing the saved password for another Windows account than the one using the computer is refused' 'không có tác dụng'
+    Assert (@($script:calls | Where-Object {$_ -like 'Remove:*'}).Count -eq 0 -and $script:creds['KY-THUAT'] -ceq 'olduser') 'Nothing is removed for the wrong account'
+
+    # Partial success: what worked is kept and listed, what failed is named, and the way to finish is stated.
+    Reset-Scenario;$script:driveFails='throw'
+    $r=Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log
+    Assert ($r.Kind -eq 'Attention' -and $r.Message -match '✗ Ổ đĩa: Access to the registry key is denied' -and $r.Message -notmatch '✓ Đã gán ổ') 'A drive mapping that cannot be written is reported as a failure, not as success'
+    Assert ($r.Message -match 'Hoàn tất một phần' -and $r.Message -match 'Kiểm tra & lưu') 'Partial success is stated explicitly together with the way to finish it'
+    Assert ($script:creds['KY-THUAT'] -ceq 'share' -and (Test-Path -LiteralPath $shortcutFile) -and $r.Message -match '✓ Đã tạo lối tắt') 'The saved password and the shortcut that did work are kept and listed'
+    Reset-Scenario;$script:driveFails='silent'
+    $r=Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false 'Z:' $log
+    Assert ($r.Kind -eq 'Attention' -and $r.Message -match '✗ Ổ đĩa: Windows chưa ghi nhận ổ đĩa' -and $r.Message -notmatch '✓ Đã gán ổ') 'A mapping Windows does not report back is not claimed as done'
+    Reset-Scenario;$script:driveFails='throw';$script:desktop=Join-Path $temp 'missing\nested'
+    $r=Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log
+    Assert ($r.Kind -eq 'Attention' -and $r.Message -match '✗ Lối tắt' -and $r.Message -match '✗ Ổ đĩa' -and $r.Message -notmatch '✓ Đã (tạo|gán)') 'When the shortcut and the drive both fail, both are reported and neither is claimed'
+    Assert ($r.Message -notmatch 'mở lối tắt' -and $script:creds['KY-THUAT'] -ceq 'share') 'A failed shortcut is not offered to the user; the saved password stays'
+    Reset-Scenario
+    $r=Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log
+    Assert ($r.Kind -eq 'Success' -and $r.Message -notmatch '✗|Hoàn tất một phần') 'A complete success carries no failure line and no partial-success notice'
+    $r=Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false '' $log
+    Assert ($r.Kind -eq 'Success' -and $r.Message -notmatch 'mở lối tắt') 'Without a shortcut the result points at the share path only'
+    $events=@(Get-Content -LiteralPath $log -Encoding UTF8 | ForEach-Object {$_ | ConvertFrom-Json})
+    Assert (@($events | Where-Object {$_.Event -eq 'shortcut-failed'}).Count -ge 1 -and @($events | Where-Object {$_.Event -eq 'drive-failed'}).Count -ge 2) 'Shortcut and drive failures are logged for diagnosis'
+
+    # Drive key writes: a failure midway must not leave a half-written key that would block the letter for the retry.
+    function New-FakeRegistryKey($Base,[string]$Path) {
+        $key=[pscustomobject]@{Base=$Base;Path=$Path}
+        $key | Add-Member ScriptMethod SetValue {param($name,$value,$kind)
+            $this.Base.Sets++
+            if($this.Base.FailOn -gt 0 -and $this.Base.Sets -eq $this.Base.FailOn){throw 'Access is denied (fake registry).'}
+            $this.Base.Store[$this.Path][$name]=@{Value=$value;Kind=[string]$kind}}
+        $key | Add-Member ScriptMethod Dispose {}
+        $key
+    }
+    function New-FakeRegistry([int]$FailOnSet=0,[hashtable]$Existing=@{}) {
+        $base=[pscustomobject]@{Store=@{};Sets=0;FailOn=$FailOnSet;Deleted=(New-Object Collections.ArrayList)}
+        foreach($path in $Existing.Keys){$base.Store[$path]=@{}+$Existing[$path]}
+        $base | Add-Member ScriptMethod OpenSubKey {param($path)if($this.Store.ContainsKey($path)){New-FakeRegistryKey $this $path}else{$null}}
+        $base | Add-Member ScriptMethod CreateSubKey {param($path)if(-not $this.Store.ContainsKey($path)){$this.Store[$path]=@{}};New-FakeRegistryKey $this $path}
+        $base | Add-Member ScriptMethod DeleteSubKeyTree {param($path,$throwOnMissing)[void]$this.Deleted.Add($path);$this.Store.Remove($path)}
+        $base
+    }
+    Assert $realWriteTakesKey 'The registry write accepts the key to write under, so this test never touches the real HKCU\Network'
+    $fake=New-FakeRegistry
+    & $realWriteDriveMapping 'Z' '\\KY-THUAT\KeToan' $fake
+    $values=$fake.Store['Network\Z']
+    Assert ($values['RemotePath'].Value -ceq '\\KY-THUAT\KeToan' -and $values['UserName'].Value -ceq '' -and $values['ProviderName'].Value -ceq 'Microsoft Windows Network' -and [int]$values['ProviderType'].Value -eq 0x20000 -and [int]$values['ConnectionType'].Value -eq 1 -and [int]$values['DeferFlags'].Value -eq 4) 'The drive key holds the values net use /persistent:yes stores'
+    $fake=New-FakeRegistry -FailOnSet 3
+    Throws {& $realWriteDriveMapping 'Z' '\\KY-THUAT\KeToan' $fake} 'A registry write that fails midway is reported with its cause' 'Access is denied'
+    Assert (-not $fake.Store.ContainsKey('Network\Z') -and $fake.Deleted -contains 'Network\Z') 'The half-written drive key this call created is removed'
+    $fake=New-FakeRegistry -FailOnSet 3 -Existing @{'Network\Z'=@{RemotePath=@{Value='\\KY-THUAT\KeToan';Kind='String'}}}
+    Throws {& $realWriteDriveMapping 'Z' '\\KY-THUAT\KeToan' $fake} 'A failed re-apply of an existing mapping is reported' 'Access is denied'
+    Assert ($fake.Store.ContainsKey('Network\Z') -and $fake.Deleted.Count -eq 0) 'A drive key that existed before is never deleted by a failed re-apply'
+
+    # No secret or credential-shaped field reaches the log on any path above.
+    $names=@();$nonScalar=0
+    foreach($event in $events){
+        if($event.Data -is [pscustomobject]){foreach($field in $event.Data.PSObject.Properties){$names+=$field.Name;if($field.Value -isnot [string] -and $field.Value -isnot [bool] -and $field.Value -isnot [int] -and $field.Value -isnot [long]){$nonScalar++}}}
+    }
+    Assert ($names.Count -gt 0 -and $nonScalar -eq 0 -and @($names | Where-Object {$_ -match 'pass|secret|pwd|token|blob|credential'}).Count -eq 0) 'Log data holds only plain scalar facts and no field that could carry a password or credential material'
     Assert (-not ([IO.File]::ReadAllText($log).Contains($secret))) 'No step writes the password to the log'
-    Write-Host "PASS: $checks LAN connection assertions; UNC parsing, error codes, test-before-save, desktop account guard, real shortcut, drive letter and removal."
+    Write-Host "PASS: $checks LAN connection assertions; UNC validation, error codes, failure isolation, credential store failure, user guard, partial success, drive key rollback, real shortcut and log hygiene."
 }finally{if(Test-Path $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}

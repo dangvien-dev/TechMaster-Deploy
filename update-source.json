@@ -182,14 +182,14 @@
                   {
                       "path":  "App/LanConnect.Core.ps1",
                       "mode":  "100644",
-                      "size":  10739,
-                      "sha":  "f7a8dc03823b877c378b76692769908638183449"
+                      "size":  13342,
+                      "sha":  "3eea50e065a3a51eedb26f5d9ee3a3b0e7c86176"
                   },
                   {
                       "path":  "App/LanConnect.Native.cs",
                       "mode":  "100644",
-                      "size":  7191,
-                      "sha":  "e99874be1280b8477873a0297ce1bb90d438c685"
+                      "size":  7572,
+                      "sha":  "f5c18df2adf6b7d9c58b64cde54d962cd85f99b6"
                   },
                   {
                       "path":  "App/LanConnect.UI.ps1",
@@ -464,8 +464,8 @@
                   {
                       "path":  "App/Test-LanConnect.ps1",
                       "mode":  "100644",
-                      "size":  7953,
-                      "sha":  "7bcb7f574a7704c2ac430fd75d4ac8f3ac06f4e8"
+                      "size":  20168,
+                      "sha":  "7ddfeed2dda0e4ec88f60d945c07d475912c97f1"
                   },
                   {
                       "path":  "App/Test-LanShare.ps1",

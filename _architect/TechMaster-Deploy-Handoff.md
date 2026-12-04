@@ -11,7 +11,8 @@
 - **PR #39 validation:** CI [#47185084892](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47185084892) succeeded on the reviewed PR code head. Founder confirmed VM snapshot and internal-machine validation. Detailed logs/snapshot identifiers were not independently inspected. No separate post-merge push CI run was found; do not claim post-merge CI passed.
 - **Batch Execution Protocol v1.0:** Founder approved; integrated into root `CLAUDE.md`. The specialist skill `techmaster-deploy-architect` was not found in the available skill catalog; root `CLAUDE.md` remains authoritative.
 - **LAN-01 / ARCH-02 audits:** STOPPED by Founder decision. Historical records only; do not restart.
-- **B2-01 — Client Connect reliability and failure handling:** Founder explicitly approved scope and **HIGH** risk on 04/12/2026. Implementation is authorized for Claude Code on this PR branch only. No implementation or test result is claimed yet.
+- **B2-01 — Client Connect reliability and failure handling:** Founder explicitly approved scope and **HIGH** risk on 04/12/2026. Implemented on this PR branch (`LanConnect.Core.ps1`, `LanConnect.Native.cs`, `Test-LanConnect.ps1`, regenerated `update-source.json`); no version bump.
+- **B2-01 evidence so far:** cloud-only, Linux PowerShell 7.4 with COM/identity shims: `Test-LanConnect` 109 assertions and `Test-PrinterConnect` 102 assertions pass; `Build-UpdateIndex -Check` passes; `LanConnect.Native.cs` compiles at C# 5 with no warnings. **Not yet run:** CI on the pushed head, Windows PowerShell 5.1, VM snapshot validation, Founder internal-machine validation. This is not 5.1/Windows evidence.
 
 ## B2-01 frozen scope
 
@@ -23,7 +24,8 @@
 
 ## NEXT
 
-- Claude Code implements only frozen B2-01 scope on this branch, adds focused tests, and reports changed paths, exact tested SHA, commands and evidence.
+- Founder runs the single Windows PowerShell 5.1 verification block (from the Claude Code completion note) on the VM snapshot, then on the internal machine; check CI on the pushed head.
+- Backlog, not done (outside frozen scope): the interactive-user guard still falls back to the app account when Explorer's owner cannot be read (existing behavior, kept and tested).
 - Stop and request Founder approval before any scope/risk expansion or changes to protected components.
 - Architect reviews against frozen acceptance criteria; Founder decides acceptance and separately authorizes merge.
 
