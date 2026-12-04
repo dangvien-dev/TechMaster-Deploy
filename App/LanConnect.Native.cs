@@ -53,7 +53,9 @@ namespace TechMaster {
         private static extern int WNetCancelConnection2W(string name, int flags, [MarshalAs(UnmanagedType.Bool)] bool force);
 
         // Connects with the given account without saving anything, then disconnects. Returns the Win32 error code (0 = success).
-        // The disconnect is not forced: when the user already had this connection open with files in use, it is left alone.
+        // The disconnect is not forced, so Windows refuses to drop a connection that has open files. Checked on Windows 11 with
+        // the same account: a mapped drive and a file open through it were not affected (forced or not), while a plain UNC
+        // connection to the same share was removed even though a file opened by UNC path stayed readable.
         public static int TestConnection(string unc, string userName, SecureString password) {
             return TestConnectionCore(unc, userName, password, RESOURCETYPE_DISK, false);
         }

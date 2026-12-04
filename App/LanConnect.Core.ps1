@@ -26,7 +26,7 @@ function Get-DeployShareLogonError([int]$Code) {
         {$_ -in 64,121,1231} {return ('Máy chia sẻ không phản hồi ('+$Code+'). Kiểm tra máy đang bật, cùng mạng LAN và tường lửa trên máy chia sẻ cho phép chia sẻ tệp.')}
         67 {return 'Máy chia sẻ không có thư mục chia sẻ tên này (67).'}
         86 {return 'Sai mật khẩu (86).'}
-        1219 {return 'Máy này đang mở máy chia sẻ bằng tài khoản khác (1219). Đóng các cửa sổ đang mở thư mục đó hoặc khởi động lại máy rồi thử lại.'}
+        1219 {return 'Máy này đang kết nối tới máy chia sẻ bằng thông tin đăng nhập khác (tài khoản hoặc mật khẩu khác) (1219). Kiểm tra lại mật khẩu vừa nhập. Nếu đúng: lưu và đóng các tệp đang mở, ngắt các ổ đĩa mạng và máy in đang nối tới máy đó (ổ đĩa: Explorer, chuột phải > Ngắt kết nối) rồi thử lại. Khởi động lại máy thường không đủ vì ổ đĩa tự nối lại khi đăng nhập.'}
         1272 {return 'Máy chia sẻ chỉ cho vào kiểu Guest không mật khẩu; Windows chặn vì không an toàn (1272). Dùng tài khoản có mật khẩu.'}
         1326 {return 'Sai tài khoản hoặc mật khẩu (1326).'}
         1327 {return 'Tài khoản bị hạn chế đăng nhập trên máy chia sẻ (1327).'}

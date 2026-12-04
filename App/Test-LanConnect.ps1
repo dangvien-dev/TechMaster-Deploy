@@ -18,7 +18,7 @@ try{
     Assert ($target.Server -ceq '192.168.1.10' -and $target.Share -ceq 'Scan' -and $target.Unc -ceq '\\192.168.1.10\Scan\2026') 'An IP path with forward slashes and a subfolder is normalised'
     Throws {ConvertFrom-DeployShareUnc 'KY-THUAT\KeToan'} 'A path without \\ is refused' 'TÊN-MÁY'
     Throws {ConvertFrom-DeployShareUnc '\\KY-THUAT'} 'A path without a share name is refused' 'TÊN-MÁY'
-    Assert ((Get-DeployShareLogonError 1326) -match 'Sai tài khoản hoặc mật khẩu' -and (Get-DeployShareLogonError 53) -match 'tường lửa' -and (Get-DeployShareLogonError 5) -match 'quyền' -and (Get-DeployShareLogonError 1219) -match 'tài khoản khác' -and (Get-DeployShareLogonError 1234) -match 'mã 1234') 'Connection errors are explained in Vietnamese with their code'
+    Assert ((Get-DeployShareLogonError 1326) -match 'Sai tài khoản hoặc mật khẩu' -and (Get-DeployShareLogonError 53) -match 'tường lửa' -and (Get-DeployShareLogonError 5) -match 'quyền' -and (Get-DeployShareLogonError 1219) -match 'tài khoản hoặc mật khẩu khác' -and (Get-DeployShareLogonError 1234) -match 'mã 1234') 'Connection errors are explained in Vietnamese with their code'
 
     $script:calls=New-Object Collections.ArrayList;$script:creds=@{'KY-THUAT'='olduser'};$script:logonCode=0;$script:desktopSid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $script:drives=@{};$script:usedLetters=@('C','D');$script:credentialDrift=$false;$script:saveFails=$false;$script:driveFails='';$script:desktop=$temp
@@ -100,9 +100,12 @@ try{
     foreach($code in 64,121,1231){Assert ((Get-DeployShareLogonError $code) -match 'không phản hồi' -and (Get-DeployShareLogonError $code) -match ('\('+$code+'\)')) ('Error '+$code+' says the server did not answer')}
     $distinct=@(1219,53,67,1326,5 | ForEach-Object {Get-DeployShareLogonError $_} | Select-Object -Unique)
     Assert ($distinct.Count -eq 5) 'Wrong credentials, error 1219, unreachable server, missing share and denied access have five different messages'
+    $message1219=Get-DeployShareLogonError 1219
+    Assert ($message1219 -match '\(1219\)' -and $message1219 -match 'tài khoản hoặc mật khẩu khác' -and $message1219 -match 'Kiểm tra lại mật khẩu' -and $message1219 -match 'Ngắt kết nối' -and $message1219 -match 'thường không đủ') 'Error 1219 names the password as a cause, tells the user to check it and to disconnect network drives, and says a restart usually is not enough'
+    Assert ($message1219 -notmatch 'khởi động lại máy rồi thử lại') 'Error 1219 no longer offers a plain restart as the fix'
 
     # Every failed test connection stops before anything is saved, removed, mapped or created.
-    $failures=@(@(1326,'Sai tài khoản hoặc mật khẩu'),@(86,'Sai mật khẩu'),@(1219,'tài khoản khác'),@(53,'Không tìm thấy máy chia sẻ'),@(67,'không có thư mục chia sẻ'),@(5,'quyền'),@(1909,'bị khoá'),@(121,'không phản hồi'),@(1234,'mã 1234'))
+    $failures=@(@(1326,'Sai tài khoản hoặc mật khẩu'),@(86,'Sai mật khẩu'),@(1219,'tài khoản hoặc mật khẩu khác'),@(53,'Không tìm thấy máy chia sẻ'),@(67,'không có thư mục chia sẻ'),@(5,'quyền'),@(1909,'bị khoá'),@(121,'không phản hồi'),@(1234,'mã 1234'))
     foreach($case in $failures){
         Reset-Scenario;$script:logonCode=[int]$case[0]
         Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log} ('Logon error '+$case[0]+' is reported') $case[1]
