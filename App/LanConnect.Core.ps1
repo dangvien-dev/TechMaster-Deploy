@@ -5,7 +5,8 @@
 function Initialize-DeployConnectNative {
     if(-not ('TechMaster.LanConnectNative' -as [type])){Add-Type -Path (Join-Path $PSScriptRoot 'LanConnect.Native.cs')}
 }
-function Test-DeployShareLogon([string]$Unc,[string]$User,[Security.SecureString]$Password) {Initialize-DeployConnectNative;[int][TechMaster.LanConnectNative]::TestConnection($Unc,$User,$Password)}
+# Code = Win32 result of the logon (0 = success); CleanupProblem = 0, or the Win32 code of a failed close of the test connection.
+function Test-DeployShareLogon([string]$Unc,[string]$User,[Security.SecureString]$Password) {Initialize-DeployConnectNative;[TechMaster.LanConnectNative]::TestConnectionChecked($Unc,$User,$Password)}
 function Save-DeployShareCredential([string]$Server,[string]$User,[Security.SecureString]$Password) {Initialize-DeployConnectNative;[TechMaster.LanConnectNative]::SavePassword($Server,$User,$Password)}
 function Get-DeployShareCredentialUser([string]$Server) {Initialize-DeployConnectNative;[TechMaster.LanConnectNative]::SavedUser($Server)}
 function Remove-DeployShareCredential([string]$Server) {Initialize-DeployConnectNative;[TechMaster.LanConnectNative]::DeletePassword($Server)}
@@ -34,6 +35,9 @@ function Get-DeployShareLogonError([int]$Code) {
         1909 {return 'Tài khoản bị khoá trên máy chia sẻ do nhập sai nhiều lần (1909).'}
     }
     return ('Chưa kết nối được (mã '+$Code+'): '+([ComponentModel.Win32Exception]::new($Code)).Message)
+}
+function Get-DeployShareCleanupError([int]$Code) {
+    return ('Đăng nhập thử thành công nhưng Windows không đóng được kết nối thử tới máy chia sẻ (mã '+$Code+': '+([ComponentModel.Win32Exception]::new($Code)).Message+'). Chưa lưu gì: mật khẩu đã lưu trước đó (nếu có) được giữ nguyên. Thử lại; nếu vẫn lỗi, đăng xuất rồi đăng nhập lại Windows để đóng kết nối đó.')
 }
 function Get-DeployDesktopUserSid {
     $session=[Diagnostics.Process]::GetCurrentProcess().SessionId
@@ -82,8 +86,19 @@ function Get-DeployDriveMapping([string]$Letter) {
 # $BaseKey is the registry key that holds the Network subkey: always the current user's, unless a caller passes another.
 function Write-DeployDriveMapping([string]$Letter,[string]$Unc,$BaseKey=[Microsoft.Win32.Registry]::CurrentUser) {
     $path='Network\'+$Letter
-    $before=$BaseKey.OpenSubKey($path);$created=($null -eq $before)
-    if($before){$before.Dispose()}
+    $names='RemotePath','UserName','ProviderName','ProviderType','ConnectionType','DeferFlags'
+    # Snapshot first: a drive key that already exists (same UNC re-applied) is put back exactly as it was if a write fails.
+    $saved=@{};$before=$null
+    try{
+        $before=$BaseKey.OpenSubKey($path)
+        if($before){
+            $present=@($before.GetValueNames())
+            foreach($name in $names){if($present -contains $name){$saved[$name]=@{Value=$before.GetValue($name,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames);Kind=$before.GetValueKind($name)}}}
+        }
+    }catch{
+        throw ('Không đọc được khoá ổ đĩa hiện có HKCU\'+$path+' nên chưa ghi gì: '+$_.Exception.GetBaseException().Message)
+    }finally{if($before){$before.Dispose()}}
+    $created=($null -eq $before)
     $key=$null
     try{
         $key=$BaseKey.CreateSubKey($path)
@@ -94,10 +109,19 @@ function Write-DeployDriveMapping([string]$Letter,[string]$Unc,$BaseKey=[Microso
         $key.SetValue('ConnectionType',1,[Microsoft.Win32.RegistryValueKind]::DWord)
         $key.SetValue('DeferFlags',4,[Microsoft.Win32.RegistryValueKind]::DWord)
     }catch{
-        # A half-written key would mark the letter as used and block the retry: remove only a key this call created.
+        # A half-written key would mark the letter as used and block the retry: remove a key this call created, restore one that existed.
         $why=$_.Exception.GetBaseException().Message
-        if($key){$key.Dispose();$key=$null}
-        if($created){try{$BaseKey.DeleteSubKeyTree($path,$false)}catch{throw ($why+' Không dọn được khoá dở dang HKCU\'+$path+': '+$_.Exception.GetBaseException().Message)}}
+        $stuck=@()
+        if($created){
+            if($key){$key.Dispose();$key=$null}
+            try{$BaseKey.DeleteSubKeyTree($path,$false)}catch{throw ($why+' Không dọn được khoá dở dang HKCU\'+$path+': '+$_.Exception.GetBaseException().Message)}
+        }elseif($key){
+            foreach($name in $names){
+                try{if($saved.ContainsKey($name)){$key.SetValue($name,$saved[$name].Value,$saved[$name].Kind)}else{$key.DeleteValue($name,$false)}}
+                catch{$stuck+=($name+': '+$_.Exception.GetBaseException().Message)}
+            }
+            if($stuck.Count){throw ($why+' Không khôi phục được giá trị cũ của khoá HKCU\'+$path+' ('+($stuck -join '; ')+'). Kiểm tra ổ '+$Letter+': trong Explorer.')}
+        }
         throw
     }finally{if($key){$key.Dispose()}}
 }
@@ -116,9 +140,12 @@ function Connect-DeployLanShare([string]$Path,[string]$Account,[Security.SecureS
     # The account belongs to the server, so it is tested on the share itself; the test connection is then closed under that same name.
     $testUnc='\\'+$target.Server+'\'+$target.Share
     # Test before saving: a password that is already saved is only replaced by one that works.
-    $code=[int](Test-DeployShareLogon $testUnc $user $Password)
-    Write-DeployWindowsToolsLog $LogPath 'connect-test' @{Unc=$testUnc;Code=$code}
+    $test=Test-DeployShareLogon $testUnc $user $Password
+    $code=[int]$test.Code;$cleanup=[int]$test.CleanupProblem
+    Write-DeployWindowsToolsLog $LogPath 'connect-test' @{Unc=$testUnc;Code=$code;Cleanup=$cleanup}
     if($code -ne 0){throw (Get-DeployShareLogonError $code)}
+    # Logged on, but the connection made for the test is still open: not a clean test, so nothing is saved.
+    if($cleanup -ne 0){throw (Get-DeployShareCleanupError $cleanup)}
     $previous=[string](Get-DeployShareCredentialUser $target.Server)
     try{Save-DeployShareCredential $target.Server $user $Password}
     catch{

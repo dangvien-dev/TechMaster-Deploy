@@ -3,6 +3,12 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Security;
 namespace TechMaster {
+    // Outcome of the Connect flow's test: Code is the Win32 result of the logon (0 = success); CleanupProblem is 0, or the Win32 code of
+    // a failed disconnect of the test connection (only possible after a successful logon).
+    public sealed class LanConnectTestResult {
+        public int Code;
+        public int CleanupProblem;
+    }
     // Saved Windows credentials for a file server (Credential Manager) and a connection test that stores nothing.
     public static class LanConnectNative {
         [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
@@ -36,6 +42,9 @@ namespace TechMaster {
         private const int ERROR_NOT_FOUND=1168;
         private const int RESOURCETYPE_ANY=0;
         private const int RESOURCETYPE_DISK=1;
+        private const int ERROR_NOT_CONNECTED=2250;
+        private const int ERROR_OPEN_FILES=2401;
+        private const int ERROR_DEVICE_IN_USE=2404;
         [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool CredWriteW(ref CREDENTIAL credential, int flags);
@@ -56,14 +65,35 @@ namespace TechMaster {
         // The disconnect is not forced, so Windows refuses to drop a connection that has open files. Checked on Windows 11 with
         // the same account: a mapped drive and a file open through it were not affected (forced or not), while a plain UNC
         // connection to the same share was removed even though a file opened by UNC path stayed readable.
+        // This overload does not report the disconnect result; the Connect flow uses TestConnectionChecked.
         public static int TestConnection(string unc, string userName, SecureString password) {
-            return TestConnectionCore(unc, userName, password, RESOURCETYPE_DISK, false);
+            int cancelResult;
+            return TestConnectionCore(unc, userName, password, RESOURCETYPE_DISK, false, out cancelResult);
+        }
+        // Same test, for the Connect flow, which also needs to know whether the test connection could be closed again.
+        public static LanConnectTestResult TestConnectionChecked(string unc, string userName, SecureString password) {
+            int cancelResult;
+            int logonResult=TestConnectionCore(unc, userName, password, RESOURCETYPE_DISK, false, out cancelResult);
+            return ToTestResult(logonResult, cancelResult);
+        }
+        // Combines the logon result with the result of the non-forced disconnect that follows a successful logon (cancelResult is
+        // 0 when there was nothing to disconnect). A failed logon has no connection of ours to close, so it never has a cleanup problem.
+        // Not a cleanup problem: 0 (closed); 2250 not connected (nothing left to close); 2401 open files and 2404 device in use (the
+        // connection is used by a mapped drive or open files of this account, which the non-forced disconnect leaves alone on purpose).
+        // Any other code (bad profile 1206, cannot open profile 1205, extended error 1208, unknown) is kept as the cleanup problem.
+        public static LanConnectTestResult ToTestResult(int logonResult, int cancelResult) {
+            var outcome=new LanConnectTestResult();
+            outcome.Code=logonResult;
+            if(logonResult==0 && cancelResult!=0 && cancelResult!=ERROR_NOT_CONNECTED && cancelResult!=ERROR_OPEN_FILES && cancelResult!=ERROR_DEVICE_IN_USE) outcome.CleanupProblem=cancelResult;
+            return outcome;
         }
         // resourceType 0 (RESOURCETYPE_ANY) with \\server\IPC$ checks the account on a computer that only shares printers.
         public static int TestConnection(string unc, string userName, SecureString password, int resourceType) {
-            return TestConnectionCore(unc, userName, password, resourceType, true);
+            int cancelResult;
+            return TestConnectionCore(unc, userName, password, resourceType, true, out cancelResult);
         }
-        private static int TestConnectionCore(string unc, string userName, SecureString password, int resourceType, bool forceDisconnect) {
+        private static int TestConnectionCore(string unc, string userName, SecureString password, int resourceType, bool forceDisconnect, out int cancelResult) {
+            cancelResult=0;
             if(String.IsNullOrWhiteSpace(unc) || !unc.StartsWith(@"\\")) throw new ArgumentException("UNC path required.");
             if(password==null || password.Length==0) throw new ArgumentException("Password required.");
             if(resourceType!=RESOURCETYPE_ANY && resourceType!=RESOURCETYPE_DISK) throw new ArgumentException("Resource type must be any or disk.");
@@ -73,7 +103,7 @@ namespace TechMaster {
             IntPtr secret=Marshal.SecureStringToGlobalAllocUnicode(password);
             try {
                 int result=WNetAddConnection2W(ref resource, secret, userName, 0);
-                if(result==0) WNetCancelConnection2W(unc, 0, forceDisconnect);
+                if(result==0) cancelResult=WNetCancelConnection2W(unc, 0, forceDisconnect);
                 return result;
             } finally {Marshal.ZeroFreeGlobalAllocUnicode(secret);}
         }

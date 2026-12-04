@@ -4,6 +4,7 @@ $ErrorActionPreference='Stop'
 # The registry write is mocked for the Connect scenarios below; keep the real one to test its failure handling.
 $realWriteDriveMapping=(Get-Command Write-DeployDriveMapping -CommandType Function).ScriptBlock
 $realWriteTakesKey=(Get-Command Write-DeployDriveMapping -CommandType Function).Parameters.ContainsKey('BaseKey')
+$realTestShareLogon=(Get-Command Test-DeployShareLogon -CommandType Function).ScriptBlock
 $checks=0
 function Assert($c,$m){if(-not $c){throw "FAIL: $m"};$script:checks++}
 function Throws([scriptblock]$action,$m,$pattern=''){$failed=$false;$text='';try{& $action | Out-Null}catch{$failed=$true;$text=$_.Exception.GetBaseException().Message};Assert ($failed -and (-not $pattern -or $text -match $pattern)) "$m ($text)"}
@@ -20,9 +21,9 @@ try{
     Throws {ConvertFrom-DeployShareUnc '\\KY-THUAT'} 'A path without a share name is refused' 'TÊN-MÁY'
     Assert ((Get-DeployShareLogonError 1326) -match 'Sai tài khoản hoặc mật khẩu' -and (Get-DeployShareLogonError 53) -match 'tường lửa' -and (Get-DeployShareLogonError 5) -match 'quyền' -and (Get-DeployShareLogonError 1219) -match 'tài khoản hoặc mật khẩu khác' -and (Get-DeployShareLogonError 1234) -match 'mã 1234') 'Connection errors are explained in Vietnamese with their code'
 
-    $script:calls=New-Object Collections.ArrayList;$script:creds=@{'KY-THUAT'='olduser'};$script:logonCode=0;$script:desktopSid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $script:calls=New-Object Collections.ArrayList;$script:creds=@{'KY-THUAT'='olduser'};$script:logonCode=0;$script:cleanupProblem=0;$script:desktopSid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $script:drives=@{};$script:usedLetters=@('C','D');$script:credentialDrift=$false;$script:saveFails=$false;$script:driveFails='';$script:desktop=$temp
-    function Test-DeployShareLogon([string]$Unc,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('Test:'+$Unc+':'+$User);Assert ($Password -is [Security.SecureString] -and $Password.Length -gt 0) 'The connection test receives the password only as SecureString';$script:logonCode}
+    function Test-DeployShareLogon([string]$Unc,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('Test:'+$Unc+':'+$User);Assert ($Password -is [Security.SecureString] -and $Password.Length -gt 0) 'The connection test receives the password only as SecureString';[pscustomobject]@{Code=[int]$script:logonCode;CleanupProblem=[int]$script:cleanupProblem}}
     function Save-DeployShareCredential([string]$Server,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('Save:'+$Server+':'+$User);if($script:saveFails){throw 'ERROR_NO_SUCH_LOGON_SESSION'};$script:creds[$Server]=$User}
     function Get-DeployShareCredentialUser([string]$Server){if($script:credentialDrift){'someone-else'}elseif($script:creds.ContainsKey($Server)){$script:creds[$Server]}else{$null}}
     function Remove-DeployShareCredential([string]$Server){[void]$script:calls.Add('Remove:'+$Server);if($script:creds.ContainsKey($Server)){$script:creds.Remove($Server);$true}else{$false}}
@@ -48,6 +49,29 @@ try{
     Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true '' $log} 'A wrong password is reported' 'Sai tài khoản hoặc mật khẩu'
     Assert (@($script:calls | Select-Object -Skip $before | Where-Object {$_ -like 'Save:*'}).Count -eq 0 -and $script:creds['KY-THUAT'] -ceq 'share') 'A failed test never replaces the password already saved'
     $script:logonCode=0
+
+    # The test connection must be closed again: an account that logged on but left the test connection open is not a clean test.
+    Initialize-DeployConnectNative
+    Assert (@(0,2250,2401,2404 | Where-Object {[TechMaster.LanConnectNative]::ToTestResult(0,$_).CleanupProblem -ne 0}).Count -eq 0) 'A closed test connection, one already gone, and one still used by this account (open files, mapped drive) are not cleanup failures'
+    Assert (@(5,999,1205,1206,1208,1219 | Where-Object {[TechMaster.LanConnectNative]::ToTestResult(0,$_).CleanupProblem -ne $_}).Count -eq 0) 'Any other result of closing the test connection is a cleanup failure and keeps its Win32 code'
+    $combined=[TechMaster.LanConnectNative]::ToTestResult(0,1206)
+    Assert ($combined.Code -eq 0 -and $combined.CleanupProblem -eq 1206) 'A successful logon followed by a failed disconnect keeps both results'
+    $combined=[TechMaster.LanConnectNative]::ToTestResult(86,1206)
+    Assert ($combined.Code -eq 86 -and $combined.CleanupProblem -eq 0) 'A failed logon has no connection of ours to close, so it has no cleanup problem'
+    Assert ((Get-DeployShareCleanupError 1206) -match 'không đóng được kết nối thử' -and (Get-DeployShareCleanupError 1206) -match '1206' -and (Get-DeployShareCleanupError 1206) -match 'Chưa lưu') 'The cleanup failure message names the code and says nothing was saved'
+    $script:cleanupProblem=1206;$before=$script:calls.Count;$script:creds['KY-THUAT']='share';$savedEvents=@(Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object {$_ -match '"credential-saved"'}).Count
+    Throws {Connect-DeployLanShare '\\KY-THUAT\KeToanB' 'share' $password $true 'Y:' $log} 'A test connection that could not be closed stops the flow' 'không đóng được kết nối thử.*1206'
+    $after=@($script:calls | Select-Object -Skip $before)
+    Assert ($after.Count -eq 1 -and $after[0] -like 'Test:*') 'After the cleanup failure the credential is not saved or removed and no drive is written'
+    Assert ($script:creds['KY-THUAT'] -ceq 'share' -and -not $script:drives.ContainsKey('Y') -and -not (Test-Path -LiteralPath (Join-Path $temp 'KeToanB trên KY-THUAT.lnk'))) 'The saved credential is unchanged and no drive mapping or shortcut is made'
+    $logged=@(Get-Content -LiteralPath $log -Encoding UTF8 | ForEach-Object {$_ | ConvertFrom-Json})
+    Assert (@($logged | Where-Object {$_.Event -eq 'credential-saved'}).Count -eq $savedEvents -and @($logged | Where-Object {$_.Event -eq 'connect-test' -and $_.Data.Cleanup -eq 1206}).Count -eq 1) 'The cleanup code is logged with the test and no credential-saved event follows it'
+    $script:cleanupProblem=0
+    if($PSVersionTable.PSEdition -ne 'Core' -or $IsWindows){
+        # Real Win32 boundary (Windows only): a logon that fails reports its code, and there is no connection of ours to close afterwards.
+        $real=& $realTestShareLogon '\\127.0.0.1\TECHMASTER_NO_SUCH_SHARE' 'techmaster-no-user' $password
+        Assert ($real.Code -is [int] -and $real.CleanupProblem -is [int] -and $real.Code -ne 0 -and $real.CleanupProblem -eq 0) "The real connection test returns the logon code and no cleanup problem when the logon fails ($($real.Code))"
+    }
 
     $script:desktopSid='S-1-5-21-1-2-3-4444';$before=$script:calls.Count
     Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true '' $log} 'Saving for another Windows account than the one using the computer is refused' 'không có tác dụng'
@@ -76,7 +100,7 @@ try{
     Assert ($r.Kind -eq 'Info' -and $r.Message -match 'Chưa có mật khẩu') 'Removing when nothing is saved is reported plainly'
     # ---- B2-01 reliability and failure handling ----
     function Reset-Scenario {
-        $script:calls.Clear();$script:creds.Clear();$script:creds['KY-THUAT']='olduser';$script:logonCode=0;$script:credentialDrift=$false
+        $script:calls.Clear();$script:creds.Clear();$script:creds['KY-THUAT']='olduser';$script:logonCode=0;$script:cleanupProblem=0;$script:credentialDrift=$false
         $script:saveFails=$false;$script:driveFails='';$script:drives=@{};$script:desktop=$temp
         $script:desktopSid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
         foreach($old in @(Get-ChildItem -LiteralPath $temp -Filter '*.lnk')){Remove-Item -LiteralPath $old.FullName -Force}
@@ -160,13 +184,17 @@ try{
         $key=[pscustomobject]@{Base=$Base;Path=$Path}
         $key | Add-Member ScriptMethod SetValue {param($name,$value,$kind)
             $this.Base.Sets++
-            if($this.Base.FailOn -gt 0 -and $this.Base.Sets -eq $this.Base.FailOn){throw 'Access is denied (fake registry).'}
+            if($this.Base.FailOn -contains $this.Base.Sets){throw 'Access is denied (fake registry).'}
             $this.Base.Store[$this.Path][$name]=@{Value=$value;Kind=[string]$kind}}
+        $key | Add-Member ScriptMethod GetValueNames {if($this.Base.FailRead){throw 'Read denied (fake registry).'};[string[]]@($this.Base.Store[$this.Path].Keys)}
+        $key | Add-Member ScriptMethod GetValue {param($name,$default,$options)$this.Base.Store[$this.Path][$name].Value}
+        $key | Add-Member ScriptMethod GetValueKind {param($name)$this.Base.Store[$this.Path][$name].Kind}
+        $key | Add-Member ScriptMethod DeleteValue {param($name,$throwOnMissing)$this.Base.Store[$this.Path].Remove($name)}
         $key | Add-Member ScriptMethod Dispose {}
         $key
     }
-    function New-FakeRegistry([int]$FailOnSet=0,[hashtable]$Existing=@{}) {
-        $base=[pscustomobject]@{Store=@{};Sets=0;FailOn=$FailOnSet;Deleted=(New-Object Collections.ArrayList)}
+    function New-FakeRegistry([int[]]$FailOnSet=@(),[hashtable]$Existing=@{},[bool]$FailRead=$false) {
+        $base=[pscustomobject]@{Store=@{};Sets=0;FailOn=$FailOnSet;FailRead=$FailRead;Deleted=(New-Object Collections.ArrayList)}
         foreach($path in $Existing.Keys){$base.Store[$path]=@{}+$Existing[$path]}
         $base | Add-Member ScriptMethod OpenSubKey {param($path)if($this.Store.ContainsKey($path)){New-FakeRegistryKey $this $path}else{$null}}
         $base | Add-Member ScriptMethod CreateSubKey {param($path)if(-not $this.Store.ContainsKey($path)){$this.Store[$path]=@{}};New-FakeRegistryKey $this $path}
@@ -184,6 +212,38 @@ try{
     $fake=New-FakeRegistry -FailOnSet 3 -Existing @{'Network\Z'=@{RemotePath=@{Value='\\KY-THUAT\KeToan';Kind='String'}}}
     Throws {& $realWriteDriveMapping 'Z' '\\KY-THUAT\KeToan' $fake} 'A failed re-apply of an existing mapping is reported' 'Access is denied'
     Assert ($fake.Store.ContainsKey('Network\Z') -and $fake.Deleted.Count -eq 0) 'A drive key that existed before is never deleted by a failed re-apply'
+    # A pre-existing key (same UNC re-applied) must come back exactly as it was: every value, its registry kind, and no value added or removed.
+    function Get-FakeKeyShape($Registry,[string]$Path) {
+        $shape=@{};foreach($name in $Registry.Store[$Path].Keys){$shape[$name]=([string]$Registry.Store[$Path][$name].Value)+'|'+$Registry.Store[$Path][$name].Kind};$shape
+    }
+    function Same-FakeKeyShape($Left,$Right) {
+        if($Left.Count -ne $Right.Count){return $false}
+        foreach($name in $Left.Keys){if(-not $Right.ContainsKey($name) -or $Left[$name] -cne $Right[$name]){return $false}}
+        $true
+    }
+    $original=@{'Network\Z'=@{
+        RemotePath=@{Value='\\KY-THUAT\KeToan';Kind='String'}
+        UserName=@{Value='KY-THUAT\share';Kind='String'}
+        ProviderName=@{Value='Microsoft Windows Network';Kind='ExpandString'}
+        ProviderType=@{Value=65536;Kind='DWord'}
+        ConnectionType=@{Value='1';Kind='String'}
+        DeferFlags=@{Value=0;Kind='DWord'}
+        Extra=@{Value='not ours';Kind='String'}}}
+    $fake=New-FakeRegistry -FailOnSet 5 -Existing $original
+    $expected=Get-FakeKeyShape $fake 'Network\Z'
+    Throws {& $realWriteDriveMapping 'Z' '\\KY-THUAT\KeToan' $fake} 'A re-apply that fails after changing values is reported' 'Access is denied'
+    Assert ($fake.Sets -gt 5 -and (Same-FakeKeyShape $expected (Get-FakeKeyShape $fake 'Network\Z'))) 'A failed re-apply restores every original value and kind of the existing drive key (values changed before the failure are put back)'
+    Assert ($fake.Store['Network\Z']['ProviderName'].Kind -ceq 'ExpandString' -and $fake.Store['Network\Z']['UserName'].Value -ceq 'KY-THUAT\share' -and $fake.Store['Network\Z']['ProviderType'].Value -eq 65536 -and $fake.Store['Network\Z']['Extra'].Value -ceq 'not ours') 'Restored values keep their original text, number and kind, and values this code does not manage are untouched'
+    $fake=New-FakeRegistry -FailOnSet 4 -Existing @{'Network\Z'=@{RemotePath=@{Value='\\KY-THUAT\KeToan';Kind='String'};ProviderName=@{Value='Microsoft Windows Network';Kind='String'}}}
+    $expected=Get-FakeKeyShape $fake 'Network\Z'
+    Throws {& $realWriteDriveMapping 'Z' '\\KY-THUAT\KeToan' $fake} 'A re-apply of a partly filled key that fails is reported' 'Access is denied'
+    Assert (Same-FakeKeyShape $expected (Get-FakeKeyShape $fake 'Network\Z')) 'Values that did not exist before the failed re-apply are removed again'
+    $fake=New-FakeRegistry -FailOnSet 3,4 -Existing $original
+    Throws {& $realWriteDriveMapping 'Z' '\\KY-THUAT\KeToan' $fake} 'A restore that itself fails is reported together with the first failure' 'Access is denied.*Không khôi phục'
+    Assert ($fake.Store['Network\Z']['UserName'].Value -ceq 'KY-THUAT\share' -and $fake.Deleted.Count -eq 0) 'One value that cannot be restored does not stop the others from being restored'
+    $fake=New-FakeRegistry -Existing $original -FailRead $true
+    Throws {& $realWriteDriveMapping 'Z' '\\KY-THUAT\KeToan' $fake} 'An existing key that cannot be read is reported' 'Không đọc được.*Read denied'
+    Assert ($fake.Sets -eq 0 -and $fake.Deleted.Count -eq 0) 'Nothing is written when the existing key cannot be snapshotted first'
 
     # No secret or credential-shaped field reaches the log on any path above.
     $names=@();$nonScalar=0
