@@ -1,10 +1,14 @@
-﻿# Credential Manager, connection test, desktop session and drive mapping are mocked; the shortcut is created for real in a temporary folder.
+﻿# Credential Manager, connection test, TCP 445 probe, desktop session and drive mapping are mocked for the Connect scenarios; the shortcut is created for real in a temporary folder.
+# The probe itself is tested separately with a fake socket client and with real loopback / unreachable sockets (B2-02 section).
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'LanConnect.Core.ps1')
 # The registry write is mocked for the Connect scenarios below; keep the real one to test its failure handling.
 $realWriteDriveMapping=(Get-Command Write-DeployDriveMapping -CommandType Function).ScriptBlock
 $realWriteTakesKey=(Get-Command Write-DeployDriveMapping -CommandType Function).Parameters.ContainsKey('BaseKey')
 $realTestShareLogon=(Get-Command Test-DeployShareLogon -CommandType Function).ScriptBlock
+# B2-02: the real TCP 445 probe, kept before the Connect scenarios replace Test-DeployTcpEndpoint with a mock.
+$realTcpCommand=Get-Command Test-DeployTcpEndpoint -CommandType Function
+$realTestTcpPort=$realTcpCommand.ScriptBlock
 $checks=0
 function Assert($c,$m){if(-not $c){throw "FAIL: $m"};$script:checks++}
 function Throws([scriptblock]$action,$m,$pattern=''){$failed=$false;$text='';try{& $action | Out-Null}catch{$failed=$true;$text=$_.Exception.GetBaseException().Message};Assert ($failed -and (-not $pattern -or $text -match $pattern)) "$m ($text)"}
@@ -33,6 +37,14 @@ try{
     function Get-DeployDriveMapping([string]$Letter){if($script:drives.ContainsKey($Letter)){$script:drives[$Letter]}else{''}}
     # driveFails 'throw': the registry write fails; 'silent': it returns but Windows does not report the mapping back.
     function Write-DeployDriveMapping([string]$Letter,[string]$Unc){[void]$script:calls.Add('Drive:'+$Letter);if($script:driveFails -eq 'throw'){throw 'Access to the registry key is denied.'};if($script:driveFails -ne 'silent'){$script:drives[$Letter]=$Unc}}
+    # B2-02: the TCP 445 pre-check. It records its caller in its own list and never in $script:calls, so every older assertion on the call list stays as it was.
+    # It keeps the real parameter limits, so a caller asking for more than 3000 ms fails here too. probeReal hands the call to the real probe (used with a fake socket client).
+    $script:probeCalls=New-Object Collections.ArrayList;$script:probeOutcome='Open';$script:probeSocketError=0;$script:probeReal=$false
+    function Test-DeployTcpEndpoint([string]$Server,[int]$Port,[ValidateRange(1,3000)][int]$TimeoutMs=3000){
+        [void]$script:probeCalls.Add([pscustomobject]@{Server=$Server;Port=$Port;LogonCallsBefore=@($script:calls | Where-Object {$_ -like 'Test:*'}).Count})
+        if($script:probeReal){return (& $realTestTcpPort $Server $Port $TimeoutMs)}
+        [pscustomobject]@{Server=$Server;Port=$Port;Reachable=($script:probeOutcome -ceq 'Open');Outcome=$script:probeOutcome;SocketError=[int]$script:probeSocketError;ElapsedMs=7;TimeoutMs=$TimeoutMs}
+    }
 
     $r=Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log
     $test=$script:calls.IndexOf('Test:\\KY-THUAT\KeToan:share');$save=$script:calls.IndexOf('Save:KY-THUAT:share')
@@ -245,6 +257,145 @@ try{
     Throws {& $realWriteDriveMapping 'Z' '\\KY-THUAT\KeToan' $fake} 'An existing key that cannot be read is reported' 'Không đọc được.*Read denied'
     Assert ($fake.Sets -eq 0 -and $fake.Deleted.Count -eq 0) 'Nothing is written when the existing key cannot be snapshotted first'
 
+    # ---- B2-02 TCP 445 pre-check ----
+    # TCP success proves only that a connection was made; failure is never proof that the server is off. The probe takes no user, password or share.
+    $probeParameters=@($realTcpCommand.Parameters.Keys)
+    Assert (($probeParameters -contains 'Server') -and ($probeParameters -contains 'Port') -and ($probeParameters -contains 'TimeoutMs') -and @($probeParameters | Where-Object {$_ -match 'pass|user|credential|secret|share'}).Count -eq 0) 'The probe takes a server, a port and a timeout, and cannot receive a user, a password or a share'
+    $range=@($realTcpCommand.Parameters['TimeoutMs'].Attributes | Where-Object {$_ -is [Management.Automation.ValidateRangeAttribute]})
+    Assert ($range.Count -eq 1 -and $range[0].MinRange -eq 1 -and $range[0].MaxRange -eq 3000) 'The probe timeout is limited to 1..3000 ms'
+    Throws {& $realTestTcpPort '127.0.0.1' 445 3001} 'A timeout above 3000 ms is refused by the probe'
+    Throws {& $realTestTcpPort '127.0.0.1' 445 0} 'A timeout of 0 ms is refused by the probe'
+
+    # Real sockets (New-DeployTcpClient is still the real one): a listening loopback port, the same port once closed, an address that never answers, a name that does not resolve.
+    $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
+    $listener.Start();$listenPort=([Net.IPEndPoint]$listener.LocalEndpoint).Port
+    try{$open=& $realTestTcpPort '127.0.0.1' $listenPort}finally{$listener.Stop()}
+    Assert ($open.Reachable -eq $true -and $open.Outcome -ceq 'Open' -and $open.Server -ceq '127.0.0.1' -and $open.Port -eq $listenPort -and $open.SocketError -eq 0 -and $open.ElapsedMs -is [int] -and $open.TimeoutMs -eq 3000) 'A listening port is reported as open by a real socket'
+    $closed=& $realTestTcpPort '127.0.0.1' $listenPort
+    Assert ($closed.Reachable -eq $false -and $closed.Outcome -ceq 'Refused' -and $closed.SocketError -eq 10061 -and $closed.ElapsedMs -lt 3500) ('A closed port is reported as refused by a real socket ('+$closed.Outcome+', '+$closed.ElapsedMs+' ms)')
+    $hole=& $realTestTcpPort '192.0.2.1' 445 500
+    Assert ($hole.Reachable -eq $false -and $hole.Outcome -cne 'Open' -and $hole.ElapsedMs -lt 2500) ('An address that never answers is given up on after the timeout, not after the system default ('+$hole.Outcome+', '+$hole.ElapsedMs+' ms)')
+    $nameless=& $realTestTcpPort 'no-such-host.invalid' 445 500
+    Assert ($nameless.Reachable -eq $false -and @('NameNotResolved','TimedOut') -ccontains $nameless.Outcome -and $nameless.ElapsedMs -lt 2500) ('A name that does not resolve cannot hold the probe beyond its timeout ('+$nameless.Outcome+', '+$nameless.ElapsedMs+' ms)')
+
+    # Fake socket client: every outcome, deterministic, and the client is disposed on every path.
+    function New-DoneTask {[Threading.Tasks.Task]::FromResult($true)}
+    function New-HangingTask {[Threading.Tasks.Task]::Delay(60000)}
+    function New-FaultedTask($Exception){$source=New-Object 'System.Threading.Tasks.TaskCompletionSource[System.Boolean]';$source.SetException($Exception);$source.Task}
+    function New-FakeTcpClient([scriptblock]$Behavior) {
+        $client=[pscustomobject]@{Disposed=0;Server=$null;Port=0;Behavior=$Behavior}
+        $client | Add-Member ScriptMethod ConnectAsync {param($server,$port);$this.Server=$server;$this.Port=$port;& $this.Behavior $server $port}
+        $client | Add-Member ScriptMethod Dispose {$this.Disposed++}
+        $client
+    }
+    $script:fakeClient=$null;$script:clientFails=$false;$script:faultCode=0
+    function New-DeployTcpClient {if($script:clientFails){throw 'socket creation failed'};$script:fakeClient}
+    function Invoke-FakeProbe([scriptblock]$Behavior,[int]$TimeoutMs=3000) {
+        $script:clientFails=$false;$script:fakeClient=New-FakeTcpClient $Behavior
+        $result=& $realTestTcpPort 'fileserver' 445 $TimeoutMs
+        [pscustomobject]@{Result=$result;Client=$script:fakeClient}
+    }
+    $run=Invoke-FakeProbe {New-DoneTask}
+    Assert ($run.Result.Reachable -eq $true -and $run.Result.Outcome -ceq 'Open' -and $run.Result.SocketError -eq 0 -and $run.Client.Server -ceq 'fileserver' -and $run.Client.Port -eq 445) 'TCP 445 success: the probe connects to the given server and port and reports it open'
+    Assert ($run.Client.Disposed -eq 1) 'TCP 445 success: the socket client is disposed'
+    foreach($case in @(@(10061,'Refused'),@(10060,'TimedOut'),@(10065,'Unreachable'),@(10051,'Unreachable'),@(10050,'Unreachable'),@(10064,'Unreachable'),@(11001,'NameNotResolved'),@(11002,'NameNotResolved'),@(11004,'NameNotResolved'),@(10013,'Failed'))){
+        $script:faultCode=[int]$case[0]
+        $run=Invoke-FakeProbe {New-FaultedTask ([Net.Sockets.SocketException]::new([int]$script:faultCode))}
+        Assert ($run.Result.Reachable -eq $false -and $run.Result.Outcome -ceq $case[1] -and $run.Result.SocketError -eq $case[0]) ('Socket error '+$case[0]+' is reported as '+$case[1]+' and as not reachable ('+$run.Result.Outcome+')')
+        Assert ($run.Client.Disposed -eq 1) ('Socket error '+$case[0]+': the socket client is disposed')
+    }
+    $run=Invoke-FakeProbe {New-FaultedTask ([InvalidOperationException]::new('boom'))}
+    Assert ($run.Result.Reachable -eq $false -and $run.Result.Outcome -ceq 'Failed' -and $run.Result.SocketError -eq 0 -and $run.Client.Disposed -eq 1) 'A failure that is not a socket error is reported as not reachable, never thrown, and the client is disposed'
+    $run=Invoke-FakeProbe {throw [ArgumentException]::new('bad host')}
+    Assert ($run.Result.Reachable -eq $false -and $run.Result.Outcome -ceq 'Failed' -and $run.Client.Disposed -eq 1) 'A connect call that throws at once is reported as not reachable and the client is disposed'
+    $script:clientFails=$true
+    $result=& $realTestTcpPort 'fileserver' 445
+    Assert ($result.Reachable -eq $false -and $result.Outcome -ceq 'Failed') 'A socket that cannot even be created is reported as not reachable, never thrown'
+    $run=Invoke-FakeProbe {New-HangingTask} 200
+    Assert ($run.Result.Reachable -eq $false -and $run.Result.Outcome -ceq 'TimedOut' -and $run.Result.TimeoutMs -eq 200 -and $run.Result.ElapsedMs -ge 150 -and $run.Result.ElapsedMs -lt 2000) ('A connect that never completes times out after the requested timeout ('+$run.Result.ElapsedMs+' ms)')
+    Assert ($run.Client.Disposed -eq 1) 'Timeout: the socket client is disposed, which also abandons the pending connect'
+    $script:clientFails=$false;$script:fakeClient=New-FakeTcpClient {New-HangingTask}
+    $slow=& $realTestTcpPort 'fileserver' 445
+    Assert ($slow.Outcome -ceq 'TimedOut' -and $slow.TimeoutMs -eq 3000 -and $slow.ElapsedMs -ge 2900 -and $slow.ElapsedMs -lt 5000 -and $script:fakeClient.Disposed -eq 1) ('Without a timeout argument the probe waits 3000 ms and no longer ('+$slow.ElapsedMs+' ms)')
+
+    # Connect-DeployLanShare: the probe runs after the input checks and before the share logon.
+    function Reset-ProbeScenario {Reset-Scenario;$script:probeCalls.Clear();$script:probeOutcome='Open';$script:probeSocketError=0;$script:probeReal=$false}
+    function Get-LogEvents {@(Get-Content -LiteralPath $log -Encoding UTF8 | ForEach-Object {$_ | ConvertFrom-Json})}
+    function Get-ConnectFailure([scriptblock]$Action) {$text='';try{[void](& $Action)}catch{$text=$_.Exception.GetBaseException().Message};$text}
+    Reset-ProbeScenario
+    $r=Connect-DeployLanShare '\\KY-THUAT\KeToan\2026' 'share' $password $false '' $log
+    Assert ($script:probeCalls.Count -eq 1 -and $script:probeCalls[0].Server -ceq 'KY-THUAT' -and $script:probeCalls[0].Port -eq 445) 'The pre-check probes TCP 445 on the server parsed from the UNC path, not on the share or a subfolder'
+    Assert ($script:probeCalls[0].LogonCallsBefore -eq 0 -and ($script:calls -contains 'Test:\\KY-THUAT\KeToan:share')) 'The pre-check runs before the share logon, and the logon still runs when TCP 445 answers'
+    Assert ($r.Kind -eq 'Success' -and $script:creds['KY-THUAT'] -ceq 'share' -and $script:calls.IndexOf('Save:KY-THUAT:share') -gt $script:calls.IndexOf('Test:\\KY-THUAT\KeToan:share')) 'TCP 445 reachable: the existing flow runs as before (logon test, then save)'
+
+    # TCP failure: a clear diagnostic, and nothing else happens.
+    $outcomes=@(@('Refused',10061,'từ chối kết nối'),@('TimedOut',10060,'hết thời gian chờ 3000 ms'),@('Unreachable',10065,'không có đường mạng'),@('NameNotResolved',11001,'không phân giải được tên máy'),@('Failed',0,'lỗi khi mở kết nối'))
+    foreach($case in $outcomes){
+        Reset-ProbeScenario;$script:probeOutcome=$case[0];$script:probeSocketError=$case[1]
+        $eventsBefore=Get-LogEvents
+        $failure=Get-ConnectFailure {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log}
+        $label='TCP 445 '+$case[0]
+        Assert ($failure -match 'SMB qua cổng TCP 445' -and $failure -match 'không kết nối được' -and $failure -match $case[2]) ($label+': the diagnostic says SMB over TCP 445 is unreachable and names the cause ('+$failure+')')
+        Assert ($failure -match 'chưa chứng tỏ máy chia sẻ đã tắt' -and ($failure -replace 'chưa chứng tỏ máy chia sẻ đã tắt','') -notmatch 'tắt') ($label+': the diagnostic does not claim the server is powered off')
+        Assert ($failure -match 'tên máy / địa chỉ IP' -and $failure -match 'mạng LAN' -and $failure -match 'tường lửa') ($label+': the diagnostic suggests checking the server address, the LAN and the firewall / network policy')
+        Assert ($failure -notmatch 'Sai mật khẩu|Sai tài khoản|không có thư mục chia sẻ|\(53\)|\(67\)|\(86\)|\(1326\)') ($label+': the diagnostic is not an SMB logon or share error')
+        Assert ($script:probeCalls.Count -eq 1 -and $script:calls.Count -eq 0) ($label+': the share logon, credential save, credential removal and drive mapping are never called')
+        Assert ($script:creds.Count -eq 1 -and $script:creds['KY-THUAT'] -ceq 'olduser' -and $script:drives.Count -eq 0 -and (Get-ScenarioShortcutCount) -eq 0) ($label+': the saved credential is unchanged and no drive mapping or desktop shortcut exists')
+        $after=@(Get-LogEvents | Select-Object -Skip $eventsBefore.Count)
+        Assert (@($after | Where-Object {$_.Event -eq 'connect-precheck' -and $_.Data.Outcome -ceq $case[0] -and $_.Data.Server -ceq 'KY-THUAT' -and $_.Data.Port -eq 445 -and $_.Data.ElapsedMs -ge 0}).Count -eq 1) ($label+': the probe outcome, target server and elapsed time are logged')
+        Assert (@($after | Where-Object {$_.Event -in 'connect-test','credential-saved','shortcut-created','drive-mapped','credential-failed'}).Count -eq 0) ($label+': no logon, credential, shortcut or drive event is logged after the failed pre-check')
+    }
+
+    # TCP answers: whatever the SMB logon reports is reported unchanged, so a missing share stays a share error.
+    Reset-ProbeScenario;$script:logonCode=67
+    $failure=Get-ConnectFailure {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log}
+    Assert ($failure -ceq (Get-DeployShareLogonError 67) -and $failure -notmatch 'TCP 445' -and $script:probeCalls.Count -eq 1 -and $script:calls.Count -eq 1 -and $script:calls[0] -like 'Test:*') 'TCP 445 reachable but the share missing: the SMB share error (67) is kept and not turned into a connectivity failure'
+    foreach($code in 5,53,67,86,1219,1326){
+        Reset-ProbeScenario;$script:logonCode=$code
+        $failure=Get-ConnectFailure {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false '' $log}
+        Assert ($failure -ceq (Get-DeployShareLogonError $code) -and $failure -notmatch 'TCP 445') ('TCP 445 reachable: logon error '+$code+' keeps its own explanation')
+        Assert ($script:calls.Count -eq 1 -and $script:calls[0] -like 'Test:*' -and $script:creds['KY-THUAT'] -ceq 'olduser') ('TCP 445 reachable: logon error '+$code+' still stops before anything is saved')
+    }
+
+    # Input that can never work does not touch the network.
+    Reset-ProbeScenario
+    Throws {Connect-DeployLanShare 'KY-THUAT\KeToan' 'share' $password $false '' $log} 'An invalid path is refused before any probe' 'TÊN-MÁY'
+    Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' '' $password $false '' $log} 'An empty account is refused before any probe' 'tài khoản'
+    Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' (New-Object Security.SecureString) $false '' $log} 'An empty password is refused before any probe' 'mật khẩu'
+    Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false 'D:' $log} 'A drive letter of a local disk is refused before any probe' 'Ổ đĩa không hợp lệ|đang được dùng'
+    $script:desktopSid='S-1-5-21-1-2-3-4444'
+    Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false '' $log} 'The wrong-account guard stops before any probe' 'không có tác dụng'
+    Assert ($script:probeCalls.Count -eq 0 -and $script:calls.Count -eq 0) 'Invalid input reaches neither the probe nor the share logon'
+
+    # End to end with the real probe and a socket that never answers: the whole request is bounded by 3000 ms and does nothing else.
+    Reset-ProbeScenario;$script:probeReal=$true;$script:clientFails=$false;$script:fakeClient=New-FakeTcpClient {New-HangingTask}
+    $watch=[Diagnostics.Stopwatch]::StartNew()
+    $failure=Get-ConnectFailure {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log}
+    $watch.Stop()
+    $script:probeReal=$false
+    Assert ($failure -match 'SMB qua cổng TCP 445' -and $failure -match 'hết thời gian chờ 3000 ms' -and $watch.ElapsedMilliseconds -ge 2900 -and $watch.ElapsedMilliseconds -lt 6000) ('A connect that never answers ends the request after the 3000 ms bound with the TCP 445 diagnostic ('+$watch.ElapsedMilliseconds+' ms)')
+    Assert ($script:fakeClient.Disposed -eq 1 -and $script:calls.Count -eq 0 -and $script:creds['KY-THUAT'] -ceq 'olduser' -and $script:drives.Count -eq 0 -and (Get-ScenarioShortcutCount) -eq 0) 'After the timeout the client is disposed and no logon, credential, drive or shortcut action happened'
+
+    # The probe runs inside the background job the window already starts, never on the WPF dispatcher; PrinterConnect does not use it.
+    $uiText=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'LanConnect.UI.ps1'))
+    $workerStart=$uiText.IndexOf("Start-DeployWork @'")
+    $connectCalls=[regex]::Matches($uiText,'Connect-DeployLanShare')
+    Assert ($workerStart -ge 0 -and $connectCalls.Count -eq 1 -and $connectCalls[0].Index -gt $workerStart) 'The only call of Connect-DeployLanShare in the window code is inside the Start-DeployWork background script, so the probe never runs on the UI thread'
+    Assert ($uiText -notmatch 'Test-DeployTcpEndpoint|TcpClient|ConnectAsync|\.Wait\(|Start-Sleep|Thread\]::Sleep') 'The window code itself neither probes nor waits'
+    $printerText=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'PrinterConnect.Core.ps1'))
+    Assert ($printerText -notmatch 'Test-DeployTcpEndpoint|New-DeployTcpClient|Get-DeployTcp445Error|connect-precheck') 'PrinterConnect does not use the TCP 445 pre-check'
+    # The app loads LanConnect.Core and then PrinterConnect.Core, which has its own Test-DeployTcpPort: loaded in that order, each library must keep its own probe.
+    $both=& {
+        . (Join-Path $PSScriptRoot 'PrinterConnect.Core.ps1')
+        [pscustomobject]@{Smb=((Get-Command Test-DeployTcpEndpoint -CommandType Function).Parameters.Keys -join ',');Printer=((Get-Command Test-DeployTcpPort -CommandType Function).Parameters.Keys -join ',')}
+    }
+    Assert ($both.Smb -ceq 'Server,Port,TimeoutMs' -and $both.Printer -ceq 'HostName,Port,TimeoutMs') ('Loaded together as in the app, the pre-check probe and the printer probe stay two separate functions ('+$both.Smb+' / '+$both.Printer+')')
+
+    # The pre-check log entry holds a fixed set of plain facts and no secret.
+    $precheck=@(Get-LogEvents | Where-Object {$_.Event -eq 'connect-precheck'})
+    $fields=@($precheck | ForEach-Object {$_.Data.PSObject.Properties.Name} | Select-Object -Unique | Sort-Object)
+    Assert ($precheck.Count -ge 7 -and ($fields -join ',') -ceq 'ElapsedMs,Outcome,Port,Server,SocketError,TimeoutMs') ('Every pre-check log entry has exactly the fields server, port, outcome, socket error, elapsed time and timeout ('+($fields -join ',')+')')
+
     # No secret or credential-shaped field reaches the log on any path above.
     $names=@();$nonScalar=0
     foreach($event in $events){
@@ -252,5 +403,5 @@ try{
     }
     Assert ($names.Count -gt 0 -and $nonScalar -eq 0 -and @($names | Where-Object {$_ -match 'pass|secret|pwd|token|blob|credential'}).Count -eq 0) 'Log data holds only plain scalar facts and no field that could carry a password or credential material'
     Assert (-not ([IO.File]::ReadAllText($log).Contains($secret))) 'No step writes the password to the log'
-    Write-Host "PASS: $checks LAN connection assertions; UNC validation, error codes, failure isolation, credential store failure, user guard, partial success, drive key rollback, real shortcut and log hygiene."
+    Write-Host "PASS: $checks LAN connection assertions; UNC validation, error codes, failure isolation, credential store failure, user guard, partial success, drive key rollback, TCP 445 pre-check, real shortcut and log hygiene."
 }finally{if(Test-Path $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
