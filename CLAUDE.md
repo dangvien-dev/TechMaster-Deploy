@@ -75,11 +75,12 @@ Do not ask the Founder to manually create folders, edit paths in multiple places
 
 ## 8. Specialist implementation references
 
-Read only the specialist skill relevant to the code being changed:
+Read only the reference relevant to the current role or code being changed:
+- `.claude/skills/techmaster-deploy-architect/SKILL.md` when acting as Software Architect for architecture analysis, acceptance design, MEDIUM/HIGH review, or approved documentation/CI work. It is a supporting playbook only; this `CLAUDE.md` remains the sole operating rulebook.
 - `.claude/skills/wpf-powershell-runner/SKILL.md` for Runspace, PowerShell execution or Update transactions.
 - `.claude/skills/release-index-sync/SKILL.md` for update-source index, version, release metadata or related CI changes.
 
-These technical references do not override the authority, risk, review or approval rules in this file.
+These references do not override the authority, risk, review or approval rules in this file.
 
 ## 9. Token-efficient execution
 
