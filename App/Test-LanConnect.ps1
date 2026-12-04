@@ -98,11 +98,15 @@ try{
     # Error codes: wrong password, 1219, unreachable server and missing share are different problems with different advice.
     Assert ((Get-DeployShareLogonError 67) -match 'không có thư mục chia sẻ' -and (Get-DeployShareLogonError 86) -match 'Sai mật khẩu') 'Missing share (67) and invalid password (86) are explained'
     foreach($code in 64,121,1231){Assert ((Get-DeployShareLogonError $code) -match 'không phản hồi' -and (Get-DeployShareLogonError $code) -match ('\('+$code+'\)')) ('Error '+$code+' says the server did not answer')}
+    # Windows 11 returned 67 for a powered-off share server as well as for a missing share, so the text must not blame the share name alone.
+    $message67=Get-DeployShareLogonError 67
+    Assert ($message67 -match '\(67\)' -and $message67 -match 'không có thư mục chia sẻ tên này' -and $message67 -match 'đang tắt' -and $message67 -match 'không tới được' -and $message67 -match 'cùng mạng LAN') 'Error 67 names a missing share and also a share server that is off or unreachable, and tells the user to check both'
     $distinct=@(1219,53,67,1326,5 | ForEach-Object {Get-DeployShareLogonError $_} | Select-Object -Unique)
     Assert ($distinct.Count -eq 5) 'Wrong credentials, error 1219, unreachable server, missing share and denied access have five different messages'
     $message1219=Get-DeployShareLogonError 1219
     Assert ($message1219 -match '\(1219\)' -and $message1219 -match 'tài khoản hoặc mật khẩu khác' -and $message1219 -match 'Kiểm tra lại mật khẩu' -and $message1219 -match 'Ngắt kết nối' -and $message1219 -match 'thường không đủ') 'Error 1219 names the password as a cause, tells the user to check it and to disconnect network drives, and says a restart usually is not enough'
     Assert ($message1219 -notmatch 'khởi động lại máy rồi thử lại') 'Error 1219 no longer offers a plain restart as the fix'
+    Assert ($message1219 -match 'đóng cửa sổ Explorer') 'Error 1219 tells the user to close Explorer windows that are open on that computer'
 
     # Every failed test connection stops before anything is saved, removed, mapped or created.
     $failures=@(@(1326,'Sai tài khoản hoặc mật khẩu'),@(86,'Sai mật khẩu'),@(1219,'tài khoản hoặc mật khẩu khác'),@(53,'Không tìm thấy máy chia sẻ'),@(67,'không có thư mục chia sẻ'),@(5,'quyền'),@(1909,'bị khoá'),@(121,'không phản hồi'),@(1234,'mã 1234'))
