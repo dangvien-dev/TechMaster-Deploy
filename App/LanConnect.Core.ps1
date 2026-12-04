@@ -5,24 +5,29 @@
 function Initialize-DeployConnectNative {
     if(-not ('TechMaster.LanConnectNative' -as [type])){Add-Type -Path (Join-Path $PSScriptRoot 'LanConnect.Native.cs')}
 }
-function Test-DeployShareLogon([string]$Unc,[string]$User,[Security.SecureString]$Password) {Initialize-DeployConnectNative;[int][TechMaster.LanConnectNative]::TestConnection($Unc,$User,$Password)}
+# Code = Win32 result of the logon (0 = success); CleanupProblem = 0, or the Win32 code of a failed close of the test connection.
+function Test-DeployShareLogon([string]$Unc,[string]$User,[Security.SecureString]$Password) {Initialize-DeployConnectNative;[TechMaster.LanConnectNative]::TestConnectionChecked($Unc,$User,$Password)}
 function Save-DeployShareCredential([string]$Server,[string]$User,[Security.SecureString]$Password) {Initialize-DeployConnectNative;[TechMaster.LanConnectNative]::SavePassword($Server,$User,$Password)}
 function Get-DeployShareCredentialUser([string]$Server) {Initialize-DeployConnectNative;[TechMaster.LanConnectNative]::SavedUser($Server)}
 function Remove-DeployShareCredential([string]$Server) {Initialize-DeployConnectNative;[TechMaster.LanConnectNative]::DeletePassword($Server)}
 function ConvertFrom-DeployShareUnc([string]$Path) {
     $value=([string]$Path).Trim().Replace('/','\').TrimEnd('\')
     if($value -notmatch '^\\\\([^\\\s]+)\\([^\\]+)(\\.*)?$'){throw 'Nhập đường dẫn dạng \\TÊN-MÁY\TênChiaSẻ hoặc \\192.168.1.10\TênChiaSẻ.'}
-    $server=$Matches[1];$share=$Matches[2]
-    if($server -match '[<>"|*?:]'){throw 'Tên máy / IP không hợp lệ.'}
+    $server=$Matches[1];$share=$Matches[2];$sub=[string]$Matches[3]
+    if($server -match '[<>"|*?:\x00-\x1f\x7f]' -or $server -match '^\.+$'){throw 'Tên máy / IP không hợp lệ.'}
+    foreach($part in @($share)+@($sub.Split('\') | Where-Object {$_})){
+        if($part -match '[<>"|*?:\x00-\x1f\x7f]' -or $part -match '^\.+$'){throw 'Tên thư mục chia sẻ không hợp lệ: không dùng các ký tự < > " | * ? : và không dùng . hoặc ..'}
+    }
     [pscustomobject]@{Server=$server;Share=$share;Unc=$value}
 }
 function Get-DeployShareLogonError([int]$Code) {
     switch($Code){
         5 {return 'Tài khoản chưa có quyền vào thư mục này (5). Cấp quyền ở Chia sẻ thư mục trên máy chia sẻ.'}
         53 {return 'Không tìm thấy máy chia sẻ (53). Kiểm tra tên máy / IP, cùng mạng LAN và tường lửa trên máy chia sẻ.'}
-        67 {return 'Máy chia sẻ không có thư mục chia sẻ tên này (67).'}
+        {$_ -in 64,121,1231} {return ('Máy chia sẻ không phản hồi ('+$Code+'). Kiểm tra máy đang bật, cùng mạng LAN và tường lửa trên máy chia sẻ cho phép chia sẻ tệp.')}
+        67 {return 'Máy chia sẻ không có thư mục chia sẻ tên này, hoặc máy chia sẻ đang tắt / không tới được (67). Kiểm tra tên thư mục chia sẻ, máy chia sẻ đang bật và cùng mạng LAN.'}
         86 {return 'Sai mật khẩu (86).'}
-        1219 {return 'Máy này đang mở máy chia sẻ bằng tài khoản khác (1219). Đóng các cửa sổ đang mở thư mục đó hoặc khởi động lại máy rồi thử lại.'}
+        1219 {return 'Máy này đang kết nối tới máy chia sẻ bằng thông tin đăng nhập khác (tài khoản hoặc mật khẩu khác) (1219). Kiểm tra lại mật khẩu vừa nhập. Nếu đúng: lưu và đóng các tệp đang mở, đóng cửa sổ Explorer đang mở thư mục của máy đó, ngắt các ổ đĩa mạng và máy in đang nối tới máy đó (ổ đĩa: Explorer, chuột phải > Ngắt kết nối) rồi thử lại. Khởi động lại máy thường không đủ vì ổ đĩa tự nối lại khi đăng nhập.'}
         1272 {return 'Máy chia sẻ chỉ cho vào kiểu Guest không mật khẩu; Windows chặn vì không an toàn (1272). Dùng tài khoản có mật khẩu.'}
         1326 {return 'Sai tài khoản hoặc mật khẩu (1326).'}
         1327 {return 'Tài khoản bị hạn chế đăng nhập trên máy chia sẻ (1327).'}
@@ -30,6 +35,9 @@ function Get-DeployShareLogonError([int]$Code) {
         1909 {return 'Tài khoản bị khoá trên máy chia sẻ do nhập sai nhiều lần (1909).'}
     }
     return ('Chưa kết nối được (mã '+$Code+'): '+([ComponentModel.Win32Exception]::new($Code)).Message)
+}
+function Get-DeployShareCleanupError([int]$Code) {
+    return ('Đăng nhập thử thành công nhưng Windows không đóng được kết nối thử tới máy chia sẻ (mã '+$Code+': '+([ComponentModel.Win32Exception]::new($Code)).Message+'). Chưa lưu gì: mật khẩu đã lưu trước đó (nếu có) được giữ nguyên. Thử lại; nếu vẫn lỗi, đăng xuất rồi đăng nhập lại Windows để đóng kết nối đó.')
 }
 function Get-DeployDesktopUserSid {
     $session=[Diagnostics.Process]::GetCurrentProcess().SessionId
@@ -75,16 +83,47 @@ function Get-DeployDriveMapping([string]$Letter) {
     try{return [string]$key.GetValue('RemotePath')}finally{$key.Dispose()}
 }
 # The values net use /persistent:yes stores: Windows reconnects the drive at sign-in with the saved password.
-function Write-DeployDriveMapping([string]$Letter,[string]$Unc) {
-    $key=[Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Network\'+$Letter)
+# $BaseKey is the registry key that holds the Network subkey: always the current user's, unless a caller passes another.
+function Write-DeployDriveMapping([string]$Letter,[string]$Unc,$BaseKey=[Microsoft.Win32.Registry]::CurrentUser) {
+    $path='Network\'+$Letter
+    $names='RemotePath','UserName','ProviderName','ProviderType','ConnectionType','DeferFlags'
+    # Snapshot first: a drive key that already exists (same UNC re-applied) is put back exactly as it was if a write fails.
+    $saved=@{};$before=$null
     try{
+        $before=$BaseKey.OpenSubKey($path)
+        if($before){
+            $present=@($before.GetValueNames())
+            foreach($name in $names){if($present -contains $name){$saved[$name]=@{Value=$before.GetValue($name,$null,[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames);Kind=$before.GetValueKind($name)}}}
+        }
+    }catch{
+        throw ('Không đọc được khoá ổ đĩa hiện có HKCU\'+$path+' nên chưa ghi gì: '+$_.Exception.GetBaseException().Message)
+    }finally{if($before){$before.Dispose()}}
+    $created=($null -eq $before)
+    $key=$null
+    try{
+        $key=$BaseKey.CreateSubKey($path)
         $key.SetValue('RemotePath',$Unc,[Microsoft.Win32.RegistryValueKind]::String)
         $key.SetValue('UserName','',[Microsoft.Win32.RegistryValueKind]::String)
         $key.SetValue('ProviderName','Microsoft Windows Network',[Microsoft.Win32.RegistryValueKind]::String)
         $key.SetValue('ProviderType',0x20000,[Microsoft.Win32.RegistryValueKind]::DWord)
         $key.SetValue('ConnectionType',1,[Microsoft.Win32.RegistryValueKind]::DWord)
         $key.SetValue('DeferFlags',4,[Microsoft.Win32.RegistryValueKind]::DWord)
-    }finally{$key.Dispose()}
+    }catch{
+        # A half-written key would mark the letter as used and block the retry: remove a key this call created, restore one that existed.
+        $why=$_.Exception.GetBaseException().Message
+        $stuck=@()
+        if($created){
+            if($key){$key.Dispose();$key=$null}
+            try{$BaseKey.DeleteSubKeyTree($path,$false)}catch{throw ($why+' Không dọn được khoá dở dang HKCU\'+$path+': '+$_.Exception.GetBaseException().Message)}
+        }elseif($key){
+            foreach($name in $names){
+                try{if($saved.ContainsKey($name)){$key.SetValue($name,$saved[$name].Value,$saved[$name].Kind)}else{$key.DeleteValue($name,$false)}}
+                catch{$stuck+=($name+': '+$_.Exception.GetBaseException().Message)}
+            }
+            if($stuck.Count){throw ($why+' Không khôi phục được giá trị cũ của khoá HKCU\'+$path+' ('+($stuck -join '; ')+'). Kiểm tra ổ '+$Letter+': trong Explorer.')}
+        }
+        throw
+    }finally{if($key){$key.Dispose()}}
 }
 function Connect-DeployLanShare([string]$Path,[string]$Account,[Security.SecureString]$Password,[bool]$Shortcut,[string]$Drive,[string]$LogPath) {
     $target=ConvertFrom-DeployShareUnc $Path
@@ -98,21 +137,35 @@ function Connect-DeployLanShare([string]$Path,[string]$Account,[Security.SecureS
     }
     Assert-DeployConnectUser
     Write-DeployWindowsToolsLog $LogPath 'connect-request' @{Unc=$target.Unc;Server=$target.Server;User=$user;Shortcut=$Shortcut;Drive=$letter}
+    # The account belongs to the server, so it is tested on the share itself; the test connection is then closed under that same name.
+    $testUnc='\\'+$target.Server+'\'+$target.Share
     # Test before saving: a password that is already saved is only replaced by one that works.
-    $code=[int](Test-DeployShareLogon $target.Unc $user $Password)
-    Write-DeployWindowsToolsLog $LogPath 'connect-test' @{Unc=$target.Unc;Code=$code}
+    $test=Test-DeployShareLogon $testUnc $user $Password
+    $code=[int]$test.Code;$cleanup=[int]$test.CleanupProblem
+    Write-DeployWindowsToolsLog $LogPath 'connect-test' @{Unc=$testUnc;Code=$code;Cleanup=$cleanup}
     if($code -ne 0){throw (Get-DeployShareLogonError $code)}
+    # Logged on, but the connection made for the test is still open: not a clean test, so nothing is saved.
+    if($cleanup -ne 0){throw (Get-DeployShareCleanupError $cleanup)}
     $previous=[string](Get-DeployShareCredentialUser $target.Server)
-    Save-DeployShareCredential $target.Server $user $Password
+    try{Save-DeployShareCredential $target.Server $user $Password}
+    catch{
+        $why=$_.Exception.GetBaseException().Message
+        Write-DeployWindowsToolsLog $LogPath 'credential-failed' @{Server=$target.Server;Message=$why}
+        throw ('Đăng nhập '+$testUnc+' thành công nhưng Windows chưa lưu được mật khẩu vào Credential Manager: '+$why.TrimEnd('.')+'. Chưa tạo lối tắt hoặc ổ đĩa. Thử lại; nếu vẫn lỗi, để người dùng tự mở thư mục một lần và tích "Ghi nhớ thông tin đăng nhập".')
+    }
     if([string](Get-DeployShareCredentialUser $target.Server) -cne $user){throw 'Windows chưa xác nhận mật khẩu đã lưu.'}
     Write-DeployWindowsToolsLog $LogPath 'credential-saved' @{Server=$target.Server;User=$user;Replaced=$previous}
     $who=[Security.Principal.WindowsIdentity]::GetCurrent().Name
     $lines=@('✓ Đăng nhập '+$target.Unc+' bằng '+$user+' thành công; đã lưu mật khẩu cho máy '+$target.Server+' vào Windows Credential Manager của '+$who+'.')
     if($previous -and $previous -cne $user){$lines+=('Thay cho tài khoản đã lưu trước đó: '+$previous+'.')}
-    $problems=@()
+    $problems=@();$shortcutDone=$false
     if($Shortcut){
-        try{$file=New-DeployShareShortcut $target.Unc ($target.Share+' trên '+$target.Server);$lines+=('✓ Đã tạo lối tắt trên Desktop: '+[IO.Path]::GetFileName($file));Write-DeployWindowsToolsLog $LogPath 'shortcut-created' $file}
-        catch{$problems+=('Lối tắt: '+$_.Exception.GetBaseException().Message)}
+        try{$file=New-DeployShareShortcut $target.Unc ($target.Share+' trên '+$target.Server);$lines+=('✓ Đã tạo lối tắt trên Desktop: '+[IO.Path]::GetFileName($file));$shortcutDone=$true;Write-DeployWindowsToolsLog $LogPath 'shortcut-created' $file}
+        catch{
+            $why=$_.Exception.GetBaseException().Message
+            $problems+=('Lối tắt: '+$why)
+            Write-DeployWindowsToolsLog $LogPath 'shortcut-failed' @{Unc=$target.Unc;Message=$why}
+        }
     }
     if($letter){
         try{
@@ -120,9 +173,15 @@ function Connect-DeployLanShare([string]$Path,[string]$Account,[Security.SecureS
             if((Get-DeployDriveMapping $letter) -ine $target.Unc){throw 'Windows chưa ghi nhận ổ đĩa.'}
             $lines+=('✓ Đã gán ổ '+$letter+': cho '+$target.Unc+'; ổ hiện sau khi đăng xuất / đăng nhập lại.')
             Write-DeployWindowsToolsLog $LogPath 'drive-mapped' @{Letter=$letter;Unc=$target.Unc}
-        }catch{$problems+=('Ổ đĩa: '+$_.Exception.GetBaseException().Message)}
+        }catch{
+            $why=$_.Exception.GetBaseException().Message
+            $problems+=('Ổ đĩa: '+$why)
+            Write-DeployWindowsToolsLog $LogPath 'drive-failed' @{Letter=$letter;Unc=$target.Unc;Message=$why}
+        }
     }
-    $lines+=('Người dùng mở lối tắt hoặc '+$target.Unc+' là vào, không phải nhập mật khẩu. Mật khẩu áp dụng cho mọi thư mục chia sẻ trên '+$target.Server+'. Khi đổi mật khẩu tài khoản trên máy chia sẻ, chạy lại bước này trên từng máy.')
+    $open=if($shortcutDone){'lối tắt hoặc '+$target.Unc}else{$target.Unc}
+    $lines+=('Người dùng mở '+$open+' là vào, không phải nhập mật khẩu. Mật khẩu áp dụng cho mọi thư mục chia sẻ trên '+$target.Server+'. Khi đổi mật khẩu tài khoản trên máy chia sẻ, chạy lại bước này trên từng máy.')
+    if($problems.Count){$lines+='Hoàn tất một phần: mật khẩu đã lưu và dùng được, nhưng còn bước chưa xong (✗ bên dưới). Khắc phục rồi bấm Kiểm tra & lưu lại: các bước đã xong được áp dụng lại an toàn.'}
     $lines+=@($problems | ForEach-Object {'✗ '+$_})
     [pscustomobject]@{Message=($lines -join "`n");Kind=$(if($problems.Count){'Attention'}else{'Success'});Log=$LogPath}
 }
