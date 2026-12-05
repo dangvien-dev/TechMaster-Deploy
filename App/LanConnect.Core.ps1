@@ -39,6 +39,46 @@ function Get-DeployShareLogonError([int]$Code) {
 function Get-DeployShareCleanupError([int]$Code) {
     return ('Đăng nhập thử thành công nhưng Windows không đóng được kết nối thử tới máy chia sẻ (mã '+$Code+': '+([ComponentModel.Win32Exception]::new($Code)).Message+'). Chưa lưu gì: mật khẩu đã lưu trước đó (nếu có) được giữ nguyên. Thử lại; nếu vẫn lỗi, đăng xuất rồi đăng nhập lại Windows để đóng kết nối đó.')
 }
+# SMB over TCP 445 reachability, asked before the logon. A connected socket proves only that a TCP connection was made at that moment, not that the share exists;
+# a failure does not prove the server is off: a firewall, routing, DNS or the server itself may be the cause.
+# Name resolution and the connect both run inside ConnectAsync and the wait on it ends after $TimeoutMs (never more than 3000 ms). A lookup still running then cannot be
+# cancelled: it ends by itself once the client is disposed and its result is dropped. Not named Test-DeployTcpPort: PrinterConnect.Core.ps1 defines that name with another contract.
+function New-DeployTcpClient {New-Object Net.Sockets.TcpClient}
+function Get-DeployTcpProbeOutcome([int]$SocketErrorCode) {
+    switch($SocketErrorCode){
+        10061 {return 'Refused'}
+        10060 {return 'TimedOut'}
+        {$_ -in 10050,10051,10064,10065} {return 'Unreachable'}
+        {$_ -in 11001,11002,11004} {return 'NameNotResolved'}
+    }
+    return 'Failed'
+}
+function Test-DeployTcpEndpoint([string]$Server,[int]$Port,[ValidateRange(1,3000)][int]$TimeoutMs=3000) {
+    $watch=[Diagnostics.Stopwatch]::StartNew()
+    $client=$null;$outcome='Failed';$socketError=0
+    try{
+        $client=New-DeployTcpClient
+        $task=$client.ConnectAsync($Server,$Port)
+        $outcome=if($task.Wait($TimeoutMs)){'Open'}else{'TimedOut'}
+    }catch{
+        $problem=$_.Exception.GetBaseException()
+        if($problem -is [Net.Sockets.SocketException]){$socketError=[int]$problem.SocketErrorCode;$outcome=Get-DeployTcpProbeOutcome $socketError}
+    }finally{
+        if($client){try{$client.Dispose()}catch{}}
+    }
+    $watch.Stop()
+    [pscustomobject]@{Server=$Server;Port=$Port;Reachable=($outcome -ceq 'Open');Outcome=$outcome;SocketError=$socketError;ElapsedMs=[int]$watch.ElapsedMilliseconds;TimeoutMs=$TimeoutMs}
+}
+function Get-DeployTcp445Error([string]$Server,$Probe) {
+    $why=switch([string]$Probe.Outcome){
+        'Refused' {'máy đó từ chối kết nối'}
+        'TimedOut' {'hết thời gian chờ '+[int]$Probe.TimeoutMs+' ms, không có phản hồi'}
+        'Unreachable' {'không có đường mạng tới máy đó'}
+        'NameNotResolved' {'không phân giải được tên máy'}
+        default {'lỗi khi mở kết nối'+$(if([int]$Probe.SocketError){' (mã '+[int]$Probe.SocketError+')'}else{''})}
+    }
+    return ('Không kết nối được SMB qua cổng TCP 445 tới '+$Server+': '+$why+'. Việc này chưa chứng tỏ máy chia sẻ đã tắt: tên máy hoặc IP có thể sai, máy chưa cùng mạng LAN, hoặc tường lửa / chính sách mạng đang chặn cổng 445. Kiểm tra tên máy / địa chỉ IP, kết nối mạng LAN và tường lửa / chính sách mạng rồi thử lại. Chưa thử đăng nhập và chưa lưu gì.')
+}
 function Get-DeployDesktopUserSid {
     $session=[Diagnostics.Process]::GetCurrentProcess().SessionId
     foreach($item in @(Get-CimInstance Win32_Process -Filter ("Name='explorer.exe' AND SessionId="+$session) -ErrorAction Stop)){
@@ -137,12 +177,19 @@ function Connect-DeployLanShare([string]$Path,[string]$Account,[Security.SecureS
     }
     Assert-DeployConnectUser
     Write-DeployWindowsToolsLog $LogPath 'connect-request' @{Unc=$target.Unc;Server=$target.Server;User=$user;Shortcut=$Shortcut;Drive=$letter}
+    # SMB needs TCP 445: ask first whether anything answers there, so a server that cannot be reached is told apart from a share or logon problem.
+    # When it does not answer nothing is tested, saved, shortcut or mapped. This runs in the background job the window starts, never on the UI thread.
+    $probe=Test-DeployTcpEndpoint $target.Server 445
+    Write-DeployWindowsToolsLog $LogPath 'connect-precheck' @{Server=$target.Server;Port=445;Outcome=[string]$probe.Outcome;SocketError=[int]$probe.SocketError;ElapsedMs=[int]$probe.ElapsedMs;TimeoutMs=[int]$probe.TimeoutMs}
+    if(-not $probe.Reachable){throw (Get-DeployTcp445Error $target.Server $probe)}
     # The account belongs to the server, so it is tested on the share itself; the test connection is then closed under that same name.
     $testUnc='\\'+$target.Server+'\'+$target.Share
     # Test before saving: a password that is already saved is only replaced by one that works.
     $test=Test-DeployShareLogon $testUnc $user $Password
     $code=[int]$test.Code;$cleanup=[int]$test.CleanupProblem
     Write-DeployWindowsToolsLog $LogPath 'connect-test' @{Unc=$testUnc;Code=$code;Cleanup=$cleanup}
+    # TCP 445 answered just before this logon, so 67 is explained here as a share problem. The shared helper keeps its wider text for other callers.
+    if($code -eq 67){throw ('Máy '+$target.Server+' có trả lời ở cổng 445 nhưng không có thư mục chia sẻ tên này, hoặc thư mục chưa được chia sẻ (67). Kiểm tra lại tên thư mục chia sẻ và thiết lập chia sẻ trên máy đó. Chưa lưu gì.')}
     if($code -ne 0){throw (Get-DeployShareLogonError $code)}
     # Logged on, but the connection made for the test is still open: not a clean test, so nothing is saved.
     if($cleanup -ne 0){throw (Get-DeployShareCleanupError $cleanup)}
