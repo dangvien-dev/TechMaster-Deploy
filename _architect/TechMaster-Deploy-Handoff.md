@@ -1,6 +1,6 @@
 # TechMaster Deploy — Current Handoff
 
-**Updated:** 04/12/2026
+**Updated:** 05/12/2026
 
 **Authority:** Root [`CLAUDE.md`](../CLAUDE.md) is the sole operating rulebook. This file records current state and NEXT only.
 
@@ -11,12 +11,14 @@
 - **B2-02 TCP 445 pre-check ([PR #45](https://github.com/dangvien-dev/TechMaster-Deploy/pull/45), draft, MEDIUM, no version bump):** Founder approved the brief with a 3000 ms timeout (04/12/2026). Code head `3bb92ad6c45421927b6868c4432b43add437f2d5`; later commits on the branch are handoff text only. Changed: `App/LanConnect.Core.ps1` (+45, no line removed), `App/Test-LanConnect.ps1`, `update-source.json`. Not changed: `LanConnect.UI.ps1`, `LanConnect.Native.cs`, `PrinterConnect.*`, auth error mapping (5, 53, 67, 86, 1219, 1326).
 - **B2-02 design:** `Connect-DeployLanShare` runs `Test-DeployTcpEndpoint <server> 445` (bounded 1..3000 ms, default 3000; client disposed in `finally`) before `Test-DeployShareLogon`, inside the existing `Start-DeployWork` job (UI thread never waits). Unreachable stops with a Vietnamese TCP 445 diagnostic that does not claim the server is off; nothing is tested, saved, shortcut or mapped. Not named `Test-DeployTcpPort`: `PrinterConnect.Core.ps1` already defines that name and loads after `LanConnect.Core.ps1`.
 - **B2-02 CI (tests first):** `586641a` run [47447188059](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47447188059) failed at `Test-LanConnect.ps1` because the probe did not exist (intended). Code head `3bb92ad` run [47447463986](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47447463986) SUCCESS (Windows PowerShell 5.1.26100.33822): `Test-LanConnect` 246 (was 133), `Test-PrinterConnect` 102, `Test-LanShareWpf` 37, Encoding all passed, `Build-UpdateIndex -Check` OK. `update-source.json` entries for the two changed files were patched by hand (Linux/cloud exception of `release-index-sync`); CI `-Check` confirms them.
-- **B2-02 not evidenced yet:** Windows VM / internal-machine run (Founder block prepared, not run); WPF responsiveness on a real window; a real missing share (67) with valid credentials; a real 3000 ms timeout (CI measured 500 ms real sockets and a never-completing fake client).
+- **B2-02 VM (05/12/2026, VirtualBox, Windows 10.0.26200, PS 5.1.26100.6584, non-admin, head `8951483`, Founder-run):** Encoding, `Test-LanConnect`, `Test-PrinterConnect`, `Test-LanShareWpf` exit 0. Unreachable 445: TimedOut 3053 ms, no logon, nothing saved. Missing share: TCP open, error 67, not saved. Valid logon: code 0, saved, shortcut created. Saved password removed. Founder: window did not freeze. Script reported exit 3 only because it expected `192.0.2.1` and another unreachable address was used (script defect; case checked by hand from the log). Full log stays on the VM.
+- **B2-02 dev machine (05/12/2026, PS 5.1.26100.4768):** same four tests pass (246 / 102 / 37, Encoding 144/144), `Build-UpdateIndex -Check` OK; real probe timed out at 3002-3007 ms; CI on head `8951483` run [47447919015](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47447919015) success.
+- **B2-02 not evidenced:** drive mapping on the VM; refused / unresolvable server through the window on the VM; NetBIOS-only (TCP 139) server. A lookup of a nonexistent short name took ~2.67 s of the 3 s bound.
 - **B2-02 limitations:** a name lookup still running at the timeout cannot be cancelled (the wait ends on time, the result is dropped); a server reachable only through NetBIOS (TCP 139) is now stopped by the pre-check; TCP success does not prove the share exists and TCP failure does not prove the server is off.
 
 ## NEXT
 
-- Founder runs the B2-02 VM validation block and returns the full output; Architect reviews PR #45 against AC01–AC08 (round 1 of 2); Founder then accepts, narrows or cancels; merge is separately authorized. Claude Code does not merge.
+- Architect reviews PR #45 against AC01–AC08 (round 1 of 2); Founder then accepts, narrows or cancels; merge is separately authorized. Claude Code does not merge.
 - Backlog only: interactive-user guard fallback when Explorer's owner cannot be read; PrinterConnect forced-overload cleanup result.
 
 ## Governance boundaries
