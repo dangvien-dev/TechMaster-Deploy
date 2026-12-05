@@ -188,6 +188,8 @@ function Connect-DeployLanShare([string]$Path,[string]$Account,[Security.SecureS
     $test=Test-DeployShareLogon $testUnc $user $Password
     $code=[int]$test.Code;$cleanup=[int]$test.CleanupProblem
     Write-DeployWindowsToolsLog $LogPath 'connect-test' @{Unc=$testUnc;Code=$code;Cleanup=$cleanup}
+    # TCP 445 answered just before this logon, so 67 is explained here as a share problem. The shared helper keeps its wider text for other callers.
+    if($code -eq 67){throw ('Máy '+$target.Server+' có trả lời ở cổng 445 nhưng không có thư mục chia sẻ tên này, hoặc thư mục chưa được chia sẻ (67). Kiểm tra lại tên thư mục chia sẻ và thiết lập chia sẻ trên máy đó. Chưa lưu gì.')}
     if($code -ne 0){throw (Get-DeployShareLogonError $code)}
     # Logged on, but the connection made for the test is still open: not a clean test, so nothing is saved.
     if($cleanup -ne 0){throw (Get-DeployShareCleanupError $cleanup)}

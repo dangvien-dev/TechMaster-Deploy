@@ -346,11 +346,13 @@ try{
         Assert (@($after | Where-Object {$_.Event -in 'connect-test','credential-saved','shortcut-created','drive-mapped','credential-failed'}).Count -eq 0) ($label+': no logon, credential, shortcut or drive event is logged after the failed pre-check')
     }
 
-    # TCP answers: whatever the SMB logon reports is reported unchanged, so a missing share stays a share error.
+    # TCP answers: error 67 is explained as a share problem only (AC03); every other logon error is reported unchanged.
     Reset-ProbeScenario;$script:logonCode=67
     $failure=Get-ConnectFailure {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log}
-    Assert ($failure -ceq (Get-DeployShareLogonError 67) -and $failure -notmatch 'TCP 445' -and $script:probeCalls.Count -eq 1 -and $script:calls.Count -eq 1 -and $script:calls[0] -like 'Test:*') 'TCP 445 reachable but the share missing: the SMB share error (67) is kept and not turned into a connectivity failure'
-    foreach($code in 5,53,67,86,1219,1326){
+    Assert ($failure -match '\(67\)' -and $failure -match 'không có thư mục chia sẻ tên này' -and $failure -match 'chưa được chia sẻ' -and $failure -match 'tên thư mục chia sẻ') ('TCP 445 reachable and error 67: the message names a missing or unshared folder ('+$failure+')')
+    Assert ($failure -notmatch 'tắt|không tới được|cùng mạng LAN|TCP 445') ('TCP 445 reachable and error 67: the message does not suggest the server is off or unreachable ('+$failure+')')
+    Assert ($script:probeCalls.Count -eq 1 -and $script:calls.Count -eq 1 -and $script:calls[0] -like 'Test:*' -and $script:creds['KY-THUAT'] -ceq 'olduser' -and $script:drives.Count -eq 0 -and (Get-ScenarioShortcutCount) -eq 0) 'TCP 445 reachable and error 67: only the logon test runs; nothing is saved, mapped or created'
+    foreach($code in 5,53,86,1219,1326){
         Reset-ProbeScenario;$script:logonCode=$code
         $failure=Get-ConnectFailure {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false '' $log}
         Assert ($failure -ceq (Get-DeployShareLogonError $code) -and $failure -notmatch 'TCP 445') ('TCP 445 reachable: logon error '+$code+' keeps its own explanation')
