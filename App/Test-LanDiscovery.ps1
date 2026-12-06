@@ -215,9 +215,10 @@ Assert ($timed.HostsDetected -eq 0 -and $timed.HostsNotDetected -eq 1 -and $time
 Reset-Fakes
 $script:State=[hashtable]::Synchronized(@{})
 $late=Invoke-DeployLanDiscovery $lan -ProbeTimeoutMs 50 -OverallTimeoutMs 300 -State $script:State
-$lastStart=($script:StartAt | Measure-Object -Maximum).Maximum
+# The scan's own 300 ms clock starts when its first probe starts; the test clock started earlier (before the plan checks), so measure from the first start.
+$firstStart=($script:StartAt | Measure-Object -Minimum).Minimum;$lastStart=($script:StartAt | Measure-Object -Maximum).Maximum
 Assert ($late.Outcome -ceq 'DeadlineReached' -and $late.ElapsedMs -le 300+150 -and $late.ElapsedMs -ge 300) "The overall deadline stops the scan on time ($($late.ElapsedMs) ms for a 300 ms deadline)"
-Assert ($lastStart -le 300+40 -and $script:Live -eq 0) 'No probe is started after the deadline and every in-flight probe is disposed'
+Assert (($lastStart-$firstStart) -le 300+40 -and $script:Live -eq 0) 'No probe is started after the deadline and every in-flight probe is disposed'
 Assert ($late.HostsNotTested -gt 0 -and ($late.HostsDetected+$late.HostsNotDetected+$late.HostsNotTested) -eq 253 -and $late.IcmpPhase -ceq 'Skipped' -and (Format-DeployLanDiscoverySummary $late) -match 'chưa kịp thử' -and (Format-DeployLanDiscoverySummary $late) -match 'kết quả chỉ gồm phần đã quét xong') 'Hosts the deadline cut off are "not tested", never counted as not detected, and the summary says the result is partial'
 Assert ($script:Started.Count -lt 253*4) 'The deadline really cut the work short'
 
@@ -286,7 +287,7 @@ $lateOne=@($b.Results | Where-Object {$_.Address -ceq '192.168.1.2'})[0]
 Add-TableRow 'late (30 ms), scheduler busy' $run $lateOne
 Assert ($lateOne.Outcome -ceq 'TimedOut' -and $run.Detected.Count -eq 0 -and $script:Live -eq 0) 'A response completing at 30 ms with a 25 ms limit is late even though the scheduler only polls it much later'
 # 4. Completion races the deadline. Half of the probes complete at an injected, exact time around the 20 ms limit (independent expectation: accepted iff the
-# injected time is below 20.0); half use a real timer (a timer cannot fire before its delay, so a Delay of 20 ms or more must never be accepted).
+# injected time is below 20.0); half use a real timer (.NET timers can fire up to about 1 ms early, so a Delay of 22 ms or more must never be accepted).
 $mismatch=0;$total=0;$doubleDispose=0;$counterBad=0;$injected=0;$timer=0
 for($iter=0;$iter -lt 20;$iter++){
     Reset-Fakes
@@ -304,7 +305,7 @@ for($iter=0;$iter -lt 20;$iter++){
         $total++;if($seen.ContainsKey($r.Address)){$mismatch++};$seen[$r.Address]=1
         $kind=$plan[$r.Address][0];$ms=[double]$plan[$r.Address][1]
         if($kind -ceq 'At'){$injected++;if(($r.Outcome -ceq 'Open') -ne ($ms -lt 20.0)){$mismatch++}}
-        else{$timer++;if($ms -ge 20 -and $r.Outcome -cne 'TimedOut'){$mismatch++}}
+        else{$timer++;if($ms -ge 22 -and $r.Outcome -cne 'TimedOut'){$mismatch++}}
     }
     foreach($v in $script:DisposeCount.Values){if($v -ne 1){$doubleDispose++}}
     if($script:DisposeCount.Count -ne 32 -or $script:Live -ne 0){$doubleDispose++}
