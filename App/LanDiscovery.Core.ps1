@@ -165,53 +165,78 @@ function Get-DeployLanProbeOutcome($Probe) {
     if([string]$task.Status -ceq 'RanToCompletion'){return 'Open'}
     'Failed'
 }
-# A probe is within its limit only if it finished strictly before ProbeTimeoutMs. ElapsedMs is fractional: no truncation to whole ms.
-function Test-DeployLanProbeTimedOut([double]$ElapsedMs,[int]$LimitMs) {return ($ElapsedMs -ge [double]$LimitMs)}
+# ---- Probe clock and batch ----
+# Timeout contract: StartedAt is taken immediately before the underlying operation is launched; DeadlineAt = StartedAt + ProbeTimeoutMs;
+# CompletedAt is recorded by the operation's own completion (LanProbeClock), not by the scheduler's next poll. A response is accepted only when
+# CompletedAt < DeadlineAt (CompletedAt >= DeadlineAt is late). ObservedAt (when the scheduler noticed) and DisposedAt (when cleanup ran) are separate
+# facts: they are measured and reported (ObservedMs / DisposeMs) but never decide whether a response was on time. A general-purpose Windows
+# scheduler cannot promise to run managed cleanup at exactly 500.000 ms; the contract is on the response, the cleanup lag is reported.
+function Initialize-DeployLanNative {if(-not ('TechMaster.LanProbeClock' -as [type])){Add-Type -Path (Join-Path $PSScriptRoot 'LanDiscovery.Native.cs')}}
+function Get-DeployLanTimestampMs([long]$From,[long]$To) {([double]($To-$From))*1000.0/[double][Diagnostics.Stopwatch]::Frequency}
+function Test-DeployLanProbeTimedOut([double]$CompletedMs,[int]$LimitMs) {return ($CompletedMs -ge [double]$LimitMs)}
 function Close-DeployLanProbe($Probe) {try{if($Probe.Handle){$Probe.Handle.Dispose()}}catch{}}
-# Runs a list of probe items through a pool of at most MaxConcurrency probes. One thread schedules, polls and times out every probe, so a probe
-# is closed at ProbeTimeoutMs (the wait is shortened to the nearest deadline and spins over the last 35 ms). Cancellation and the overall deadline stop scheduling at once and abandon what is in
-# flight; an abandoned probe is recorded as nothing (the host stays untested), never as a missing answer.
+# Idempotent: a flight is cancelled/closed (the handle disposed, which aborts the pending connect/ping) at most once.
+function Close-DeployLanFlight($Flight) {
+    if($Flight.Closed){return $false}
+    $Flight.Closed=$true
+    Close-DeployLanProbe $Flight.Probe
+    $Flight.DisposedTs=[Diagnostics.Stopwatch]::GetTimestamp()
+    $true
+}
+# Runs a list of probe items through a pool of at most MaxConcurrency probes. One thread schedules and reaps. Whether a response was on time is decided
+# from its recorded completion time. Expired probes are closed before new ones start; cancellation and the overall deadline stop scheduling at once and
+# abandon what is in flight (an abandoned probe is recorded as nothing: the host stays untested, never a missing answer).
 function Invoke-DeployLanProbeBatch($Items,$Run,[string]$Phase) {
+    Initialize-DeployLanNative
     $queue=New-Object 'Collections.Generic.Queue[object]'
     foreach($item in @($Items)){$queue.Enqueue($item)}
     $inflight=New-Object 'Collections.Generic.List[object]'
     $results=New-Object 'Collections.Generic.List[object]'
     $status='Completed'
+    $limitMs=[double]$Run.ProbeTimeoutMs
     $Run.State['Phase']=$Phase
     while($true){
         for($i=$inflight.Count-1;$i -ge 0;$i--){
-            $flight=$inflight[$i];$exact=[double]$flight.Watch.Elapsed.TotalMilliseconds;$elapsed=[int][math]::Floor($exact)
-            # The time limit comes first: an answer that is only noticed at or after ProbeTimeoutMs is not an answer within the limit.
-            # Compared on the exact (fractional) elapsed time, so 500.4 ms is late and is never rounded down to an accepted 500.
-            if(Test-DeployLanProbeTimedOut $exact $Run.ProbeTimeoutMs){$outcome='TimedOut'}
-            elseif($flight.Probe.Task.IsCompleted){$outcome=Get-DeployLanProbeOutcome $flight.Probe}
+            $flight=$inflight[$i]
+            # Read the clock BEFORE looking at completion: a probe not complete at the later look was complete no earlier than this time.
+            $nowTs=[Diagnostics.Stopwatch]::GetTimestamp()
+            $observedMs=Get-DeployLanTimestampMs $flight.StartTs $nowTs
+            $completedMs=$null
+            if($flight.Clock.IsCompleted){
+                $completedMs=Get-DeployLanTimestampMs $flight.StartTs $flight.Clock.CompletedTimestamp
+                $outcome=if(Test-DeployLanProbeTimedOut $completedMs $Run.ProbeTimeoutMs){'TimedOut'}else{Get-DeployLanProbeOutcome $flight.Probe}
+            }elseif($observedMs -ge $limitMs){$outcome='TimedOut'}
             else{continue}
-            Close-DeployLanProbe $flight.Probe
+            [void](Close-DeployLanFlight $flight)
             $inflight.RemoveAt($i)
-            $results.Add([pscustomobject]@{Kind=$flight.Item.Kind;Address=$flight.Item.Address;Port=[int]$flight.Item.Port;Outcome=$outcome;ElapsedMs=$elapsed})
+            $shown=if($null -ne $completedMs){$completedMs}else{$observedMs}
+            $results.Add([pscustomobject]@{Kind=$flight.Item.Kind;Address=$flight.Item.Address;Port=[int]$flight.Item.Port;Outcome=$outcome;ElapsedMs=[int][math]::Floor($shown)
+                CompletedMs=$completedMs;ObservedMs=$observedMs;DisposeMs=(Get-DeployLanTimestampMs $flight.StartTs $flight.DisposedTs)})
             $Run.Stats.ProbesCompleted++
             if($outcome -in 'Open','Reply'){[void]$Run.Detected.Add([string]$flight.Item.Address)}
         }
         if($Run.Token.IsCancellationRequested){$status='Cancelled'}
         elseif($Run.Watch.ElapsedMilliseconds -ge $Run.OverallTimeoutMs){$status='DeadlineReached'}
         if($status -cne 'Completed'){
-            foreach($flight in $inflight){Close-DeployLanProbe $flight.Probe;$Run.Stats.ProbesAbandoned++}
+            foreach($flight in $inflight){if(Close-DeployLanFlight $flight){$Run.Stats.ProbesAbandoned++}}
             $inflight.Clear()
             break
         }
         # Closing an expired probe has priority over starting the next one: starting costs milliseconds and must not delay a deadline.
-        while($inflight.Count -lt $Run.MaxConcurrency -and $queue.Count -gt 0 -and -not $Run.Token.IsCancellationRequested -and $Run.Watch.ElapsedMilliseconds -lt $Run.OverallTimeoutMs -and ($inflight.Count -eq 0 -or [double]$inflight[0].Watch.Elapsed.TotalMilliseconds -lt ([double]$Run.ProbeTimeoutMs-2))){
+        while($inflight.Count -lt $Run.MaxConcurrency -and $queue.Count -gt 0 -and -not $Run.Token.IsCancellationRequested -and $Run.Watch.ElapsedMilliseconds -lt $Run.OverallTimeoutMs -and ($inflight.Count -eq 0 -or (Get-DeployLanTimestampMs $inflight[0].StartTs ([Diagnostics.Stopwatch]::GetTimestamp())) -lt ($limitMs-2))){
             $item=$queue.Dequeue()
-            $watch=[Diagnostics.Stopwatch]::StartNew()
-            $probe=$null
+            $startTs=[Diagnostics.Stopwatch]::GetTimestamp()
+            $probe=$null;$clock=$null
             try{
                 $probe=if([string]$item.Kind -ceq 'Ping'){Start-DeployLanPingProbe $item.Address $Run.ProbeTimeoutMs}else{Start-DeployLanTcpProbe $item.Address ([int]$item.Port)}
+                $clock=[TechMaster.LanProbeClock]::Attach($probe.Task)
             }catch{
+                if($probe){Close-DeployLanProbe $probe}
                 $Run.Stats.ProbesStarted++;$Run.Stats.ProbesCompleted++
-                $results.Add([pscustomobject]@{Kind=$item.Kind;Address=$item.Address;Port=[int]$item.Port;Outcome='Failed';ElapsedMs=[int]$watch.ElapsedMilliseconds})
+                $results.Add([pscustomobject]@{Kind=$item.Kind;Address=$item.Address;Port=[int]$item.Port;Outcome='Failed';ElapsedMs=[int][math]::Floor((Get-DeployLanTimestampMs $startTs ([Diagnostics.Stopwatch]::GetTimestamp())))})
                 continue
             }
-            $inflight.Add([pscustomobject]@{Item=$item;Probe=$probe;Watch=$watch})
+            $inflight.Add([pscustomobject]@{Item=$item;Probe=$probe;Clock=$clock;StartTs=$startTs;Closed=$false;DisposedTs=0L})
             $Run.Stats.ProbesStarted++
             if($inflight.Count -gt $Run.Stats.MaxConcurrent){$Run.Stats.MaxConcurrent=$inflight.Count}
         }
@@ -220,15 +245,14 @@ function Invoke-DeployLanProbeBatch($Items,$Run,[string]$Phase) {
         $Run.State['ElapsedMs']=[int]$Run.Watch.ElapsedMilliseconds
         if($inflight.Count -eq 0 -and $queue.Count -eq 0){break}
         if($inflight.Count -gt 0){
-            # Sleep only until the nearest probe deadline, never past it: the oldest probe decides how long to wait. The wait is coarse (the Windows
-            # timer can overshoot by ~15 ms), so inside the last 35 ms the loop re-checks without sleeping and the probe is closed at its deadline.
-            $oldest=0.0;foreach($f in $inflight){$e=[double]$f.Watch.Elapsed.TotalMilliseconds;if($e -gt $oldest){$oldest=$e}}
-            $remaining=[double]$Run.ProbeTimeoutMs-$oldest
+            # Sleep only until the nearest probe deadline, never past it. The wait is coarse (the Windows timer can overshoot by ~15 ms), so inside the
+            # last 35 ms the loop re-checks without sleeping.
+            $remaining=$limitMs-(Get-DeployLanTimestampMs $inflight[0].StartTs ([Diagnostics.Stopwatch]::GetTimestamp()))
             $sleepMs=[int][math]::Min(10,[math]::Floor($remaining-35))
             if($sleepMs -ge 1){
                 $tasks=[Threading.Tasks.Task[]]@($inflight | ForEach-Object {$_.Probe.Task})
                 try{[void][Threading.Tasks.Task]::WaitAny($tasks,$sleepMs)}catch{}
-            }else{[Threading.Thread]::Yield() | Out-Null}
+            }else{[void][Threading.Thread]::Yield()}
         }
     }
     [pscustomobject]@{Status=$status;Results=$results.ToArray();NotStarted=$queue.Count}
