@@ -104,6 +104,56 @@ function Initialize-DeployCheckBoxes([Windows.Window]$window) {
     $replacement.Setters.Add([Windows.Setter]::new([Windows.Controls.Control]::CursorProperty,[Windows.Input.Cursors]::Hand))
     $window.Resources[[Windows.Controls.CheckBox]]=$replacement
 }
+# Design rules (DESIGN.md): scroll bars are slim rounded pills without arrow buttons. The visible thumb is
+# DeployScrollBarThickness minus a 1 DIP margin on each side; the track stays transparent.
+$script:DeployScrollBarThickness=10
+function Initialize-DeployScrollBars([Windows.Window]$window) {
+    # A window that defines its own ScrollBar style keeps it.
+    if($window.Resources.Contains([Windows.Controls.Primitives.ScrollBar])){return}
+    $window.Resources[[Windows.Controls.Primitives.ScrollBar]]=[Windows.Markup.XamlReader]::Parse(@"
+<Style xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ScrollBar">
+ <Setter Property="Background" Value="Transparent"/><Setter Property="Focusable" Value="False"/>
+ <Setter Property="Width" Value="$($script:DeployScrollBarThickness)"/><Setter Property="MinWidth" Value="$($script:DeployScrollBarThickness)"/>
+ <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+  <ControlTemplate.Resources>
+   <Style x:Key="Page" TargetType="RepeatButton">
+    <Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter>
+   </Style>
+   <Style x:Key="Grip" TargetType="Thumb">
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb">
+     <Border x:Name="Pill" Margin="1" CornerRadius="4" Background="#C7D5E5"/>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Pill" Property="Background" Value="#94A3B8"/></Trigger>
+      <Trigger Property="IsDragging" Value="True"><Setter TargetName="Pill" Property="Background" Value="#526880"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+   </Style>
+  </ControlTemplate.Resources>
+  <Grid Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+   <Track x:Name="PART_Track" IsDirectionReversed="True">
+    <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Page}" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
+    <Track.Thumb><Thumb x:Name="Grip" Style="{StaticResource Grip}" MinHeight="28"/></Track.Thumb>
+    <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Page}" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
+   </Track>
+  </Grid>
+  <ControlTemplate.Triggers>
+   <Trigger Property="Orientation" Value="Horizontal">
+    <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+    <Setter TargetName="Grip" Property="MinHeight" Value="0"/><Setter TargetName="Grip" Property="MinWidth" Value="28"/>
+   </Trigger>
+   <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Grip" Property="Visibility" Value="Hidden"/></Trigger>
+  </ControlTemplate.Triggers>
+ </ControlTemplate></Setter.Value></Setter>
+ <Style.Triggers>
+  <Trigger Property="Orientation" Value="Horizontal">
+   <Setter Property="Width" Value="NaN"/><Setter Property="MinWidth" Value="0"/>
+   <Setter Property="Height" Value="$($script:DeployScrollBarThickness)"/><Setter Property="MinHeight" Value="$($script:DeployScrollBarThickness)"/>
+  </Trigger>
+ </Style.Triggers>
+</Style>
+"@)
+}
 function Test-DeploySingleLineInput($control) {
     if($control -is [Windows.Controls.PasswordBox] -or $control -is [Windows.Controls.ComboBox]){return $true}
     return ($control -is [Windows.Controls.TextBox] -and -not $control.AcceptsReturn -and $control.TextWrapping -ne 'Wrap')
@@ -223,6 +273,7 @@ function Import-DeployWindow([string]$path) {
     try { $window = [Windows.Markup.XamlReader]::Load($reader) } finally { $reader.Dispose() }
     Initialize-DeployRoundedButtons $window
     Initialize-DeployCheckBoxes $window
+    Initialize-DeployScrollBars $window
     Initialize-DeployTables $window
     Initialize-DeployInputRows $window
     $stream = [IO.File]::OpenRead((Join-Path $PSScriptRoot 'TechMaster.ico'))
