@@ -206,8 +206,8 @@
                   {
                       "path":  "App/LanDiscovery.Core.ps1",
                       "mode":  "100644",
-                      "size":  26674,
-                      "sha":  "dc01f1c3774dd40a60b5dccf63c76a6b3fc22d1d"
+                      "size":  26896,
+                      "sha":  "e53ed948ae39dce1884e7906be91beb948fef588"
                   },
                   {
                       "path":  "App/LanDiscovery.UI.ps1",
@@ -488,8 +488,8 @@
                   {
                       "path":  "App/Test-LanDiscovery.ps1",
                       "mode":  "100644",
-                      "size":  32865,
-                      "sha":  "c7a106e8f4b435c7187f2e116465dc4fd9446926"
+                      "size":  33992,
+                      "sha":  "98912c7fe69a88c3c3a829e8a2d79e280847dcfa"
                   },
                   {
                       "path":  "App/Test-LanDiscoveryWpf.ps1",

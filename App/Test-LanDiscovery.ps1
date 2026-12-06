@@ -21,7 +21,7 @@ try{
     $run=[pscustomobject]@{ProbeTimeoutMs=500;MaxConcurrency=16;OverallTimeoutMs=45000;Token=[Threading.CancellationToken]::None;State=[hashtable]::Synchronized(@{});Watch=[Diagnostics.Stopwatch]::StartNew();Detected=(New-Object 'Collections.Generic.HashSet[string]');Stats=[pscustomobject]@{ProbesStarted=0;ProbesCompleted=0;ProbesAbandoned=0;MaxConcurrent=0}}
     $batch=Invoke-DeployLanProbeBatch @([pscustomobject]@{Kind='Tcp';Address='127.0.0.1';Port=$closedPort},[pscustomobject]@{Kind='Tcp';Address='127.0.0.1';Port=$openPort}) $run 'Tcp'
     $closedResult=@($batch.Results | Where-Object {$_.Port -eq $closedPort})[0];$openResult=@($batch.Results | Where-Object {$_.Port -eq $openPort})[0]
-    Assert ($openResult.Outcome -ceq 'Open' -and $closedResult.Outcome -in 'TimedOut','Failed' -and $closedResult.ElapsedMs -le 500+60 -and $run.Detected.Count -eq 1) 'On real sockets the batch finds the open port and records a closed one as no evidence within 500 ms (Windows reports a refusal only after about 2 s)'
+    Assert ($openResult.Outcome -ceq 'Open' -and $openResult.ElapsedMs -lt 500 -and $closedResult.Outcome -in 'TimedOut','Failed' -and $closedResult.ElapsedMs -le 500+60 -and $run.Detected.Count -eq 1) 'On real sockets the batch finds the open port and records a closed one as no evidence within 500 ms (Windows reports a refusal only after about 2 s)'
     Assert (Throws {Start-DeployLanTcpProbe 'localhost' 445}) 'Only IPv4 literals are probed: a name is rejected, so nothing is ever resolved'
     $ping=Start-DeployLanPingProbe '127.0.0.1' 500
     try{[void]$ping.Task.Wait(1500)}catch{}
@@ -168,6 +168,7 @@ $noPing=Invoke-DeployLanDiscovery $lan -ProbeTimeoutMs 20 -UseIcmp $false
 Assert (@($script:Started | Where-Object {$_ -match '^ICMP:'}).Count -eq 0 -and $noPing.HostsDetected -eq 0 -and $noPing.IcmpPhase -ceq 'Skipped') 'With ICMP switched off nothing is pinged and the scan still runs on TCP alone'
 
 # ---- AC07: concurrency, probe timeout, overall deadline ----
+Assert ((Test-DeployLanProbeTimedOut 499.9 500) -eq $false -and (Test-DeployLanProbeTimedOut 500.0 500) -and (Test-DeployLanProbeTimedOut 500.4 500) -and (Test-DeployLanProbeTimedOut 500.9 500) -and (Test-DeployLanProbeTimedOut 501 500)) 'The 500 ms boundary is exact: 499.9 ms is within the limit, 500.0 / 500.4 / 500.9 ms are not (no truncation to whole milliseconds)'
 Reset-Fakes
 $cap=Invoke-DeployLanDiscovery $lan -ProbeTimeoutMs 20
 Assert ($script:MaxLive -eq 16 -and $cap.MaxConcurrentObserved -eq 16) "The pool fills to the 16-probe cap and never beyond it (observed $($script:MaxLive); ICMP probes count too)"
@@ -225,6 +226,16 @@ $script:OnStart={param($key)if($key -ceq '192.168.1.2:445'){Start-Sleep -Millise
 $late=Invoke-DeployLanDiscovery $tiny -ProbeTimeoutMs 50 -UseIcmp $false
 Assert ($late.HostsDetected -eq 0 -and $late.HostsNotDetected -eq 1 -and $script:Live -eq 0) 'A probe that is only seen finished after the time limit (120 ms against 50 ms) counts as timed out, not as an open port'
 
+Reset-Fakes
+$script:Behavior['192.168.1.2:445']='Open'
+$script:OnStart={param($key)if($key -ceq '192.168.1.2:445'){Start-Sleep -Milliseconds 30}}
+$early=Invoke-DeployLanDiscovery $tiny -ProbeTimeoutMs 50 -UseIcmp $false
+Assert ($early.HostsDetected -eq 1) 'Control: an answer at about 30 ms against a 50 ms limit is accepted'
+Reset-Fakes
+$script:Behavior['192.168.1.2:445']='Open'
+$script:OnStart={param($key)if($key -ceq '192.168.1.2:445'){Start-Sleep -Milliseconds 55}}
+$edge=Invoke-DeployLanDiscovery $tiny -ProbeTimeoutMs 50 -UseIcmp $false
+Assert ($edge.HostsDetected -eq 0 -and $edge.HostsNotDetected -eq 1) 'A probe seen finished just over the limit (55 ms against 50 ms) counts as timed out, not as an open port'
 # ---- AC08: cancellation and progress ----
 Reset-Fakes
 $cts=New-Object Threading.CancellationTokenSource

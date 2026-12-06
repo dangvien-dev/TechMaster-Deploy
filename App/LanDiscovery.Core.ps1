@@ -165,6 +165,8 @@ function Get-DeployLanProbeOutcome($Probe) {
     if([string]$task.Status -ceq 'RanToCompletion'){return 'Open'}
     'Failed'
 }
+# A probe is within its limit only if it finished strictly before ProbeTimeoutMs. ElapsedMs is fractional: no truncation to whole ms.
+function Test-DeployLanProbeTimedOut([double]$ElapsedMs,[int]$LimitMs) {return ($ElapsedMs -ge [double]$LimitMs)}
 function Close-DeployLanProbe($Probe) {try{if($Probe.Handle){$Probe.Handle.Dispose()}}catch{}}
 # Runs a list of probe items through a pool of at most MaxConcurrency probes. One thread schedules, polls and times out every probe, so a probe
 # never outlives ProbeTimeoutMs (plus the 10 ms poll). Cancellation and the overall deadline stop scheduling at once and abandon what is in
@@ -178,10 +180,10 @@ function Invoke-DeployLanProbeBatch($Items,$Run,[string]$Phase) {
     $Run.State['Phase']=$Phase
     while($true){
         for($i=$inflight.Count-1;$i -ge 0;$i--){
-            $flight=$inflight[$i];$elapsed=[int]$flight.Watch.ElapsedMilliseconds
-            # The time limit comes first: an answer that is only noticed after ProbeTimeoutMs is not an answer within the limit.
-            # A probe is noticed within a few ms of finishing (the wait wakes on completion), so this only rejects answers that really were late.
-            if($elapsed -gt $Run.ProbeTimeoutMs -or (-not $flight.Probe.Task.IsCompleted -and $elapsed -ge $Run.ProbeTimeoutMs)){$outcome='TimedOut'}
+            $flight=$inflight[$i];$exact=[double]$flight.Watch.Elapsed.TotalMilliseconds;$elapsed=[int][math]::Floor($exact)
+            # The time limit comes first: an answer that is only noticed at or after ProbeTimeoutMs is not an answer within the limit.
+            # Compared on the exact (fractional) elapsed time, so 500.4 ms is late and is never rounded down to an accepted 500.
+            if(Test-DeployLanProbeTimedOut $exact $Run.ProbeTimeoutMs){$outcome='TimedOut'}
             elseif($flight.Probe.Task.IsCompleted){$outcome=Get-DeployLanProbeOutcome $flight.Probe}
             else{continue}
             Close-DeployLanProbe $flight.Probe
