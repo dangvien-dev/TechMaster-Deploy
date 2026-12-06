@@ -123,7 +123,20 @@ B2-01 exposed several reusable review lessons:
 
 These are lessons, not blanket requirements. Apply only where the current design and risk make them relevant.
 
-## 11. Technical references
+## 11. B2-02 lessons to apply when relevant
+
+B2-02 exposed additional review lessons, especially for diagnostics and network pre-checks:
+
+- **Error messages must match the operation stage:** distinguish transport reachability, protocol/authentication results and resource/share existence. A successful TCP connection does not prove the share exists; a failed TCP connection does not prove the server is powered off.
+- **Test semantics independently of implementation:** assert required user-facing meaning and explicitly forbidden claims. Avoid tautological tests that compare output with the same generic helper or message used by the implementation. A test can pass while preserving an incorrect diagnosis.
+- **Bind evidence to the exact revision:** record commit SHA, environment and scenario for each result. A scenario run before a correction is not post-fix evidence. When only one path changes, rerun that path and its directly affected regressions; do not imply unrelated scenarios were repeated.
+- **Verify early-exit side effects:** when a pre-check fails, assert that downstream authentication and all relevant mutations (credential save, shortcut creation, drive mapping) did not occur. Apply this where the operation can create those effects.
+- **Keep PR state and handoff current:** after Founder acceptance and merge, remove stale “pending/not merged” wording, record the merge commit, preserve unverified limitations, and track post-merge CI separately from pre-merge CI.
+- **Use the two review rounds deliberately:** round 1 should challenge AC semantics and negative cases, not only code shape; round 2 should verify the requested correction and directly affected regression surface. Do not extend the review limit.
+
+These lessons apply prospectively and proportionately. They do not retroactively change B2-02 acceptance criteria or create a new mandatory gate for every LOW-risk item.
+
+## 12. Technical references
 
 Follow the repository's current technical and release requirements:
 - `DESIGN.md` for UI and system-safety constraints.
