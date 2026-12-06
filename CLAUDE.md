@@ -6,7 +6,7 @@ Current work state and NEXT are recorded only in [`_architect/TechMaster-Deploy-
 
 ## 1. Authority and roles
 
-- **Founder** owns priority, scope approval, risk acceptance, acceptance decisions and final merge approval.
+- **Founder** owns priority, scope approval, risk acceptance, acceptance decisions and final merge approval. Explicit Founder approval is also required before changing a work item's gate/status, authorizing work beyond its locked scope, or making a product release/version change. Never infer these approvals from a request to review, draft or prepare a PR.
 - **Claude Code** is Lead Developer and Primary Executor. It implements approved product changes, runs available tests and reports concrete blockers.
 - **ChatGPT** is Software Architect. It defines architecture/specifications and acceptance criteria, audits/reviews medium- and high-risk work, and may directly handle approved documentation, CI/CD and non-core Quick Fixes.
 - There is **no Audit Executor** role. Antigravity and Gemini are not assigned work under the current reset.
@@ -70,7 +70,7 @@ Do not ask the Founder to manually create folders, edit paths in multiple places
 - **System safety:** Follow the safety principles in `DESIGN.md`: security first, lowest risk, narrowest scope, backup/rollback before system changes. Never disable Windows Update/patching, enable Guest, disable Firewall/Defender/UAC, or force unsigned driver installation.
 - **PowerShell compatibility and encoding:** Windows PowerShell 5.1; WPF on STA. `.ps1` files use UTF-8 with BOM and LF. `.cs` files used by Add-Type remain ASCII.
 - **Update index:** After changing program files under `App/`, regenerate `update-source.json` with `App/Build-UpdateIndex.ps1`; validate with `App/Build-UpdateIndex.ps1 -Check`.
-- **Release metadata:** For a product release, update `version.txt`, `CHANGELOG.md` and `PROGRESS.md` according to the release workflow. Documentation-only governance changes do not require a product version bump.
+- **Release metadata:** For an explicitly approved product release, update `version.txt`, `CHANGELOG.md` and `PROGRESS.md` according to the release workflow. Do not bump `version.txt` or otherwise change release metadata without explicit Founder approval. Documentation-only governance changes do not require a product version bump.
 - **Tests:** Run `App/Test-DesignRules.ps1` for XAML changes and the relevant test/CI workflow for the touched scope. Do not run destructive system changes on a development machine.
 
 ## 8. Specialist implementation references
@@ -104,9 +104,11 @@ Before implementation, the work item must have a concise, reviewable brief conta
 - **Objective / outcome:** the user-visible or technical result required.
 - **In scope / out of scope:** permitted behavior and boundaries; identify protected areas and dependencies.
 - **Risk level:** LOW, MEDIUM or HIGH under Section 2, with the reason for that classification.
+- **Baseline:** exact starting commit SHA for implementation and review.
+- **File allowlist:** paths permitted to change; list protected/frozen paths and components that must not change.
 - **Acceptance criteria:** measurable pass/fail conditions, including relevant failure and regression cases.
 - **Validation plan:** proportionate test matrix, required CI, and VM/real-machine evidence dictated by risk.
-- **Stop conditions:** blockers, unexpected state changes, security concerns, or any need to cross scope/risk boundaries.
+- **Stop conditions:** blockers, unexpected state changes, security concerns, allowlist violations, baseline drift that invalidates the brief, or any need to cross scope/risk boundaries.
 
 Freeze scope and acceptance criteria before implementation. Do not start implementation on material ambiguity; ask Founder/Architect to resolve it first.
 
@@ -114,13 +116,15 @@ Freeze scope and acceptance criteria before implementation. Do not start impleme
 
 - Lead Developer implements only the approved scope and reports changed paths, rationale and evidence.
 - If implementation reveals an out-of-scope defect or a useful adjacent improvement, record it as a separate backlog item. Do not silently include it in the current PR.
-- If a necessary change would alter scope, acceptance criteria, risk classification, protected components or validation requirements, stop and request explicit Founder approval before proceeding.
+- If a necessary change would alter scope, acceptance criteria, risk classification, protected components, file allowlist, baseline assumptions or validation requirements, stop and request explicit Founder approval before proceeding.
+- Do not independently change work-item gate/status, release version or acceptance state; record the proposed change and wait for the appropriate Founder decision.
 - Keep each PR focused on one coherent outcome. Avoid unrelated refactors, opportunistic cleanup and speculative hardening.
 
 ### 10.3 Validation, review and acceptance
 
 - Run the smallest relevant tests first, then the full validation required by the item's risk level. The validation plan must cover the agreed acceptance criteria and credible failure paths.
-- Report exact tested commit SHA, commands/workflows, results, environment and links/locations for logs. Distinguish CI evidence from VM and real-machine evidence; never imply a test ran when it did not.
+- Classify every material review conclusion using `SOURCE_VERIFIED`, `EXECUTION_VERIFIED`, `REPORTED` or `UNVERIFIED`. `SOURCE_VERIFIED` means direct inspection of the cited source/revision; `EXECUTION_VERIFIED` means direct observation of the named command/test on the stated environment and SHA; `REPORTED` means another actor/system reports the result but the Architect has not independently verified it; `UNVERIFIED` means evidence is absent, incomplete or insufficient. Add the evidence layer (`MOCK/UNIT`, `CI/INTEGRATION`, `WINDOWS_VM` or `REAL_MACHINE`) where relevant.
+- Report exact tested commit SHA, commands/workflows, results, environment and links/locations for logs. Distinguish CI evidence from VM and real-machine evidence; never imply a test ran when it did not. A green CI run or mock test proves only the behavior exercised by that CI/mock harness and never substitutes for Windows VM/real-machine validation when the AC concerns actual system, network, printer, driver or Windows runtime effects.
 - Architect review is independent and risk-based as defined in Sections 1–3; do not impose an unnecessary Architect gate on LOW-risk work.
 - The existing maximum of **two review rounds** applies. Round 2 is limited to verifying requested corrections and any directly affected regression surface. After round 2, stop and ask Founder to accept, narrow or cancel.
 - Close the item only when its risk-appropriate evidence is complete, known limitations are explicit, Founder acceptance is recorded where required, and merge is separately authorized by Founder.
