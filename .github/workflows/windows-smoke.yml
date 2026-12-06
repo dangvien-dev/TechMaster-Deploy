@@ -67,6 +67,11 @@ jobs:
         run: |
           & App/Test-PrinterConnectWpf.ps1
 
+      - name: App/Test-LanDiscoveryWpf.ps1
+        shell: powershell
+        run: |
+          & App/Test-LanDiscoveryWpf.ps1
+
       - name: App/Test-DesignRules.ps1
         shell: powershell
         run: |
@@ -156,6 +161,11 @@ jobs:
         shell: powershell
         run: |
           & App/Test-LanConnect.ps1
+
+      - name: App/Test-LanDiscovery.ps1
+        shell: powershell
+        run: |
+          & App/Test-LanDiscovery.ps1
 
       - name: App/Test-PrinterConnect.ps1
         shell: powershell

@@ -204,6 +204,24 @@
                       "sha":  "ad82b014ff8e703f7169b27e4b1d934b16d23f5e"
                   },
                   {
+                      "path":  "App/LanDiscovery.Core.ps1",
+                      "mode":  "100644",
+                      "size":  25183,
+                      "sha":  "aafe54fca82a4d5fd8f56c26c84b6e38be05dea8"
+                  },
+                  {
+                      "path":  "App/LanDiscovery.UI.ps1",
+                      "mode":  "100644",
+                      "size":  7843,
+                      "sha":  "e756d8bcd7f5bce462035015253b528ddeee832c"
+                  },
+                  {
+                      "path":  "App/LanDiscoveryWindow.xml",
+                      "mode":  "100644",
+                      "size":  4242,
+                      "sha":  "15e7fb8e7d028d66568081273ae2d223f82777c0"
+                  },
+                  {
                       "path":  "App/LanShare.Core.ps1",
                       "mode":  "100644",
                       "size":  45176,
@@ -260,8 +278,8 @@
                   {
                       "path":  "App/MainWindow.xml",
                       "mode":  "100644",
-                      "size":  47763,
-                      "sha":  "ec59c89d7cece73e65120f805d93cc0481f21f63"
+                      "size":  48332,
+                      "sha":  "e56879a6d44dfb0462e119f7687e78d399cf8461"
                   },
                   {
                       "path":  "App/Network.Launch.ps1",
@@ -380,8 +398,8 @@
                   {
                       "path":  "App/TechMaster-Deploy.ps1",
                       "mode":  "100644",
-                      "size":  31348,
-                      "sha":  "f77567b23703be4e977a65b82673284b6ffe0759"
+                      "size":  31511,
+                      "sha":  "d7cc22535b0db6a0e9c6fa8bbe03b551ea70dab2"
                   },
                   {
                       "path":  "App/TechMaster-Icon.svg",
@@ -466,6 +484,18 @@
                       "mode":  "100644",
                       "size":  66684,
                       "sha":  "159685fad53ebb017cb86fd2b296f7f8ffcaec3e"
+                  },
+                  {
+                      "path":  "App/Test-LanDiscovery.ps1",
+                      "mode":  "100644",
+                      "size":  30303,
+                      "sha":  "427dc6421c3b90ddb93a5d50da2f00af94afe6c6"
+                  },
+                  {
+                      "path":  "App/Test-LanDiscoveryWpf.ps1",
+                      "mode":  "100644",
+                      "size":  10935,
+                      "sha":  "87575aa5dc74acc7613a693c1c3c302f52dbefc8"
                   },
                   {
                       "path":  "App/Test-LanShare.ps1",
@@ -590,8 +620,8 @@
                   {
                       "path":  "App/Test-Wpf.ps1",
                       "mode":  "100644",
-                      "size":  25819,
-                      "sha":  "77250890933d525682cab2194fc08196e0a8d562"
+                      "size":  25837,
+                      "sha":  "824645693e5192fca25c8f83fe8fb9cf80521ea2"
                   },
                   {
                       "path":  "App/Test-WpfRuntime.ps1",

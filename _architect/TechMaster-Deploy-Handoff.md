@@ -1,6 +1,6 @@
 # TechMaster Deploy — Current Handoff
 
-**Updated:** 06/12/2026
+**Updated:** 06/12/2026 (B01 draft)
 
 **Authority:** Root [`CLAUDE.md`](../CLAUDE.md) is the sole operating rulebook. This file records current state and NEXT only.
 
@@ -27,9 +27,16 @@
 - **Evidence:** CI run [47620500642](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47620500642) on `4fdf20d` success (wpf 63/63). VM (Windows 11 Pro 26200, Founder-run, "Snapshot 2" taken before the run per Founder) on `4fdf20d`: LanConnect 451, PrinterConnect 222, real WTS vs Explorer and `InvalidSession` for session 99999 PASS; log attached in the PR. The final head adds only this handoff and the index.
 - **Limits:** disconnected / RDP, domain-joined and Entra ID sessions were not exercised on a real machine; an account whose WTS name does not translate is refused (fail closed). The real `WTSFreeMemory` is observed only through a fake free routine.
 
+## B01 — LAN Discovery ([Issue #53](https://github.com/dangvien-dev/TechMaster-Deploy/issues/53), Draft PR)
+
+- **Scope/risk:** Founder-approved MEDIUM, read-only. Base `db00dc7` (2.2.33.0), no version bump. New `LanDiscovery.Core.ps1` / `.UI.ps1` / `LanDiscoveryWindow.xml`, one main-window button, two CI steps. Worker, `Wpf.Runtime.ps1` and shared cancellation untouched: progress is a synchronized table, cancel is the scan's own `CancellationToken`.
+- **Behaviour:** one selected active IPv4 interface; only its directly attached private subnet; over 256 addresses = skipped whole with a message. TCP 445 / 9100 / 515 / 631 = SMB / RAW / LPR / IPP indicators. Ping runs second, only for hosts with no TCP answer, and only adds evidence. 16 probes, 500 ms per probe, 45 s per interface.
+- **Decisions for Architect/Founder:** (1) only RFC 1918 / link-local interfaces are scanned (public subnets skipped: "no Internet"); (2) Windows reports a refused TCP connection only after ~2 s (measured), so within 500 ms a closed port looks like a silent one and hosts are found by open port or ping only; (3) on a mostly empty /24 the TCP phase takes ~32 s and ping up to ~8 s more, close to the 45 s bound (ping is cut first, reported as incomplete).
+- **Evidence (local, Windows PowerShell 5.1, not elevated):** LanDiscovery 114, LanDiscoveryWpf 22, Encoding, ReleaseMetadata, DesignRules 1302, Wpf 409, LanConnect 451, LanShare 178, LanShareWpf 37, PrinterConnect 222, PrinterConnectWpf 52 PASS. `Test-NetworkRun` failed locally at `icacls` owner assignment (needs elevation; file not touched by B01), unverified here, CI to confirm. CI on PR head, VM and real-LAN runs: pending.
+
 ## NEXT
 
-- Founder: set the next work item. Check post-merge CI on `main` (B2-04 merge commit).
+- B01: Architect review (max 2 rounds), CI on PR head, Founder-run VM and real-LAN validation. Then Founder decides acceptance and merge.
 
 ## Governance boundaries
 
