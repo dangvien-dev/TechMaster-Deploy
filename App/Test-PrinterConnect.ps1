@@ -242,6 +242,19 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     Assert ($result.Message -match 'nhật ký' -and $result.Message -match 'disk full' -and $result.Message -match 'không hoàn tác' -and $result.Message -match 'Đã kết nối') 'The message says the record is missing, why, that the save was kept and that the printer was connected'
     Assert ($script:creds['KE-TOAN'] -ceq 'print' -and (@(Since $before) -join '|') -ceq 'logon:KE-TOAN:print|save:KE-TOAN:print|remote:KE-TOAN|connect:\\KE-TOAN\Canon2900') 'The verified credential stays and the printer connects'
     Assert (-not $result.Message.Contains($secret) -and -not [IO.File]::ReadAllText($cleanupLog).Contains($secret)) 'The password is in neither the message nor the log'
+    # Same missing record, but Add-Printer then fails: the final error must carry both the connect failure and the record warning.
+    $script:logon=0;$script:cleanup=0;$script:printers.Clear();$script:creds.Clear();$script:creds['KE-TOAN']='tai-khoan-cu';$before=$script:calls.Count
+    $script:connectFailure=[Exception]::new('Add-Printer failed',[ComponentModel.Win32Exception]::new(1003))
+    if(Test-Path -LiteralPath $cleanupLog){Remove-Item -LiteralPath $cleanupLog}
+    $failure=''
+    try{
+        function Write-DeployWindowsToolsLog([string]$Path,[string]$Event,$Data){if($Event -eq 'credential-saved'){throw 'disk full'};& $originalLog $Path $Event $Data}
+        try{[void](Connect-DeploySharedPrinter '\\KE-TOAN\Canon2900' 'print' $password '' '' $false $false $cleanupLog)}catch{$failure=$_.Exception.GetBaseException().Message}
+    }finally{Set-Item Function:Write-DeployWindowsToolsLog $originalLog;$script:connectFailure=$null}
+    Assert ($failure -match '0x000003eb' -and $failure -match 'Đã lưu mật khẩu|đã lưu mật khẩu') 'A connect failure after a verified save still shows the connect error and the saved password'
+    Assert ($failure -match 'nhật ký' -and $failure -match 'disk full' -and $failure -match 'không hoàn tác') "The same final error warns that the record could not be written and that nothing was rolled back ($failure)"
+    Assert ($script:creds['KE-TOAN'] -ceq 'print') 'The verified credential is not rolled back when the connect fails'
+    Assert (-not $failure.Contains($secret) -and -not [IO.File]::ReadAllText($cleanupLog).Contains($secret)) 'The password is in neither the final error nor the log'
     $script:cleanup=0;$script:trackRemote=$false;$script:printers.Clear();$script:creds.Clear()
 
     # ---------- RPC compatibility ----------
