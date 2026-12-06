@@ -446,8 +446,8 @@
                   {
                       "path":  "App/Test-DesignRules.ps1",
                       "mode":  "100644",
-                      "size":  15326,
-                      "sha":  "c944537766c184f07053d5b5d371551701d5e3ce"
+                      "size":  19925,
+                      "sha":  "8a3cb45637663f5bac62e38a2ebbbee5d2ca5d2b"
                   },
                   {
                       "path":  "App/Test-Encoding.ps1",
@@ -698,8 +698,8 @@
                   {
                       "path":  "App/Wpf.Runtime.ps1",
                       "mode":  "100644",
-                      "size":  24472,
-                      "sha":  "c837bc7d0e69ae71d9b48f905469db13aa9c6568"
+                      "size":  27886,
+                      "sha":  "be0332bf171f8f81b79e4d951c63f96c9175a9a2"
                   },
                   {
                       "path":  "BienBan/Bien-Ban-Ban-Quyen.bat",

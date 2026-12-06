@@ -1,7 +1,8 @@
 ﻿# Checks the design rules in DESIGN.md on every WPF window of the app, laid out at 100 % and 150 % scale.
 # Rules: (1) every CheckBox has a rounded box, (2) single-line inputs in rounded frames share one height,
 # (3) inputs on the same row are top-aligned, (4) a button on an input's row has the input's height and top,
-# (5) buttons on one line of a horizontal StackPanel / WrapPanel share height and top.
+# (5) buttons on one line of a horizontal StackPanel / WrapPanel share height and top,
+# (6) every displayed ScrollBar is slim, has a rounded thumb and no arrow buttons.
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'Wpf.Runtime.ps1')
 $checks=0
@@ -108,6 +109,52 @@ Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[0] $buttonSample).C
 Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[1] $buttonSample).Count -eq 0) 'Self-check: buttons on one row with matching margins pass'
 Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[2] $buttonSample).Count -eq 1) 'Self-check: buttons on one row whose tops differ by exactly 0.6 DIP fail, whatever their alignment'
 Assert (@(Get-DeployButtonRowProblems $buttonSample.Children[3] $buttonSample).Count -eq 0) 'Self-check: buttons on one row whose tops differ by 0.5 DIP pass'
+function Get-DeployVisualItems($start) {
+    $queue=New-Object Collections.Queue;$queue.Enqueue($start)
+    while($queue.Count){
+        $item=$queue.Dequeue();$item
+        for($i=0;$i -lt [Windows.Media.VisualTreeHelper]::GetChildrenCount($item);$i++){$queue.Enqueue([Windows.Media.VisualTreeHelper]::GetChild($item,$i))}
+    }
+}
+function Get-DeployScrollBarProblem($bar) {
+    # Empty when a laid-out ScrollBar has the standard thickness, a rounded thumb and no line arrow buttons.
+    $thickness=if($bar.Orientation -eq 'Vertical'){$bar.ActualWidth}else{$bar.ActualHeight}
+    if([Math]::Abs($thickness-$script:DeployScrollBarThickness) -ge 0.6){return "thickness must be $($script:DeployScrollBarThickness) DIP (found $thickness)"}
+    $items=@(Get-DeployVisualItems $bar)
+    $lines=@([Windows.Controls.Primitives.ScrollBar]::LineUpCommand,[Windows.Controls.Primitives.ScrollBar]::LineDownCommand,[Windows.Controls.Primitives.ScrollBar]::LineLeftCommand,[Windows.Controls.Primitives.ScrollBar]::LineRightCommand)
+    if(@($items | Where-Object {$_ -is [Windows.Controls.Primitives.RepeatButton] -and $lines -contains $_.Command}).Count){return 'must not show line arrow buttons'}
+    $thumb=@($items | Where-Object {$_ -is [Windows.Controls.Primitives.Thumb]})[0]
+    if(-not $thumb){return 'must have a thumb'}
+    [void]$thumb.ApplyTemplate()
+    $pill=$thumb.Template.FindName('Pill',$thumb)
+    if($pill -isnot [Windows.Controls.Border] -or $pill.CornerRadius.TopLeft -le 0){return 'thumb must be rounded'}
+    return ''
+}
+function New-DeployScrollSample([bool]$styled) {
+    $sample=[Windows.Markup.XamlReader]::Parse(@'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Width="300" Height="200">
+ <ScrollViewer VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Visible"><Rectangle Width="900" Height="900" Fill="#E7EEF8"/></ScrollViewer>
+</Window>
+'@)
+    if($styled){Initialize-DeployScrollBars $sample}
+    $size=[Windows.Size]::new(300,200);$sample.Content.Measure($size);$sample.Content.Arrange([Windows.Rect]::new($size));$sample.UpdateLayout()
+    return $sample
+}
+# Self-check: the rule rejects the default arrow-button scroll bars and accepts the runtime style on both orientations.
+$plainBars=@(Get-DeployVisualItems (New-DeployScrollSample $false).Content | Where-Object {$_ -is [Windows.Controls.Primitives.ScrollBar]})
+$styledBars=@(Get-DeployVisualItems (New-DeployScrollSample $true).Content | Where-Object {$_ -is [Windows.Controls.Primitives.ScrollBar]})
+Assert ($plainBars.Count -eq 2 -and $styledBars.Count -eq 2) 'Self-check: the scroll sample shows a vertical and a horizontal ScrollBar'
+foreach($bar in $plainBars){Assert (Get-DeployScrollBarProblem $bar) "Self-check: a default $($bar.Orientation) ScrollBar fails"}
+foreach($bar in $styledBars){Assert (-not (Get-DeployScrollBarProblem $bar)) "Self-check: a styled $($bar.Orientation) ScrollBar passes ($(Get-DeployScrollBarProblem $bar))"}
+$scrollBarsChecked=0
+# Windows whose ScrollBar keeps its own style on purpose, named as 'file:nearest named ancestor of the bar'.
+# The dark sidebar list of MainWindow has a light-on-dark thumb that the standard (light) style would not suit.
+$ownScrollBarStyles=@('MainWindow.xml:Navigation')
+function Get-DeployNamedOwner($element) {
+    $node=$element
+    while($node=[Windows.Media.VisualTreeHelper]::GetParent($node)){if($node -is [Windows.FrameworkElement] -and $node.Name){return $node.Name}}
+    return ''
+}
 function Get-DeployRowKey($element) {
     # The Grid cell that holds the element: 'grid:row' plus its column. Fields stacked inside one cell are
     # separate rows and are not compared with each other; one field per cell in different columns is one row.
@@ -163,6 +210,16 @@ foreach($file in $files){
                         }
                     }
                 }
+                foreach($bar in @(Get-DeployVisualItems $window.Content | Where-Object {$_ -is [Windows.Controls.Primitives.ScrollBar] -and $_.ActualWidth+$_.ActualHeight -gt 0})){
+                    if(-not [object]::ReferenceEquals($bar.Style,$window.Resources[[Windows.Controls.Primitives.ScrollBar]])){
+                        $owner="$($file.Name):$(Get-DeployNamedOwner $bar)"
+                        Assert ($ownScrollBarStyles -contains $owner) "$($file.Name): ScrollBar under '$(Get-DeployNamedOwner $bar)' must use the standard style (or be listed in ownScrollBarStyles with a reason)"
+                        continue
+                    }
+                    $problem=Get-DeployScrollBarProblem $bar
+                    Assert (-not $problem) "$($file.Name): displayed $($bar.Orientation) ScrollBar $problem at $scale"
+                    $scrollBarsChecked++
+                }
                 foreach($panel in $buttonRows){
                     foreach($problem in @(Get-DeployButtonRowProblems $panel $window.Content)){Assert $false "$($file.Name): $problem on one row must share height and top at $scale"}
                     $script:checks++
@@ -179,4 +236,5 @@ foreach($file in $files){
         }
     }finally{$window.Close()}
 }
-Write-Host "PASS: $checks design rule assertions on $($files.Count) windows; rounded check boxes, input height, same-row alignment of inputs and buttons, button rows."
+Assert ($scrollBarsChecked -gt 0) 'At least one displayed ScrollBar was checked in the app windows'
+Write-Host "PASS: $checks design rule assertions on $($files.Count) windows; rounded check boxes, input height, same-row alignment of inputs and buttons, button rows, scroll bars ($scrollBarsChecked checked)."
