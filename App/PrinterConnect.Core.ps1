@@ -67,7 +67,7 @@ function Test-DeployPing([string]$HostName) {
 }
 function Test-DeployServerLogon([string]$Server,[string]$User,[Security.SecureString]$Password) {
     Initialize-DeployConnectNative
-    [int][TechMaster.LanConnectNative]::TestConnection(('\\'+$Server+'\IPC$'),$User,$Password,0)
+    [TechMaster.LanConnectNative]::TestConnection(('\\'+$Server+'\IPC$'),$User,$Password,0)
 }
 # Opens \\server\IPC$ with the account (nothing saved) so the next call to the server runs as that account.
 function Open-DeployServerSession([string]$Server,[string]$User,[Security.SecureString]$Password) {
@@ -464,6 +464,25 @@ function Get-DeploySharePrinterDiagnosis([string]$Path,[string]$Account='',[Secu
     $checks
 }
 
+# ---------- Account test ----------
+# The logon and the closing of the test connection are judged separately. A successful logon goes on only when the close
+# returned 0, 2250 (nothing left to close), 2401 (open files) or 2404 (device in use); the last two mean Windows did not
+# finish the disconnect and are never recorded as success. Any other result, or none, stops before anything is saved.
+function Get-DeployPrinterLogonDecision($Test) {
+    $logon=[int]$Test.LogonCode
+    $cleanup=$null;$class='NOT_ATTEMPTED'
+    if($Test.CleanupAttempted){
+        $cleanup=[int]$Test.CleanupCode
+        $class=switch($cleanup){0{'SUCCESS'}2250{'NO_ACTIVE_CONNECTION'}2401{'ATTENTION/OPEN_FILES'}2404{'ATTENTION/DEVICE_IN_USE'}default{'FAILURE/UNCLASSIFIED'}}
+    }
+    $go=$logon -eq 0 -and $class -cin 'SUCCESS','NO_ACTIVE_CONNECTION','ATTENTION/OPEN_FILES','ATTENTION/DEVICE_IN_USE'
+    [pscustomobject]@{LogonCode=$logon;CleanupCode=$cleanup;CleanupClass=$class;SaveCredential=$go;ContinueSetup=$go}
+}
+function Get-DeployPrinterCleanupError([string]$Server,$Code) {
+    $detail=if($null -eq $Code){'không có mã đóng kết nối'}else{'mã '+[int]$Code+': '+([ComponentModel.Win32Exception]::new([int]$Code)).Message}
+    return ('Đăng nhập thử vào '+$Server+' thành công nhưng Windows không đóng được kết nối thử ('+$detail+'). Chưa lưu gì và chưa kết nối máy in; mật khẩu đã lưu trước đó (nếu có) được giữ nguyên. Thử lại; nếu vẫn lỗi, đăng xuất rồi đăng nhập lại Windows để đóng kết nối đó.')
+}
+
 # ---------- Changes ----------
 function Complete-DeployPrinterSetup([string]$Name,[bool]$A4,[bool]$Default,[bool]$TestPage,[string]$LogPath) {
     $lines=@();$problems=@()
@@ -533,12 +552,18 @@ function Connect-DeploySharedPrinter([string]$Path,[string]$Account,[Security.Se
     $lines=@();$problems=@()
     if($hasPassword){
         if(-not $user){throw 'Nhập tài khoản trên máy chủ in (ví dụ print).'}
-        $code=[int](Test-DeployServerLogon $target.Server $user $Password)
-        Write-DeployWindowsToolsLog $LogPath 'logon-test' @{Server=$target.Server;User=$user;Code=$code}
-        if($code -ne 0){throw (Get-DeployShareLogonError $code)}
+        $decision=Get-DeployPrinterLogonDecision (Test-DeployServerLogon $target.Server $user $Password)
+        # Recorded before anything is saved; a log that cannot be written stops the flow here.
+        Write-DeployWindowsToolsLog $LogPath 'logon-test' @{Server=$target.Server;User=$user;LogonCode=$decision.LogonCode;CleanupCode=$decision.CleanupCode;CleanupClass=$decision.CleanupClass;SaveCredential=$decision.SaveCredential;ContinueSetup=$decision.ContinueSetup}
+        if($decision.LogonCode -ne 0){throw (Get-DeployShareLogonError $decision.LogonCode)}
+        if(-not $decision.SaveCredential){throw (Get-DeployPrinterCleanupError $target.Server $decision.CleanupCode)}
         Save-DeployShareCredential $target.Server $user $Password
         if([string](Get-DeployShareCredentialUser $target.Server) -cne $user){throw 'Windows chưa xác nhận mật khẩu đã lưu.'}
         $lines+=('✓ Đăng nhập '+$target.Server+' bằng '+$user+' thành công; đã lưu mật khẩu vào Credential Manager của '+[Security.Principal.WindowsIdentity]::GetCurrent().Name+'.')
+        # The save is already verified and is not rolled back (the old password cannot be restored). A record that
+        # cannot be written is reported to the user instead of aborting a setup that is partly done.
+        try{Write-DeployWindowsToolsLog $LogPath 'credential-saved' @{Server=$target.Server;User=$user}}
+        catch{$problems+=('Không ghi được nhật ký lưu mật khẩu ('+$_.Exception.GetBaseException().Message+'). Mật khẩu mới đã lưu và được giữ, không hoàn tác; việc kết nối máy in vẫn tiếp tục.')}
     }else{
         $saved=[string](Get-DeployShareCredentialUser $target.Server)
         if(-not $saved){throw ('Chưa có mật khẩu đã lưu cho '+$target.Server+'. Nhập tài khoản có mật khẩu trên máy chủ (ví dụ print, tạo ở Mạng LAN & chia sẻ → Tài khoản chia sẻ LAN). App không kết nối kiểu Guest / không mật khẩu.')}
@@ -565,7 +590,7 @@ function Connect-DeploySharedPrinter([string]$Path,[string]$Account,[Security.Se
             $code=Get-DeployPrinterErrorCode $_
             Write-DeployWindowsToolsLog $LogPath 'connect-failed' @{Path=$target.Path;Code=$code;Error=$_.Exception.GetBaseException().Message;RemoteDriver=$remote;LocalDriver=$hasLocal}
             # Keep what already worked (password, driver) on screen above the failure.
-            throw ((@($lines)+@('✗ '+(Get-DeployPrinterErrorText $code (Get-DeployPrinterContext $remote $hasLocal)))) -join "`n")
+            throw ((@($lines)+@('✗ '+(Get-DeployPrinterErrorText $code (Get-DeployPrinterContext $remote $hasLocal)))+@($problems | ForEach-Object {'✗ '+$_})) -join "`n")
         }
         if(@(Get-Printer -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $target.Path}).Count -ne 1){throw 'Windows chưa xác nhận đã kết nối máy in.'}
         Write-DeployWindowsToolsLog $LogPath 'connected' @{Path=$target.Path}

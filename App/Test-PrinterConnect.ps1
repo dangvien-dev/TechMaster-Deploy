@@ -80,7 +80,7 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     $script:admin=$true;$script:tcp=@{};$script:ping=$true
     $script:drivers=New-Object Collections.ArrayList;[void]$script:drivers.Add('Microsoft Print To PDF')
     $script:ports=New-Object Collections.ArrayList;$script:printers=New-Object Collections.ArrayList
-    $script:pnpExit=0;$script:remoteDriver='';$script:logon=0;$script:creds=@{};$script:connectFailure=$null
+    $script:pnpExit=0;$script:remoteDriver='';$script:logon=0;$script:cleanup=0;$script:creds=@{};$script:connectFailure=$null
     $script:rpc=[pscustomobject]@{Present=$false;Value=$null;Kind=''};$script:build=22631;$script:rpcBackup=Join-Path $temp 'rpc-backup.json';$script:spoolerRestarts=0;$script:spoolerFail=$false
     function Test-DeployPrinterAdmin {$script:admin}
     function Test-DeployTcpPort([string]$HostName,[int]$Port,[int]$TimeoutMs=1500){$key=$HostName+':'+$Port;if($script:tcp.ContainsKey($key)){$script:tcp[$key]}else{$false}}
@@ -103,7 +103,8 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     function Set-DeployPrinterDefaults([string]$Name,[bool]$A4,[bool]$Default,[string]$LogPath){[void]$script:calls.Add('defaults:'+$Name+':'+$A4+':'+$Default);[pscustomobject]@{Message='Đã áp dụng.';Kind='Success'}}
     function Invoke-DeployPrinterTestPage([string]$Name){[void]$script:calls.Add('testpage:'+$Name)}
     function Assert-DeployConnectUser {}
-    function Test-DeployServerLogon([string]$Server,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('logon:'+$Server+':'+$User);Assert ($Password -is [Security.SecureString]) 'The logon test receives the password only as SecureString';$script:logon}
+    # Same shape as the native result: the test connection is only closed after a successful logon.
+    function Test-DeployServerLogon([string]$Server,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('logon:'+$Server+':'+$User);Assert ($Password -is [Security.SecureString]) 'The logon test receives the password only as SecureString';$ok=[int]$script:logon -eq 0;[pscustomobject]@{LogonCode=[int]$script:logon;CleanupAttempted=$ok;CleanupCode=$(if($ok){[int]$script:cleanup}else{0})}}
     function Save-DeployShareCredential([string]$Server,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('save:'+$Server+':'+$User);$script:creds[$Server]=$User}
     function Get-DeployShareCredentialUser([string]$Server){if($script:creds.ContainsKey($Server)){$script:creds[$Server]}else{$null}}
     function Get-DeployRemotePrinterDriver([string]$Server,[string]$Share){if($script:trackRemote){[void]$script:calls.Add('remote:'+$Server)};if($script:remoteFail){throw $script:remoteFail};$script:remoteDriver}
@@ -182,6 +183,79 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     Assert ((Get-DeployPrinterErrorText 1003) -match '0x000003eb' -and (Get-DeployPrinterErrorText 1003) -match 'thư mục driver') '0x000003eb without context still explains the driver cause'
     $script:connectFailure=$null
     Assert (-not ([IO.File]::ReadAllText($log).Contains($secret))) 'The password never reaches the log'
+
+    # ---------- Closing the account test connection ----------
+    # The logon result and the cleanup result stay separate: only 0, 2250, 2401 and 2404 let a successful logon go on.
+    $cleanupLog=Join-Path $temp 'cleanup.jsonl'
+    function Connect-WithResult([int]$Logon,[int]$Cleanup){
+        $script:logon=$Logon;$script:cleanup=$Cleanup;$script:connectFailure=$null;$script:printers.Clear()
+        $script:creds.Clear();$script:creds['KE-TOAN']='tai-khoan-cu'
+        if(Test-Path -LiteralPath $cleanupLog){Remove-Item -LiteralPath $cleanupLog}
+        $from=$script:calls.Count;$result=$null;$failure=''
+        try{$result=Connect-DeploySharedPrinter '\\KE-TOAN\Canon2900' 'print' $password '' '' $false $false $cleanupLog}catch{$failure=$_.Exception.GetBaseException().Message}
+        $events=@([IO.File]::ReadAllLines($cleanupLog) | Where-Object {$_} | ForEach-Object {$_ | ConvertFrom-Json})
+        [pscustomobject]@{Result=$result;Failure=$failure;Calls=(@(Since $from) -join '|');Saved=$script:creds['KE-TOAN'];Test=@($events | Where-Object {$_.Event -eq 'logon-test'});Order=(@($events | ForEach-Object {$_.Event}) -join '|');Text=[IO.File]::ReadAllText($cleanupLog)}
+    }
+    $script:trackRemote=$true
+    $allowed=[ordered]@{0='SUCCESS';2250='NO_ACTIVE_CONNECTION';2401='ATTENTION/OPEN_FILES';2404='ATTENTION/DEVICE_IN_USE'}
+    foreach($pair in $allowed.GetEnumerator()){
+        $cleanupCode=[int]$pair.Key;$run=Connect-WithResult 0 $cleanupCode
+        Assert (-not $run.Failure -and $run.Result.Kind -eq 'Success' -and $run.Saved -ceq 'print' -and $run.Calls -ceq 'logon:KE-TOAN:print|save:KE-TOAN:print|remote:KE-TOAN|connect:\\KE-TOAN\Canon2900') "Cleanup $cleanupCode saves the password and connects the printer ($($run.Calls)) $($run.Failure)"
+        $d=$run.Test[0].Data
+        Assert ($run.Test.Count -eq 1 -and $d.LogonCode -eq 0 -and $null -ne $d.CleanupCode -and $d.CleanupCode -eq $cleanupCode -and $d.CleanupClass -ceq $pair.Value -and $d.SaveCredential -eq $true -and $d.ContinueSetup -eq $true) "The log keeps cleanup code $cleanupCode as $($pair.Value) with both decisions"
+        Assert ($run.Order -cmatch '^share-request\|logon-test\|credential-saved\|.*connected$') "The log follows the real order for cleanup ${cleanupCode}: test, save, connect ($($run.Order))"
+        Assert (-not $run.Text.Contains($secret)) "The password is not logged for cleanup $cleanupCode"
+    }
+    foreach($cleanupCode in 5,999,1205,1206,1208,1219){
+        $run=Connect-WithResult 0 $cleanupCode
+        Assert ($run.Failure -match 'thành công nhưng' -and $run.Failure -match ('mã '+$cleanupCode+':') -and $run.Failure -match 'Chưa lưu' -and $run.Failure -notmatch 'Sai tài khoản|Sai mật khẩu') "Cleanup $cleanupCode is reported as a failed close, not as a failed logon ($($run.Failure))"
+        Assert ($run.Saved -ceq 'tai-khoan-cu' -and $run.Calls -ceq 'logon:KE-TOAN:print') "Cleanup $cleanupCode stops before saving, querying or connecting; the saved account is unchanged ($($run.Calls))"
+        $d=$run.Test[0].Data
+        Assert ($run.Order -ceq 'share-request|logon-test' -and $d.LogonCode -eq 0 -and $d.CleanupCode -eq $cleanupCode -and $d.CleanupClass -ceq 'FAILURE/UNCLASSIFIED' -and $d.SaveCredential -eq $false -and $d.ContinueSetup -eq $false) "Cleanup $cleanupCode is logged as unclassified with its Win32 code ($($run.Order))"
+        Assert (-not $run.Text.Contains($secret)) "The password is not logged for cleanup $cleanupCode"
+    }
+    $run=Connect-WithResult 1326 0
+    Assert ($run.Failure -match 'Sai tài khoản hoặc mật khẩu' -and $run.Saved -ceq 'tai-khoan-cu' -and $run.Calls -ceq 'logon:KE-TOAN:print') "A failed logon saves nothing and keeps the saved account ($($run.Calls))"
+    $d=$run.Test[0].Data
+    Assert ($run.Order -ceq 'share-request|logon-test' -and $d.LogonCode -eq 1326 -and $d.PSObject.Properties['CleanupCode'] -and $null -eq $d.CleanupCode -and $d.CleanupClass -ceq 'NOT_ATTEMPTED' -and $d.SaveCredential -eq $false -and $d.ContinueSetup -eq $false) 'A failed logon is logged with its code and no invented cleanup result'
+    $d=Get-DeployPrinterLogonDecision ([pscustomobject]@{LogonCode=1326;CleanupAttempted=$true;CleanupCode=2250})
+    Assert ($d.CleanupCode -eq 2250 -and $d.CleanupClass -ceq 'NO_ACTIVE_CONNECTION' -and -not $d.SaveCredential -and -not $d.ContinueSetup) 'A benign cleanup never turns a failed logon into success; a cleanup code that was reported is kept'
+    $d=Get-DeployPrinterLogonDecision ([pscustomobject]@{LogonCode=0;CleanupAttempted=$false;CleanupCode=0})
+    Assert (-not $d.SaveCredential -and -not $d.ContinueSetup -and -not (Get-DeployPrinterLogonDecision $null).SaveCredential) 'A missing cleanup result stops the flow'
+    $originalLog=${function:Write-DeployWindowsToolsLog}
+    $script:logon=0;$script:cleanup=0;$script:printers.Clear();$script:creds.Clear();$script:creds['KE-TOAN']='tai-khoan-cu';$before=$script:calls.Count
+    try{
+        function Write-DeployWindowsToolsLog([string]$Path,[string]$Event,$Data){if($Event -eq 'logon-test'){throw 'disk full'}}
+        Throws {Connect-DeploySharedPrinter '\\KE-TOAN\Canon2900' 'print' $password '' '' $false $false $cleanupLog} 'A log that cannot be written is not swallowed' 'disk full'
+    }finally{Set-Item Function:Write-DeployWindowsToolsLog $originalLog}
+    Assert ($script:creds['KE-TOAN'] -ceq 'tai-khoan-cu' -and (@(Since $before) -join '|') -ceq 'logon:KE-TOAN:print') 'Without the record of the decision nothing is saved or connected'
+    # The record of a save that already happened is secondary: Credential Manager was verified, so the save is kept
+    # (no rollback is claimed), setup continues, and the missing record is shown to the user.
+    $script:logon=0;$script:cleanup=0;$script:printers.Clear();$script:creds.Clear();$script:creds['KE-TOAN']='tai-khoan-cu';$before=$script:calls.Count
+    if(Test-Path -LiteralPath $cleanupLog){Remove-Item -LiteralPath $cleanupLog}
+    $result=$null;$failure=''
+    try{
+        function Write-DeployWindowsToolsLog([string]$Path,[string]$Event,$Data){if($Event -eq 'credential-saved'){throw 'disk full'};& $originalLog $Path $Event $Data}
+        try{$result=Connect-DeploySharedPrinter '\\KE-TOAN\Canon2900' 'print' $password '' '' $false $false $cleanupLog}catch{$failure=$_.Exception.GetBaseException().Message}
+    }finally{Set-Item Function:Write-DeployWindowsToolsLog $originalLog}
+    Assert (-not $failure -and $result.Kind -ceq 'Attention') "A failed credential-saved record does not abort setup but is reported as Attention ($failure)"
+    Assert ($result.Message -match 'nhật ký' -and $result.Message -match 'disk full' -and $result.Message -match 'không hoàn tác' -and $result.Message -match 'Đã kết nối') 'The message says the record is missing, why, that the save was kept and that the printer was connected'
+    Assert ($script:creds['KE-TOAN'] -ceq 'print' -and (@(Since $before) -join '|') -ceq 'logon:KE-TOAN:print|save:KE-TOAN:print|remote:KE-TOAN|connect:\\KE-TOAN\Canon2900') 'The verified credential stays and the printer connects'
+    Assert (-not $result.Message.Contains($secret) -and -not [IO.File]::ReadAllText($cleanupLog).Contains($secret)) 'The password is in neither the message nor the log'
+    # Same missing record, but Add-Printer then fails: the final error must carry both the connect failure and the record warning.
+    $script:logon=0;$script:cleanup=0;$script:printers.Clear();$script:creds.Clear();$script:creds['KE-TOAN']='tai-khoan-cu';$before=$script:calls.Count
+    $script:connectFailure=[Exception]::new('Add-Printer failed',[ComponentModel.Win32Exception]::new(1003))
+    if(Test-Path -LiteralPath $cleanupLog){Remove-Item -LiteralPath $cleanupLog}
+    $failure=''
+    try{
+        function Write-DeployWindowsToolsLog([string]$Path,[string]$Event,$Data){if($Event -eq 'credential-saved'){throw 'disk full'};& $originalLog $Path $Event $Data}
+        try{[void](Connect-DeploySharedPrinter '\\KE-TOAN\Canon2900' 'print' $password '' '' $false $false $cleanupLog)}catch{$failure=$_.Exception.GetBaseException().Message}
+    }finally{Set-Item Function:Write-DeployWindowsToolsLog $originalLog;$script:connectFailure=$null}
+    Assert ($failure -match '0x000003eb' -and $failure -match 'Đã lưu mật khẩu|đã lưu mật khẩu') 'A connect failure after a verified save still shows the connect error and the saved password'
+    Assert ($failure -match 'nhật ký' -and $failure -match 'disk full' -and $failure -match 'không hoàn tác') "The same final error warns that the record could not be written and that nothing was rolled back ($failure)"
+    Assert ($script:creds['KE-TOAN'] -ceq 'print') 'The verified credential is not rolled back when the connect fails'
+    Assert (-not $failure.Contains($secret) -and -not [IO.File]::ReadAllText($cleanupLog).Contains($secret)) 'The password is in neither the final error nor the log'
+    $script:cleanup=0;$script:trackRemote=$false;$script:printers.Clear();$script:creds.Clear()
 
     # ---------- RPC compatibility ----------
     $view=Get-DeployPrinterRpcView
