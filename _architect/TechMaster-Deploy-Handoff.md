@@ -11,12 +11,11 @@
 - **B2-02 TCP 445 pre-check ([PR #45](https://github.com/dangvien-dev/TechMaster-Deploy/pull/45)): MERGED**, Founder accepted 06/12/2026. Risk MEDIUM; timeout 3000 ms. Pre-check runs before SMB authentication in the existing background job; failed probe stops before logon/save/shortcut/map. Error 67 after TCP success is described as a missing/unshared share. PrinterConnect and shared error mapping remain unchanged.
 - **B2-02 review/evidence:** Architect round 2/2 PASS for AC03. Pre-merge CI on code-equivalent commit `468684a` passed (run [#47491325258](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47491325258)); Founder confirmed VM scenario B passed on that commit. Other VM scenarios were run on pre-fix code and not repeated; do not claim post-fix VM validation for them.
 - **B2-02 limitations:** VM drive mapping, refused/unresolvable server through the window, and NetBIOS-only TCP 139 were not evidenced. A DNS lookup still running at timeout cannot be cancelled; TCP success does not prove the share exists and TCP failure does not prove the server is off.
-- **Post-merge CI:** push run [#47593725577](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47593725577) on merge commit `faf5072` was **IN PROGRESS** at this handoff update. Verify its final result; do not infer success from the pre-merge run.
+- **Post-merge CI:** run [#47593725577](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47593725577) on merge commit `faf5072` **SUCCESS**; WPF and `sync-index` jobs both succeeded. The WPF job's direct `Build-UpdateIndex -Check` step was skipped because index synchronization ran in the dedicated successful job.
 
 ## NEXT
 
-- Verify post-merge CI run #47593725577 to completion and confirm the applicable index-sync check.
-- Then Founder selects and explicitly authorizes the next Batch 2 work item. Do not infer authorization from B2-02 merge.
+- Founder selects and explicitly authorizes the next Batch 2 work item. Do not infer authorization from B2-02 merge.
 - Backlog only: interactive-user guard fallback when Explorer's owner cannot be read; PrinterConnect forced-overload cleanup result.
 
 ## Governance boundaries
