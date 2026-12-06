@@ -166,10 +166,12 @@ function New-FakeTask([string]$How) {
     }
     $source.Task
 }
-function New-FakeHandle {
+# Lifetime is measured from the probe's own StartTs (the engine's timeline), not from when this fake object happened to be built: on a cold or slow host the
+# fake's own set-up can take tens of ms, which would make a probe look closed before its limit (Founder VM, idle, first run).
+function New-FakeHandle([long]$StartTs) {
     $script:HandleSeq++
-    $handle=[pscustomobject]@{Disposed=$false;Id=$script:HandleSeq;Source=$script:FakeSource;Watch=[Diagnostics.Stopwatch]::StartNew()}
-    Add-Member -InputObject $handle -MemberType ScriptMethod -Name Dispose -Value {$script:DisposeCount[$this.Id]=1+[int]$script:DisposeCount[$this.Id];if($this.Source){[void]$this.Source.TrySetCanceled()};if(-not $this.Disposed){$this.Disposed=$true;$script:Live--;$script:Lifetimes.Add([int]$this.Watch.ElapsedMilliseconds)}}
+    $handle=[pscustomobject]@{Disposed=$false;Id=$script:HandleSeq;Source=$script:FakeSource;StartTs=$StartTs}
+    Add-Member -InputObject $handle -MemberType ScriptMethod -Name Dispose -Value {$script:DisposeCount[$this.Id]=1+[int]$script:DisposeCount[$this.Id];if($this.Source){[void]$this.Source.TrySetCanceled()};if(-not $this.Disposed){$this.Disposed=$true;$script:Live--;$script:Lifetimes.Add([int][math]::Floor(([double]([Diagnostics.Stopwatch]::GetTimestamp()-$this.StartTs))*1000.0/[double][Diagnostics.Stopwatch]::Frequency))}}
     $handle
 }
 function Register-FakeStart([string]$Key) {
@@ -192,14 +194,14 @@ function Start-DeployLanTcpProbe([string]$Address,[int]$Port) {
     $key="$Address`:$Port";Register-FakeStart $key
     $how=if($script:Behavior.ContainsKey($key)){$script:Behavior[$key]}else{'Silent'}
     $task=New-FakeTask $how
-    [pscustomobject]@{Kind='Tcp';Address=$Address;Port=$Port;Task=$task;Handle=(New-FakeHandle);Clock=(New-FakeClock $how $task $startTs);StartTs=$startTs}
+    [pscustomobject]@{Kind='Tcp';Address=$Address;Port=$Port;Task=$task;Handle=(New-FakeHandle $startTs);Clock=(New-FakeClock $how $task $startTs);StartTs=$startTs}
 }
 function Start-DeployLanPingProbe([string]$Address,[int]$TimeoutMs) {
     $startTs=[Diagnostics.Stopwatch]::GetTimestamp()
     $key="ICMP:$Address";Register-FakeStart $key
     $how=if($script:Behavior.ContainsKey($key)){$script:Behavior[$key]}else{'Silent'}
     $task=New-FakeTask $how
-    [pscustomobject]@{Kind='Ping';Address=$Address;Port=0;Task=$task;Handle=(New-FakeHandle);Clock=(New-FakeClock $how $task $startTs);StartTs=$startTs}
+    [pscustomobject]@{Kind='Ping';Address=$Address;Port=0;Task=$task;Handle=(New-FakeHandle $startTs);Clock=(New-FakeClock $how $task $startTs);StartTs=$startTs}
 }
 $lan=Get-DeployLanScanPlan $entry @('192.168.1.20')
 
@@ -249,7 +251,7 @@ Reset-Fakes
 $tiny=Get-DeployLanScanPlan ([pscustomobject]@{Name='Tiny';Address='192.168.1.1';PrefixLength=30}) @('192.168.1.1')
 $timed=Invoke-DeployLanDiscovery $tiny
 $tcpLife=@($script:Lifetimes)
-Assert ($timed.ProbeTimeoutMs -eq 500 -and $script:Lifetimes.Count -eq 5 -and (($script:Lifetimes | Measure-Object -Minimum).Minimum -ge 480) -and (($script:Lifetimes | Measure-Object -Maximum).Maximum -le 500+250)) "With the default limits a silent probe is not closed before 500 ms; its disposal lag is diagnostic only ($(($script:Lifetimes | Measure-Object -Maximum).Maximum) ms longest, sanity bound 750 ms; never used to accept a late response)"
+Assert ($timed.ProbeTimeoutMs -eq 500 -and $script:Lifetimes.Count -eq 5 -and (($script:Lifetimes | Measure-Object -Minimum).Minimum -ge 500) -and (($script:Lifetimes | Measure-Object -Maximum).Maximum -le 500+250)) "With the default limits a silent probe is not closed before 500 ms; its disposal lag is diagnostic only ($(($script:Lifetimes | Measure-Object -Maximum).Maximum) ms longest, sanity bound 750 ms; never used to accept a late response)"
 Reset-Fakes
 $script:Behavior['192.168.1.2:445']='Late520';$script:Behavior['192.168.1.2:9100']='Early300'
 $life=Invoke-DeployLanDiscovery $tiny -UseIcmp $false
