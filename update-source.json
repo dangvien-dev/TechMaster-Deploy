@@ -158,8 +158,8 @@
                   {
                       "path":  "App/Invoke-TimingStability.ps1",
                       "mode":  "100644",
-                      "size":  6532,
-                      "sha":  "308b31c062c193e77a9fab5263e0c6a00f385415"
+                      "size":  10785,
+                      "sha":  "2fbb6b6b26a9b5e1ece415ffb6aee59706c7ae5b"
                   },
                   {
                       "path":  "App/LanAccounts.Core.ps1",
@@ -580,6 +580,12 @@
                       "mode":  "100644",
                       "size":  2557,
                       "sha":  "4838c153d6b56929d6a3e5f30b199adc22c0d2e0"
+                  },
+                  {
+                      "path":  "App/Test-TimingStability.ps1",
+                      "mode":  "100644",
+                      "size":  9854,
+                      "sha":  "c802a8eaac540e5b4c561ae6ab2a9e305ead52f2"
                   },
                   {
                       "path":  "App/Test-UltraInstall.ps1",

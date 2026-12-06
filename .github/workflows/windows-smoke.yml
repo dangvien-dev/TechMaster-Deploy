@@ -167,6 +167,11 @@ jobs:
         run: |
           & App/Test-LanDiscovery.ps1
 
+      - name: App/Test-TimingStability.ps1 (negative paths of the repeat runner)
+        shell: powershell
+        run: |
+          & App/Test-TimingStability.ps1
+
       - name: App/Invoke-TimingStability.ps1 (3 repeats of Test-LanDiscovery, no load)
         shell: powershell
         run: |
