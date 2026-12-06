@@ -1,6 +1,6 @@
 # TechMaster Deploy — Operating Rules
 
-**Authority:** This file at repository root is the single authoritative source of current operating rules for all AI agents and contributors. Updated 04/12/2026 under FOUNDER-DECISION-PROCESS-RESET-01 and Founder approval of Batch Execution Protocol v1.0. Revised 07/12/2026 in PR #60 (scope-lock, evidence-classification and rollback hardening); Founder approval of that revision is recorded by its authorized merge. If another governance, bootstrap, skill, Project Source or historical document conflicts with this file, follow this file and report the conflict; do not revive superseded instructions.
+**Authority:** This file at repository root is the single authoritative source of current operating rules for all AI agents and contributors. Updated 04/12/2026 under FOUNDER-DECISION-PROCESS-RESET-01 and Founder approval of Batch Execution Protocol v1.0. Revised 07/12/2026 in PR #60; this revision takes effect only after explicit Founder approval and authorized merge. If another governance, bootstrap, skill, Project Source or historical document conflicts with this file, follow this file and report the conflict; do not revive superseded instructions.
 
 Current work state and NEXT are recorded only in [`_architect/TechMaster-Deploy-Handoff.md`](_architect/TechMaster-Deploy-Handoff.md). That handoff is a one-page status note, not a second rulebook. Read both files directly from GitHub at the current branch/main before starting work.
 
