@@ -42,7 +42,7 @@ The handoff is a concise status note, not a rulebook or an evidence archive. Kee
 
 Use the risk classification and minimum evidence in `CLAUDE.md`; do not create a project-wide gate.
 
-For each work item, make sure the brief is proportionate and contains:
+For each work item, make sure the brief is proportionate and contains the `CLAUDE.md` §10.1 fields, in particular:
 - Desired outcome and user/system impact.
 - Exact baseline commit SHA.
 - File allowlist plus frozen/protected paths and components.
@@ -50,8 +50,9 @@ For each work item, make sure the brief is proportionate and contains:
 - Risk level and reason.
 - Measurable acceptance criteria.
 - Relevant validation evidence and stop conditions.
+- For mutating flows: rollback trigger, resource ownership, drift check and safe-stop behavior.
 
-Freeze scope and acceptance criteria before implementation. Review the actual diff against that contract. If implementation needs a scope, risk, baseline, allowlist, protected-component or validation change, stop and obtain Founder approval. A changed baseline must be reconciled explicitly; do not silently rebase the acceptance contract.
+Freeze scope and acceptance criteria before implementation. Review the actual diff against that contract. If implementation needs a scope, risk, baseline, allowlist, protected-component or validation change, stop and obtain Founder approval. Assess baseline drift by path intersection as defined in `CLAUDE.md` §10.1; when it intersects the allowlist, frozen paths or dependent assumptions, reconcile explicitly and do not silently rebase the acceptance contract.
 
 Architect review is risk-based. Do not demand an Architect review for LOW-risk documentation when `CLAUDE.md` permits Founder acceptance. Do not add an audit phase, sign-off or artifact merely because it existed in an older workflow.
 
@@ -76,10 +77,7 @@ For operations that mutate files, Registry, credentials, network mappings, servi
 - Snapshot existence, values, types and relevant metadata before mutation.
 - Define when the operation is truly successful, including mandatory cleanup.
 - On partial failure, restore the original state only when restoration is still safe. Do not assume deleting newly written data reverses an overwrite.
-- Track ownership of each resource created or modified by the current transaction. Rollback may remove resources created by that transaction, but must not delete pre-existing resources or overwrite legitimate external changes made after the transaction's snapshot.
-- Before restoring a prior value, compare the current resource state with the state last written by this transaction. If drift or an intervening external change is detected and safe ownership cannot be established, stop automatic rollback for that resource, preserve it, and report the conflict for manual resolution.
-- Define the rollback trigger, ownership rule, drift check and safe-stop behavior in the Work Item Brief for mutating flows.
-- Report rollback as complete, partial or failed. Preserve both the primary error and rollback/cleanup errors.
+- Apply the rollback invariants in `CLAUDE.md` §7 (ownership, best-effort compare-then-restore drift check, fail-closed/escalate for security resources, per-resource outcomes) and review the brief and the implementation against them. Do not restate them here.
 - Keep passwords, tokens and other secrets out of logs and evidence.
 - Require backup/rollback and least-privilege behavior proportionate to the operation.
 
@@ -95,22 +93,9 @@ Before attributing a failure to the product:
 
 ## 8. Evidence and claims
 
-Use the evidence levels below precisely. In every material review finding/conclusion, classify the claim as one of `SOURCE_VERIFIED`, `EXECUTION_VERIFIED`, `REPORTED` or `UNVERIFIED`; include the evidence layer and exact SHA where applicable:
+Classify every material review finding/conclusion with the labels and evidence layers defined once in `CLAUDE.md` §10.3 (`SOURCE_VERIFIED`, `EXECUTION_VERIFIED`, `REPORTED`, `UNVERIFIED`; layers `STATIC_SOURCE`, `MOCK/UNIT`, `CI/INTEGRATION`, `WINDOWS_VM`, `REAL_MACHINE`). Do not restate or redefine them here. Include the evidence layer and exact SHA where applicable.
 
-- `SOURCE_VERIFIED`: Architect directly inspected the source/diff/configuration/metadata at the cited revision.
-- `EXECUTION_VERIFIED`: Architect directly observed the command or test execute and captured its result on the stated environment/revision.
-- `REPORTED`: Lead Developer, Founder, CI summary or another actor reports the result, but the Architect has not independently verified the underlying execution/evidence.
-- `UNVERIFIED`: no sufficient evidence is available, the evidence is incomplete, or the claim cannot be tied to the relevant revision/environment.
-
-Evidence layers describe what was exercised; they do not by themselves establish the evidence classification:
-
-- **Static/source:** direct inspection of source, diff, configuration or metadata.
-- **Unit/mock:** isolated tests or mocked boundaries.
-- **CI/integration:** workflow execution on a named commit and environment.
-- **VM:** controlled Windows runtime evidence.
-- **Field/real machine:** observed behavior on the target class of real machine.
-
-Higher-level claims require the corresponding evidence. Mock tests do not prove Windows API, Credential Manager, Registry or WPF runtime behavior on a real machine. CI proves only the steps that actually ran. A green CI run or mock test cannot replace Windows VM/snapshot or real-machine execution for acceptance criteria involving system state, network behavior, printers, drivers or other Windows runtime effects. Record exact SHA, command/workflow, environment, result and log location where relevant. Keep `REPORTED` distinct from `EXECUTION_VERIFIED`; do not upgrade a claim merely because its report is detailed.
+Higher-level claims require the corresponding evidence. Mock tests do not prove Windows API, Credential Manager, Registry or WPF runtime behavior on a real machine. CI proves only the steps that actually ran and never replaces Windows VM/real-machine execution for Windows runtime effects (see `CLAUDE.md` §10.3). Record exact SHA, command/workflow, environment, result and log location where relevant. Keep `REPORTED` distinct from `EXECUTION_VERIFIED`; do not upgrade a claim merely because its report is detailed.
 
 For any Founder-run Windows verification, follow the single-block, transcript, exit-code, impact and handoff requirements in `CLAUDE.md`. Do not ask for manual multi-step evidence assembly.
 
