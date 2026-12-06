@@ -122,6 +122,7 @@ function New-DeployPrinterConnectWindow($Owner=$null,[ValidateSet('Ip','Share')]
     $window.FindName('Subtitle').Text=if($Mode -eq 'Ip'){'Máy in / photocopy có cổng LAN: tạo cổng Standard TCP/IP, cài driver từ kho và thêm hàng đợi cho cả máy này.'}else{'Lưu cho tài khoản Windows '+[Security.Principal.WindowsIdentity]::GetCurrent().Name+': tài khoản có mật khẩu, driver cài sẵn bằng quyền Administrator, không tắt bảo mật in.'}
     foreach($name in 'IpCard','ShareCard','RpcCard'){$window.FindName($name).Visibility='Collapsed'}
     if($Mode -eq 'Ip'){$window.FindName('IpCard').Visibility='Visible'}else{$window.FindName('ShareCard').Visibility='Visible';$window.FindName('RpcCard').Visibility='Visible'}
+    if($Mode -eq 'Ip'){$window.FindName('DriverHint').Text='Chọn driver đã đăng ký trong Print Spooler của máy này. Thêm máy in theo IP không cài hay cập nhật driver: nếu model chưa có trong danh sách, cài driver trước rồi mở lại.'}
     $window.FindName('Apply').Content=if($Mode -eq 'Ip'){'Thêm máy in'}else{'Kết nối máy in'}
     $window.FindName('Account').Text='print'
     $window.FindName('RpcEnable').IsEnabled=$false;$window.FindName('RpcUndo').IsEnabled=$false
