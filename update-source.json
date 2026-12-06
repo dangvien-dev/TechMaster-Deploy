@@ -314,8 +314,8 @@
                   {
                       "path":  "App/PrinterConnect.Core.ps1",
                       "mode":  "100644",
-                      "size":  49224,
-                      "sha":  "509efbae08eb4783410a56fb860bf32426a358f8"
+                      "size":  49266,
+                      "sha":  "0ce50a85bcd0e13ac6d9228671a2dcf40f0840a4"
                   },
                   {
                       "path":  "App/PrinterConnect.UI.ps1",
@@ -506,8 +506,8 @@
                   {
                       "path":  "App/Test-PrinterConnect.ps1",
                       "mode":  "100644",
-                      "size":  37953,
-                      "sha":  "b4fd26cdb0487142bf26da5b93228d0bb8cf642a"
+                      "size":  39616,
+                      "sha":  "b0c98dff6b3f9d04f01bd6a49742d824afa51a0f"
                   },
                   {
                       "path":  "App/Test-PrinterConnectWpf.ps1",

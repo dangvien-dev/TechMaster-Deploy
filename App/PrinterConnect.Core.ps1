@@ -590,7 +590,7 @@ function Connect-DeploySharedPrinter([string]$Path,[string]$Account,[Security.Se
             $code=Get-DeployPrinterErrorCode $_
             Write-DeployWindowsToolsLog $LogPath 'connect-failed' @{Path=$target.Path;Code=$code;Error=$_.Exception.GetBaseException().Message;RemoteDriver=$remote;LocalDriver=$hasLocal}
             # Keep what already worked (password, driver) on screen above the failure.
-            throw ((@($lines)+@('✗ '+(Get-DeployPrinterErrorText $code (Get-DeployPrinterContext $remote $hasLocal)))) -join "`n")
+            throw ((@($lines)+@('✗ '+(Get-DeployPrinterErrorText $code (Get-DeployPrinterContext $remote $hasLocal)))+@($problems | ForEach-Object {'✗ '+$_})) -join "`n")
         }
         if(@(Get-Printer -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $target.Path}).Count -ne 1){throw 'Windows chưa xác nhận đã kết nối máy in.'}
         Write-DeployWindowsToolsLog $LogPath 'connected' @{Path=$target.Path}
