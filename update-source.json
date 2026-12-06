@@ -156,6 +156,12 @@
                       "sha":  "7eb463ae3bd84ad9fbe043e252727ded53ebda72"
                   },
                   {
+                      "path":  "App/Invoke-TimingStability.ps1",
+                      "mode":  "100644",
+                      "size":  10785,
+                      "sha":  "2fbb6b6b26a9b5e1ece415ffb6aee59706c7ae5b"
+                  },
+                  {
                       "path":  "App/LanAccounts.Core.ps1",
                       "mode":  "100644",
                       "size":  12283,
@@ -494,8 +500,8 @@
                   {
                       "path":  "App/Test-LanDiscovery.ps1",
                       "mode":  "100644",
-                      "size":  52949,
-                      "sha":  "a9f6f2416e6e9fd48a56bf59d49e07be2ad5c260"
+                      "size":  56773,
+                      "sha":  "d4ed540c12325d974f5a1110f8f43761909d9864"
                   },
                   {
                       "path":  "App/Test-LanDiscoveryWpf.ps1",
@@ -574,6 +580,12 @@
                       "mode":  "100644",
                       "size":  2557,
                       "sha":  "4838c153d6b56929d6a3e5f30b199adc22c0d2e0"
+                  },
+                  {
+                      "path":  "App/Test-TimingStability.ps1",
+                      "mode":  "100644",
+                      "size":  9854,
+                      "sha":  "c802a8eaac540e5b4c561ae6ab2a9e305ead52f2"
                   },
                   {
                       "path":  "App/Test-UltraInstall.ps1",
