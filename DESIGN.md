@@ -21,6 +21,7 @@
 - **Nút**: bo `8` (template chung, tự áp cho mọi `Button` không có template riêng).
 - **Ô nhập** (TextBox, PasswordBox, ComboBox): bọc trong `Border Tag="RoundedClip" CornerRadius="8" BorderBrush="#C7D5E5" BorderThickness="1" Background="White"`. Không đặt viền trên chính ô nhập (`BorderThickness="0"`).
 - **CheckBox**: ô vuông bo `5`, tích màu `#214674`, chữ cách ô `8` (template chung, tự áp). Không tự vẽ CheckBox riêng; style riêng của cửa sổ chỉ nên đặt `Margin`.
+- **Thanh cuộn** (`ScrollBar` của mọi `ScrollViewer`, `TextBox` nhiều dòng, `DataGrid`, `ListBox`): template chung của `Initialize-DeployScrollBars`, tự áp cho mọi cửa sổ mở bằng `Import-DeployWindow`. Dày `10` (rộng khi dọc, cao khi ngang), không có nút mũi tên, rãnh trong suốt; con trượt là viên thuốc bo `4` cách mép `1`, nền `#C7D5E5`, khi trỏ chuột `#94A3B8`, khi kéo `#526880`. Vẫn cuộn bằng con lăn, kéo con trượt và bấm vào rãnh để nhảy một trang. Không tự vẽ ScrollBar riêng; ngoại lệ có chủ đích duy nhất là danh sách điều hướng nền tối `Navigation` của `MainWindow.xml` (con trượt sáng trên nền tối), được liệt kê đích danh trong `Test-DesignRules.ps1`.
 - **Thẻ**: bo `12`. **Thông báo** (`Border Tag="Notice"`): theo `Set-DeployNotice`.
 
 ## Chiều cao và căn hàng
