@@ -123,7 +123,13 @@ B2-01 exposed several reusable review lessons:
 
 These are lessons, not blanket requirements. Apply only where the current design and risk make them relevant.
 
-## 11. Technical references
+## 11. B2-02 lessons to apply when relevant
+
+- **Test the criterion, not the current output:** comparing a message to the helper that already produces it can lock in a defect. Assert what the acceptance criterion requires to be present and to be absent.
+- **Read the real message, not only the code:** a correct Win32 code (for example 67) can still carry wording that contradicts the criterion, such as blaming a server that has just answered on TCP 445.
+- **Keep the criteria reachable:** put the frozen acceptance criteria in the PR description so evidence can be mapped to each one in a later session.
+
+## 12. Technical references
 
 Follow the repository's current technical and release requirements:
 - `DESIGN.md` for UI and system-safety constraints.

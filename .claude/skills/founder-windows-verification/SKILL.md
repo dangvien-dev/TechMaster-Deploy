@@ -94,3 +94,5 @@ Khung dùng lại (điền các chỗ `<...>`, thân block đặt ở giữa):
 5. **Đọc toàn bộ output và mọi file log liên quan** (không chỉ file mới nhất) rồi mới kết luận. Phân biệt rõ lỗi sản phẩm, lỗi của block và thiếu điều kiện.
 6. **Công khai mọi sai lệch** so với kế hoạch đã duyệt (đổi ổ đĩa đích, bước không chạy đúng thiết kế, check của block sai) trong báo cáo, kèm lý do.
 7. Môi trường cloud không có Windows PowerShell 5.1 hoặc WPF: theo `CLAUDE.md` mục 4, không dừng và không ghi UNVERIFIED chỉ vì thế; đưa block cho Founder.
+8. **Chấm theo hành vi, không khoá vào giá trị gõ tay.** Không lọc kết quả bằng đúng một IP, tên máy hay đường dẫn mà Founder phải tự nhập; xét theo sự kiện trong log (ví dụ cổng không mở và không thử đăng nhập). Chạy thử thêm nhánh Founder nhập giá trị khác nhưng vẫn đúng ý kịch bản.
+9. **Chấm cả nội dung thông báo.** Kịch bản có tiêu chí về lời báo thì kiểm câu người dùng thấy (phải có / không được có), không chỉ mã lỗi.
