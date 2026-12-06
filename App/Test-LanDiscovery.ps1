@@ -28,6 +28,33 @@ try{
     Assert ((Get-DeployLanProbeOutcome $ping) -in 'Reply','NoReply') 'A real ping ends in Reply or NoReply and never throws'
     Close-DeployLanProbe $ping
 }finally{$listener.Stop()}
+# Real pending connect, no outside traffic: a loopback listener with a backlog of 1 that never accepts. Once its queue is full, further connects stay pending.
+$pend=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0);$pend.Start(1);$pendPort=$pend.LocalEndpoint.Port
+$fillers=New-Object Collections.Generic.List[object]
+try{
+    $stuck=$false
+    for($f=0;$f -lt 10 -and -not $stuck;$f++){
+        $fc=New-Object Net.Sockets.TcpClient;$ft=$fc.ConnectAsync([Net.IPAddress]::Loopback,$pendPort);$fillers.Add($fc)
+        Start-Sleep -Milliseconds 150
+        if(-not $ft.IsCompleted){$stuck=$true;$fillers.Remove($fc);$fc.Dispose()}
+    }
+    Assert $stuck 'Setup: a loopback listener with a full backlog leaves a real connect pending'
+    $run=[pscustomobject]@{ProbeTimeoutMs=150;MaxConcurrency=16;OverallTimeoutMs=45000;Token=[Threading.CancellationToken]::None;State=[hashtable]::Synchronized(@{});Watch=[Diagnostics.Stopwatch]::StartNew();Detected=(New-Object 'Collections.Generic.HashSet[string]');Stats=[pscustomobject]@{ProbesStarted=0;ProbesCompleted=0;ProbesAbandoned=0;MaxConcurrent=0}}
+    $b=Invoke-DeployLanProbeBatch @([pscustomobject]@{Kind='Tcp';Address='127.0.0.1';Port=$pendPort}) $run 'Tcp'
+    $r=$b.Results[0]
+    Assert ($r.Outcome -ceq 'TimedOut' -and $null -eq $r.CompletedMs -and $r.DisposeMs -ge 150 -and $run.Detected.Count -eq 0 -and $run.Stats.ProbesCompleted -eq 1) "Real pending TCP connect (limit 150 ms): timed out, not an open port, handle closed at $([math]::Round($r.DisposeMs,1)) ms"
+    # Cancelling a real pending connect: the scan stops at once and the operation is aborted (the task settles) instead of being left behind.
+    $cts=New-Object Threading.CancellationTokenSource
+    $probeBox=@{}
+    $watchCancel=[Diagnostics.Stopwatch]::StartNew()
+    $run2=[pscustomobject]@{ProbeTimeoutMs=500;MaxConcurrency=16;OverallTimeoutMs=45000;Token=$cts.Token;State=[hashtable]::Synchronized(@{});Watch=[Diagnostics.Stopwatch]::StartNew();Detected=(New-Object 'Collections.Generic.HashSet[string]');Stats=[pscustomobject]@{ProbesStarted=0;ProbesCompleted=0;ProbesAbandoned=0;MaxConcurrent=0}}
+    $realStart=(Get-Item Function:Start-DeployLanTcpProbe).ScriptBlock
+    function Start-DeployLanTcpProbe([string]$Address,[int]$Port) {$p=& $realStart $Address $Port;$script:LastRealProbe=$p;$cts.CancelAfter(60);$p}
+    $b2=Invoke-DeployLanProbeBatch @([pscustomobject]@{Kind='Tcp';Address='127.0.0.1';Port=$pendPort}) $run2 'Tcp'
+    try{$settled=$script:LastRealProbe.Task.Wait(1000)}catch{$settled=$script:LastRealProbe.Task.IsCompleted}
+    Assert ($b2.Status -ceq 'Cancelled' -and $run2.Stats.ProbesAbandoned -eq 1 -and $b2.Results.Count -eq 0 -and $settled -eq $true -and $watchCancel.ElapsedMilliseconds -lt 400) 'Real pending TCP connect cancelled by the user: scan ends as Cancelled, the probe is abandoned (not an answer) and the pending operation is aborted and settles'
+    Set-Item Function:Start-DeployLanTcpProbe $realStart
+}catch{throw}finally{foreach($fc in $fillers){try{$fc.Dispose()}catch{}};$pend.Stop()}
 
 # ---- AC02: subnet arithmetic ----
 $s=Get-DeployLanSubnet '192.168.1.20' 24

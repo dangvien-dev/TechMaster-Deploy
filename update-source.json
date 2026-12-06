@@ -494,8 +494,8 @@
                   {
                       "path":  "App/Test-LanDiscovery.ps1",
                       "mode":  "100644",
-                      "size":  48909,
-                      "sha":  "d4f604f24a5705338ef1dbfeac605e38dc6a627a"
+                      "size":  51971,
+                      "sha":  "f66cf324c13ca3437c265836a3c7ae1c8520c237"
                   },
                   {
                       "path":  "App/Test-LanDiscoveryWpf.ps1",
