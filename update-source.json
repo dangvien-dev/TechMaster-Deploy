@@ -338,14 +338,14 @@
                   {
                       "path":  "App/PrinterConnect.Core.ps1",
                       "mode":  "100644",
-                      "size":  53925,
-                      "sha":  "0d306a8e856e557b5032916072720885349de152"
+                      "size":  55355,
+                      "sha":  "3222e44fd1c76f50436c53d4ce166b8614ff1a2d"
                   },
                   {
                       "path":  "App/PrinterConnect.UI.ps1",
                       "mode":  "100644",
-                      "size":  11837,
-                      "sha":  "a8a496702e51049e3f40e01d4250fbbbbd5edb95"
+                      "size":  12489,
+                      "sha":  "7cecb0c6f3d75f282da8539f94054e651003aaf1"
                   },
                   {
                       "path":  "App/PrinterConnectWindow.xml",
@@ -542,14 +542,14 @@
                   {
                       "path":  "App/Test-PrinterConnect.ps1",
                       "mode":  "100644",
-                      "size":  59091,
-                      "sha":  "e45c15fc008e8b2c47828c7e72dce13478c11b2e"
+                      "size":  64432,
+                      "sha":  "cac144c3f9a2f22b08cd5c7b105410fc8f4ba3c4"
                   },
                   {
                       "path":  "App/Test-PrinterConnectWpf.ps1",
                       "mode":  "100644",
-                      "size":  14817,
-                      "sha":  "b6bdce122ca8d137238eda09b71f8de64c7dc74e"
+                      "size":  15984,
+                      "sha":  "8bf2e61851ed6a7ea0232d6cd4c4fadd345b212f"
                   },
                   {
                       "path":  "App/Test-PublicUpdate.ps1",
