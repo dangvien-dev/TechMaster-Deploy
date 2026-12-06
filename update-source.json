@@ -218,8 +218,8 @@
                   {
                       "path":  "App/LanDiscoveryWindow.xml",
                       "mode":  "100644",
-                      "size":  4242,
-                      "sha":  "15e7fb8e7d028d66568081273ae2d223f82777c0"
+                      "size":  4288,
+                      "sha":  "7f4897802c68c66d77e6e24447a47c83c09e70cf"
                   },
                   {
                       "path":  "App/LanShare.Core.ps1",

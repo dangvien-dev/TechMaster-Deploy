@@ -3,7 +3,7 @@
  <Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style>
  <Style TargetType="ComboBox"><Setter Property="Padding" Value="10,8"/><Setter Property="MinHeight" Value="36"/></Style>
  <Style x:Key="Card" TargetType="Border"><Setter Property="Background" Value="White"/><Setter Property="CornerRadius" Value="12"/><Setter Property="BorderBrush" Value="#DFE7F1"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="18"/><Setter Property="Margin" Value="0,0,0,14"/></Style>
- <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#526880"/><Setter Property="Margin" Value="0,0,0,4"/></Style>
+ <Style x:Key="Label" TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#526880"/><Setter Property="Margin" Value="0,0,0,4"/></Style>
 </Window.Resources>
 <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
 <Border Background="#10223F" Padding="24,20"><StackPanel><TextBlock Text="Khám phá mạng LAN" FontSize="24" FontWeight="SemiBold" Foreground="White"/><TextBlock Foreground="#BED2E9" Margin="0,8,0,0" Text="Chỉ đọc: tìm máy có dịch vụ SMB (TCP 445) và dấu hiệu máy in (TCP 9100 / 515 / 631) trong mạng con của đúng card mạng bạn chọn. Không đăng nhập, không lưu mật khẩu, không đổi cài đặt."/></StackPanel></Border>
