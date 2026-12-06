@@ -229,6 +229,19 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
         Throws {Connect-DeploySharedPrinter '\\KE-TOAN\Canon2900' 'print' $password '' '' $false $false $cleanupLog} 'A log that cannot be written is not swallowed' 'disk full'
     }finally{Set-Item Function:Write-DeployWindowsToolsLog $originalLog}
     Assert ($script:creds['KE-TOAN'] -ceq 'tai-khoan-cu' -and (@(Since $before) -join '|') -ceq 'logon:KE-TOAN:print') 'Without the record of the decision nothing is saved or connected'
+    # The record of a save that already happened is secondary: Credential Manager was verified, so the save is kept
+    # (no rollback is claimed), setup continues, and the missing record is shown to the user.
+    $script:logon=0;$script:cleanup=0;$script:printers.Clear();$script:creds.Clear();$script:creds['KE-TOAN']='tai-khoan-cu';$before=$script:calls.Count
+    if(Test-Path -LiteralPath $cleanupLog){Remove-Item -LiteralPath $cleanupLog}
+    $result=$null;$failure=''
+    try{
+        function Write-DeployWindowsToolsLog([string]$Path,[string]$Event,$Data){if($Event -eq 'credential-saved'){throw 'disk full'};& $originalLog $Path $Event $Data}
+        try{$result=Connect-DeploySharedPrinter '\\KE-TOAN\Canon2900' 'print' $password '' '' $false $false $cleanupLog}catch{$failure=$_.Exception.GetBaseException().Message}
+    }finally{Set-Item Function:Write-DeployWindowsToolsLog $originalLog}
+    Assert (-not $failure -and $result.Kind -ceq 'Attention') "A failed credential-saved record does not abort setup but is reported as Attention ($failure)"
+    Assert ($result.Message -match 'nhật ký' -and $result.Message -match 'disk full' -and $result.Message -match 'không hoàn tác' -and $result.Message -match 'Đã kết nối') 'The message says the record is missing, why, that the save was kept and that the printer was connected'
+    Assert ($script:creds['KE-TOAN'] -ceq 'print' -and (@(Since $before) -join '|') -ceq 'logon:KE-TOAN:print|save:KE-TOAN:print|remote:KE-TOAN|connect:\\KE-TOAN\Canon2900') 'The verified credential stays and the printer connects'
+    Assert (-not $result.Message.Contains($secret) -and -not [IO.File]::ReadAllText($cleanupLog).Contains($secret)) 'The password is in neither the message nor the log'
     $script:cleanup=0;$script:trackRemote=$false;$script:printers.Clear();$script:creds.Clear()
 
     # ---------- RPC compatibility ----------

@@ -559,8 +559,11 @@ function Connect-DeploySharedPrinter([string]$Path,[string]$Account,[Security.Se
         if(-not $decision.SaveCredential){throw (Get-DeployPrinterCleanupError $target.Server $decision.CleanupCode)}
         Save-DeployShareCredential $target.Server $user $Password
         if([string](Get-DeployShareCredentialUser $target.Server) -cne $user){throw 'Windows chưa xác nhận mật khẩu đã lưu.'}
-        Write-DeployWindowsToolsLog $LogPath 'credential-saved' @{Server=$target.Server;User=$user}
         $lines+=('✓ Đăng nhập '+$target.Server+' bằng '+$user+' thành công; đã lưu mật khẩu vào Credential Manager của '+[Security.Principal.WindowsIdentity]::GetCurrent().Name+'.')
+        # The save is already verified and is not rolled back (the old password cannot be restored). A record that
+        # cannot be written is reported to the user instead of aborting a setup that is partly done.
+        try{Write-DeployWindowsToolsLog $LogPath 'credential-saved' @{Server=$target.Server;User=$user}}
+        catch{$problems+=('Không ghi được nhật ký lưu mật khẩu ('+$_.Exception.GetBaseException().Message+'). Mật khẩu mới đã lưu và được giữ, không hoàn tác; việc kết nối máy in vẫn tiếp tục.')}
     }else{
         $saved=[string](Get-DeployShareCredentialUser $target.Server)
         if(-not $saved){throw ('Chưa có mật khẩu đã lưu cho '+$target.Server+'. Nhập tài khoản có mật khẩu trên máy chủ (ví dụ print, tạo ở Mạng LAN & chia sẻ → Tài khoản chia sẻ LAN). App không kết nối kiểu Guest / không mật khẩu.')}

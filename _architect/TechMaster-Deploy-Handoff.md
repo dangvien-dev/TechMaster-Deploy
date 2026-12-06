@@ -22,6 +22,7 @@
 - **Known effect (force=true, Founder-accepted):** with `\\server\IPC$` opened beforehand in the same elevated session, the account test closed it (present before, absent after, cleanup `0`). No mapped-drive/open-file case was tested; Explorer drives live in another logon session.
 - **Not verified (AC09 partial):** native cleanup `2250`, `2401`, `2404` and unclassified codes were not observed; those branches are mock only.
 - **Scenario D (Check connection regression):** Founder confirmed PASS on the VM (behaves as before); reported by Founder, no log captured.
+- **Review R1-01 (round 1) fixed:** a failed `credential-saved` log write after a verified save no longer aborts setup. The saved password is kept (no rollback is claimed, the old one cannot be restored), setup continues, and the result is `Attention` with a visible line naming the missing record. A failed `logon-test` write still stops before any save. Test added (PrinterConnect now 165 assertions, PASS); round 2 pending.
 - **Founder decision (06/12/2026):** keep the forced disconnect (`force=true`, unchanged behavior). Microsoft documents `ERROR_OPEN_FILES` (2401) only for `fForce=FALSE`, so 2401 is not expected natively; its policy branch stays and is covered by mock tests only.
 
 ## NEXT
