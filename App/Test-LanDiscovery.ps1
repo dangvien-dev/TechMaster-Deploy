@@ -1,5 +1,18 @@
 ﻿# B01 LAN discovery core: interfaces, subnet maths, scan plan and bounds, SMB / printer indicators, ICMP independence, probe timeout,
 # concurrency, overall deadline, cancellation and the absence of excluded side effects. Probes are mocked except the loopback checks at the start.
+# ---- Timing policy (Issue #56) ----
+# Two kinds of timing checks, kept apart on purpose:
+#  [B] BOUNDARY LOGIC: whether a response is on time (before / exactly at / after the deadline). The oracle is an injected, exact completion time
+#      (fake probes 'At:N' and LanProbeClock.CompletedAt), never a real timer, so the verdict cannot depend on CPU load or the OS timer.
+#  [I] SCHEDULER INTEGRATION: real timers, real sockets, real elapsed time. They show that the scheduler cancels, closes and stops, within a tolerance
+#      taken from measurement. A real timer is never the oracle for [B].
+# Measured on the development machine (Windows 11, PS 5.1, 16 logical cores), idle / one busy process per core:
+#   cancel request -> scan returns (60 probes pending, 30 runs): max 47.9 ms / 142.8 ms        -> bound 400 ms (= the probe timeout: not waiting for the probes)
+#   overall deadline 300 ms -> scan stops (20 runs): lag max 22.9 ms / 44.3 ms                  -> bound +150 ms; start-after-deadline margin 40 ms (below the loaded max, watched by the repeat runs)
+#   handle disposal lag over the 500 ms limit (48 silent probes): max 5.7 ms idle                -> reported, not asserted tightly
+#   Windows timers (Task.Delay) on the Founder VM fired up to ~10 ms EARLY (3 of 6 runs of an earlier 22 ms threshold failed); one system tick is 15.6 ms
+#                                                                                                 -> a real-timer delay is "certainly late" only with a >= 20 ms margin: 40 ms vs a 20 ms limit, 60 ms vs a 25 ms limit
+# Run the timing groups repeatedly and under load with App\Invoke-TimingStability.ps1 (see the handoff for the exact commands).
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'LanDiscovery.Core.ps1')
 $checks=0
@@ -10,7 +23,7 @@ Assert ($limits.MaxTargets -eq 256 -and $limits.MaxConcurrency -eq 16 -and $limi
 $ports=@(Get-DeployLanServicePorts)
 Assert (($ports | ForEach-Object {$_.Port}) -join ',' -ceq '445,9100,515,631' -and @($ports | Where-Object {$_.Port -eq 445})[0].Indicator -ceq 'SMB' -and @($ports | Where-Object {$_.Port -eq 9100})[0].Indicator -ceq 'PrinterRaw' -and @($ports | Where-Object {$_.Port -eq 515})[0].Indicator -ceq 'PrinterLpr' -and @($ports | Where-Object {$_.Port -eq 631})[0].Indicator -ceq 'PrinterIpp') 'Only TCP 445, 9100, 515 and 631 are tested, as SMB, RAW, LPR and IPP indicators'
 
-# ---- Real sockets on loopback: the probe functions themselves, no mock ----
+# ---- [I] Real sockets on loopback: the probe functions themselves, no mock ----
 $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0);$listener.Start();$openPort=$listener.LocalEndpoint.Port
 $closed=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0);$closed.Start();$closedPort=$closed.LocalEndpoint.Port;$closed.Stop()
 try{
@@ -291,7 +304,7 @@ Reset-Fakes
 $script:Behavior['192.168.1.2:445']='At:55'
 $edge=Invoke-DeployLanDiscovery $tiny -ProbeTimeoutMs 50 -UseIcmp $false
 Assert ($edge.HostsDetected -eq 0 -and $edge.HostsNotDetected -eq 1) 'A probe whose recorded completion is just over the limit (55 ms against 50 ms) counts as timed out, not as an open port'
-# ---- AC07 closure: the recorded completion time decides, observation and cleanup lag are measured separately ----
+# ---- [B] AC07 boundary logic with injected exact completion times; [I] marks the real-timer / real-Task parts ----
 Assert ((Test-DeployLanProbeTimedOut 24.999 25) -eq $false -and (Test-DeployLanProbeTimedOut 25.0 25) -and (Test-DeployLanProbeTimedOut 25.001 25) -and (Test-DeployLanProbeTimedOut 500.0 500) -and (Test-DeployLanProbeTimedOut 499.999 500) -eq $false) 'A response completed exactly at the deadline is late; one completed just before it is on time'
 $script:Table=New-Object Collections.Generic.List[string]
 function Add-TableRow([string]$Case,$Run,$Result) {$script:Table.Add(('{0,-34} limit {1,3} ms  completed {2,8}  observed {3,8}  disposed {4,8}  -> {5}' -f $Case,$Run.ProbeTimeoutMs,$(if($null -ne $Result.CompletedMs){[math]::Round($Result.CompletedMs,1)}else{'-'}),$(if($null -ne $Result.ObservedMs){[math]::Round($Result.ObservedMs,1)}else{'-'}),$(if($null -ne $Result.DisposeMs){[math]::Round($Result.DisposeMs,1)}else{'-'}),$Result.Outcome))}
@@ -313,7 +326,7 @@ $b=Invoke-DeployLanProbeBatch (New-BatchItems '192.168.1.2','192.168.1.3') $run 
 $lateOne=@($b.Results | Where-Object {$_.Address -ceq '192.168.1.2'})[0]
 Add-TableRow 'late (30 ms), scheduler busy' $run $lateOne
 Assert ($lateOne.Outcome -ceq 'TimedOut' -and $run.Detected.Count -eq 0 -and $script:Live -eq 0) 'A response completing at 30 ms with a 25 ms limit is late even though the scheduler only polls it much later'
-# 4. Completion races the deadline. Half of the probes complete at an injected, exact time around the 20 ms limit (independent expectation: accepted iff the
+# 4. [B]+[I] Completion races the deadline. Half of the probes complete at an injected, exact time around the 20 ms limit (independent expectation: accepted iff the
 # injected time is below 20.0); half use a real timer (Windows timers can fire early by up to a system tick, so only a Delay of 40 ms or more must never be accepted, and every timer outcome must agree with its recorded completion time).
 $mismatch=0;$total=0;$doubleDispose=0;$counterBad=0;$injected=0;$timer=0;$mmDetail=New-Object Collections.Generic.List[string]
 for($iter=0;$iter -lt 20;$iter++){
@@ -351,7 +364,7 @@ $run=New-BatchRun 25
 $b=Invoke-DeployLanProbeBatch (New-BatchItems '192.168.1.2','192.168.1.3','192.168.1.4') $run 'Tcp'
 $by=@{};foreach($r in $b.Results){$by[$r.Address]=$r.Outcome}
 Assert ($by['192.168.1.2'] -ceq 'Open' -and $by['192.168.1.3'] -ceq 'TimedOut' -and $by['192.168.1.4'] -ceq 'TimedOut') 'Through the whole batch: completion at 24.999 ms is accepted, at exactly 25.0 ms and at 25.001 ms it is late'
-# 4b. The production clock on real Task objects (no injected time): already completed at attachment, and completed asynchronously after attachment.
+# 4b. [I] The production clock on real Task objects (no injected time): already completed at attachment, and completed asynchronously after attachment.
 $before=[Diagnostics.Stopwatch]::GetTimestamp()
 $doneSource=New-Object 'Threading.Tasks.TaskCompletionSource[object]';$doneSource.SetResult($null)
 $clockDone=[TechMaster.LanProbeClock]::Attach($doneSource.Task)
@@ -367,10 +380,10 @@ for($n=0;$n -lt 200;$n++){
 }
 Assert ($early -eq 0 -and $bounds -eq 0) 'Real task completed asynchronously after attachment (200 runs): not complete before, and the callback timestamp lies between the independent timestamps taken just before and just after the completion'
 $asyncDelay=New-Object 'Threading.Tasks.TaskCompletionSource[object]';$tStart=[Diagnostics.Stopwatch]::GetTimestamp()
-$clockLate=[TechMaster.LanProbeClock]::Attach([Threading.Tasks.Task]::Delay(40))
-Start-Sleep -Milliseconds 120
+$clockLate=[TechMaster.LanProbeClock]::Attach([Threading.Tasks.Task]::Delay(60))
+Start-Sleep -Milliseconds 200
 $lateMs=([double]($clockLate.CompletedTimestamp-$tStart))*1000.0/[double][Diagnostics.Stopwatch]::Frequency
-Assert ($clockLate.IsCompleted -and $lateMs -ge 39 -and (Test-DeployLanProbeTimedOut $lateMs 25)) "Real Delay(40 ms) task: its callback timestamp ($([math]::Round($lateMs,1)) ms after start, observed 120 ms later) classifies as late for a 25 ms limit, not as the later observation time"
+Assert ($clockLate.IsCompleted -and $lateMs -ge 25+20 -and $lateMs -lt 200-20 -and (Test-DeployLanProbeTimedOut $lateMs 25)) "Real Delay(60 ms) task: its callback timestamp ($([math]::Round($lateMs,1)) ms after start; the task was looked at 200 ms after start) is the completion time, not the later observation time, and classifies as late for a 25 ms limit (margin 20 ms covers the measured early timer firing)"
 # Real launch path through the engine: loopback open port on real sockets is Open; a real timer-driven task is classified by its callback timestamp.
 $lis=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0);$lis.Start()
 try{
@@ -417,9 +430,11 @@ foreach($row in $script:Table){Write-Host "  [AC07 table] $row"}
 # ---- AC08: cancellation and progress ----
 Reset-Fakes
 $cts=New-Object Threading.CancellationTokenSource
-$script:OnStart={param($key)if($script:Started.Count -eq 10){$cts.Cancel()}}
+$script:CancelAt=0
+$script:OnStart={param($key)if($script:Started.Count -eq 10){$script:CancelAt=[Diagnostics.Stopwatch]::GetTimestamp();$cts.Cancel()}}
 $cut=Invoke-DeployLanDiscovery $lan -ProbeTimeoutMs 400 -CancelToken $cts.Token
-Assert ($cut.Outcome -ceq 'Cancelled' -and $script:Started.Count -eq 10 -and $cut.ProbesStarted -eq 10 -and $script:Live -eq 0 -and $cut.ProbesAbandoned -eq 10 -and $cut.ElapsedMs -lt 300) "Cancelling stops scheduling at once: only the 10 probes already started existed, all were abandoned and disposed ($($cut.ElapsedMs) ms)"
+$cancelLatencyMs=([double]([Diagnostics.Stopwatch]::GetTimestamp()-$script:CancelAt))*1000.0/[double][Diagnostics.Stopwatch]::Frequency
+Assert ($cut.Outcome -ceq 'Cancelled' -and $script:Started.Count -eq 10 -and $cut.ProbesStarted -eq 10 -and $script:Live -eq 0 -and $cut.ProbesAbandoned -eq 10 -and $cancelLatencyMs -lt 400) "Cancelling stops scheduling at once: only the 10 probes already started existed, all were abandoned and disposed; the scan returned $([math]::Round($cancelLatencyMs,1)) ms after the cancel, well inside the 400 ms probe timeout it would otherwise wait for"
 Assert ($cut.HostsNotTested -gt 0 -and (Format-DeployLanDiscoverySummary $cut) -match 'Đã huỷ') 'A cancelled scan reports itself as partial'
 Reset-Fakes
 $pre=New-Object Threading.CancellationTokenSource;$pre.Cancel()

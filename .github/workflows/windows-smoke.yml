@@ -167,6 +167,12 @@ jobs:
         run: |
           & App/Test-LanDiscovery.ps1
 
+      - name: App/Invoke-TimingStability.ps1 (3 repeats of Test-LanDiscovery, no load)
+        shell: powershell
+        run: |
+          & App/Invoke-TimingStability.ps1 -Runs 3 -Tag ci-timing
+          if ($LASTEXITCODE -ne 0) { throw "Timing stability runs failed (exit $LASTEXITCODE)" }
+
       - name: App/Test-PrinterConnect.ps1
         shell: powershell
         run: |
