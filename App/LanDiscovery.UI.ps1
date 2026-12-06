@@ -75,12 +75,14 @@ function Step-DeployLanDiscovery($Window,$Timer) {
     }
     if(-not $job -or -not $job.Async.IsCompleted){return}
     $Timer.Stop();$view.Job=$null
+    # Where the scan really got to; 100 % is only for a scan that completed.
+    $reached=if($view.State){[Math]::Min(100,100*[int]$view.State['ProbesDone']/[Math]::Max(1,[int]$view.State['ProbesTotal']))}else{0}
     try{
         $r=@(Receive-DeployWork $job)[-1]
         if($r.Result){
             $Window.FindName('Results').ItemsSource=@($r.Result.Hosts)
             $Window.FindName('Notes').Text=((@($r.Result.Notes) | ForEach-Object {'• '+$_}) -join "`n")
-            $Window.FindName('Progress').Value=100
+            $Window.FindName('Progress').Value=$(if([string]$r.Result.Outcome -ceq 'Completed'){100}else{$reached})
         }
         if($r.Log){$Window.FindName('Log').Text='Nhật ký: '+$r.Log}
         $Window.FindName('ProgressText').Text=$r.Message

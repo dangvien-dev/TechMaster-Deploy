@@ -53,12 +53,26 @@ try{
     Assert ($token.IsCancellationRequested -and -not $window.FindName('CancelScan').IsEnabled -and $window.FindName('Status').Text -match 'Đang huỷ' -and $window.Tag.Job -and -not $script:sharedCancelCalled -and -not $window.Tag.Job.Cancelled) 'Cancel signals the scan''s own token; the shared worker cancellation is not touched'
 
     # The worker finishes: results, notes and unlock.
-    $result=[pscustomobject]@{Hosts=@([pscustomobject]@{Address='192.168.1.10';Interface='Ethernet';Services='SMB (TCP 445)';Evidence='TCP mở: 445'},[pscustomobject]@{Address='192.168.1.11';Interface='Ethernet';Services='In RAW (TCP 9100)';Evidence='TCP mở: 9100'});Notes=@(Get-DeployLanInterpretationNotes)}
+    $result=[pscustomobject]@{Outcome='Completed';Hosts=@([pscustomobject]@{Address='192.168.1.10';Interface='Ethernet';Services='SMB (TCP 445)';Evidence='TCP mở: 445'},[pscustomobject]@{Address='192.168.1.11';Interface='Ethernet';Services='In RAW (TCP 9100)';Evidence='TCP mở: 9100'});Notes=@(Get-DeployLanInterpretationNotes)}
     function Receive-DeployWork($work){@([pscustomobject]@{Result=$result;Message='Đã thử 253 địa chỉ: 2 địa chỉ có phản hồi.';Kind='Success';Log='C:\log.jsonl'})}
     $window.Tag.Job=@{Async=[pscustomobject]@{IsCompleted=$true}}
     Step-DeployLanDiscovery $window $window.Tag.Timer
     Assert (@($window.FindName('Results').ItemsSource).Count -eq 2 -and $window.FindName('Notes').Text -match 'chưa chứng tỏ có thư mục chia sẻ' -and $window.FindName('Notes').Text -match 'chưa xác định model' -and $window.FindName('Log').Text -match 'log.jsonl' -and $window.FindName('Status').Text -match '2 địa chỉ') 'A finished scan shows its hosts, the interpretation notes and the log path'
     Assert ($window.FindName('Choices').IsEnabled -and $window.FindName('Scan').IsEnabled -and $window.FindName('Close').IsEnabled -and -not $window.FindName('CancelScan').IsEnabled -and -not $window.Tag.Job -and -not $window.Tag.Cts) 'After the scan the window is unlocked and the token is released'
+    foreach($stop in 'Cancelled','DeadlineReached'){
+        $partial=[pscustomobject]@{Outcome=$stop;Hosts=@();Notes=@(Get-DeployLanInterpretationNotes)}
+        $window.Tag.State=[hashtable]::Synchronized(@{Phase='Tcp';ProbesTotal=1012;ProbesDone=506;HostsDetected=0;ElapsedMs=1000})
+        $window.Tag.Cts=New-Object Threading.CancellationTokenSource
+        function Receive-DeployWork($work){@([pscustomobject]@{Result=$partial;Message='Một phần.';Kind='Attention';Log=''})}
+        $window.Tag.Job=@{Async=[pscustomobject]@{IsCompleted=$true}}
+        Step-DeployLanDiscovery $window $window.Tag.Timer
+        Assert ([Math]::Abs($window.FindName('Progress').Value-50) -lt 0.1) "A $stop scan keeps the progress it reached (50 %), not 100 %"
+    }
+    $window.Tag.State=[hashtable]::Synchronized(@{Phase='Tcp';ProbesTotal=1012;ProbesDone=1012;HostsDetected=0;ElapsedMs=1000})
+    function Receive-DeployWork($work){@([pscustomobject]@{Result=$result;Message='Xong.';Kind='Success';Log=''})}
+    $window.Tag.Job=@{Async=[pscustomobject]@{IsCompleted=$true}}
+    Step-DeployLanDiscovery $window $window.Tag.Timer
+    Assert ($window.FindName('Progress').Value -eq 100) 'A completed scan shows 100 %'
     function Receive-DeployWork($work){throw 'worker failed'}
     $window.Tag.Job=@{Async=[pscustomobject]@{IsCompleted=$true}}
     Step-DeployLanDiscovery $window $window.Tag.Timer

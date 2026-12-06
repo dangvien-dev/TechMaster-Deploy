@@ -179,8 +179,10 @@ function Invoke-DeployLanProbeBatch($Items,$Run,[string]$Phase) {
     while($true){
         for($i=$inflight.Count-1;$i -ge 0;$i--){
             $flight=$inflight[$i];$elapsed=[int]$flight.Watch.ElapsedMilliseconds
-            if($flight.Probe.Task.IsCompleted){$outcome=Get-DeployLanProbeOutcome $flight.Probe}
-            elseif($elapsed -ge $Run.ProbeTimeoutMs){$outcome='TimedOut'}
+            # The time limit comes first: an answer that is only noticed after ProbeTimeoutMs is not an answer within the limit.
+            # A probe is noticed within a few ms of finishing (the wait wakes on completion), so this only rejects answers that really were late.
+            if($elapsed -gt $Run.ProbeTimeoutMs -or (-not $flight.Probe.Task.IsCompleted -and $elapsed -ge $Run.ProbeTimeoutMs)){$outcome='TimedOut'}
+            elseif($flight.Probe.Task.IsCompleted){$outcome=Get-DeployLanProbeOutcome $flight.Probe}
             else{continue}
             Close-DeployLanProbe $flight.Probe
             $inflight.RemoveAt($i)
@@ -241,7 +243,15 @@ function Invoke-DeployLanDiscovery {
     if(-not $Plan -or -not $Plan.Allowed){throw $(if($Plan -and $Plan.Message){[string]$Plan.Message}else{'Không có kế hoạch quét hợp lệ.'})}
     $targets=@($Plan.Targets)
     if($targets.Count -lt 1 -or $targets.Count -gt $limits.MaxTargets){throw ('Số địa chỉ cần quét ('+$targets.Count+') ngoài giới hạn 1-'+$limits.MaxTargets+'.')}
-    $subnet=$Plan.Subnet
+    # The plan is not trusted: the subnet, the private-range rule and the cap are worked out again from the selected interface itself.
+    if(-not $Plan.Entry -or -not $Plan.Subnet){throw 'Kế hoạch quét thiếu card mạng hoặc mạng con; không quét.'}
+    $subnet=Get-DeployLanSubnet ([string]$Plan.Entry.Address) ([int]$Plan.Entry.PrefixLength)
+    $given=$Plan.Subnet
+    if([string]$given.Cidr -cne [string]$subnet.Cidr -or [int]$given.PrefixLength -ne [int]$subnet.PrefixLength -or [string]$given.Network -cne [string]$subnet.Network -or [string]$given.Broadcast -cne [string]$subnet.Broadcast){
+        throw ('Mạng con trong kế hoạch ('+$given.Cidr+') không khớp card mạng '+$Plan.Entry.Address+'/'+$Plan.Entry.PrefixLength+' ('+$subnet.Cidr+'); không quét.')
+    }
+    if(-not (Test-DeployLanPrivateAddress ([string]$Plan.Entry.Address))){throw ('Địa chỉ '+$Plan.Entry.Address+' không thuộc dải mạng nội bộ; không quét.')}
+    if($subnet.AddressCount -gt $limits.MaxTargets){throw ('Mạng '+$subnet.Cidr+' có '+$subnet.AddressCount+' địa chỉ, vượt giới hạn '+$limits.MaxTargets+'; không quét.')}
     $seen=@{}
     foreach($target in $targets){
         if(-not (Test-DeployLanAddressInSubnet ([string]$target) $subnet)){throw ('Địa chỉ '+$target+' nằm ngoài mạng '+$subnet.Cidr+'; không quét.')}

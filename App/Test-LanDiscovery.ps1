@@ -21,7 +21,7 @@ try{
     $run=[pscustomobject]@{ProbeTimeoutMs=500;MaxConcurrency=16;OverallTimeoutMs=45000;Token=[Threading.CancellationToken]::None;State=[hashtable]::Synchronized(@{});Watch=[Diagnostics.Stopwatch]::StartNew();Detected=(New-Object 'Collections.Generic.HashSet[string]');Stats=[pscustomobject]@{ProbesStarted=0;ProbesCompleted=0;ProbesAbandoned=0;MaxConcurrent=0}}
     $batch=Invoke-DeployLanProbeBatch @([pscustomobject]@{Kind='Tcp';Address='127.0.0.1';Port=$closedPort},[pscustomobject]@{Kind='Tcp';Address='127.0.0.1';Port=$openPort}) $run 'Tcp'
     $closedResult=@($batch.Results | Where-Object {$_.Port -eq $closedPort})[0];$openResult=@($batch.Results | Where-Object {$_.Port -eq $openPort})[0]
-    Assert ($openResult.Outcome -ceq 'Open' -and $closedResult.Outcome -in 'TimedOut','Failed' -and $closedResult.ElapsedMs -le 500+150 -and $run.Detected.Count -eq 1) 'On real sockets the batch finds the open port and records a closed one as no evidence within 500 ms (Windows reports a refusal only after about 2 s)'
+    Assert ($openResult.Outcome -ceq 'Open' -and $closedResult.Outcome -in 'TimedOut','Failed' -and $closedResult.ElapsedMs -le 500+60 -and $run.Detected.Count -eq 1) 'On real sockets the batch finds the open port and records a closed one as no evidence within 500 ms (Windows reports a refusal only after about 2 s)'
     Assert (Throws {Start-DeployLanTcpProbe 'localhost' 445}) 'Only IPv4 literals are probed: a name is rejected, so nothing is ever resolved'
     $ping=Start-DeployLanPingProbe '127.0.0.1' 500
     try{[void]$ping.Task.Wait(1500)}catch{}
@@ -179,7 +179,7 @@ Reset-Fakes
 $tiny=Get-DeployLanScanPlan ([pscustomobject]@{Name='Tiny';Address='192.168.1.1';PrefixLength=30}) @('192.168.1.1')
 $timed=Invoke-DeployLanDiscovery $tiny
 $tcpLife=@($script:Lifetimes)
-Assert ($timed.ProbeTimeoutMs -eq 500 -and $script:Lifetimes.Count -eq 5 -and (($script:Lifetimes | Measure-Object -Minimum).Minimum -ge 480) -and (($script:Lifetimes | Measure-Object -Maximum).Maximum -le 500+150)) "With the default limits a silent probe is cut at 500 ms, not before and not later ($(($script:Lifetimes | Measure-Object -Maximum).Maximum) ms longest)"
+Assert ($timed.ProbeTimeoutMs -eq 500 -and $script:Lifetimes.Count -eq 5 -and (($script:Lifetimes | Measure-Object -Minimum).Minimum -ge 480) -and (($script:Lifetimes | Measure-Object -Maximum).Maximum -le 500+60)) "With the default limits a silent probe is cut at 500 ms, not before and not later ($(($script:Lifetimes | Measure-Object -Maximum).Maximum) ms longest)"
 Assert ($timed.HostsDetected -eq 0 -and $timed.HostsNotDetected -eq 1 -and $timed.Outcome -ceq 'Completed') 'A host that never answers is "not detected", with no claim that it is off'
 Reset-Fakes
 $script:State=[hashtable]::Synchronized(@{})
@@ -201,6 +201,29 @@ foreach($forged in '192.168.1.0','192.168.1.255','192.168.1.20'){Assert ((Throws
 Assert ((Throws {Invoke-DeployLanDiscovery (Copy-Plan $lan @('192.168.1.5','192.168.1.5')) -ProbeTimeoutMs 10}) -and $script:Started.Count -eq 0) 'A duplicated target is refused'
 $over=Get-DeployLanScanPlan ([pscustomobject]@{Name='Big';Address='10.0.0.5';PrefixLength=16}) @()
 Assert ((Throws {Invoke-DeployLanDiscovery $over}) -and $script:Started.Count -eq 0 -and (Throws {Invoke-DeployLanDiscovery $null})) 'A skipped (over-cap) plan can never be scanned, not even a part of it'
+
+# ---- R1: the plan is not trusted; a late answer is not an answer ----
+Reset-Fakes
+$mismatch=[pscustomobject]@{Entry=$entry;Subnet=(Get-DeployLanSubnet '10.0.0.5' 24);Allowed=$true;Reason='';Message='';Targets=@('10.0.0.7','10.0.0.8');TargetCount=2}
+Assert ((Throws {Invoke-DeployLanDiscovery $mismatch -ProbeTimeoutMs 10}) -and $script:Started.Count -eq 0) 'A plan whose subnet is not the selected interface''s subnet is refused before any probe (192.168.1.20/24 with 10.0.0.0/24)'
+$widened=[pscustomobject]@{Entry=$entry;Subnet=(Get-DeployLanSubnet '192.168.1.20' 16);Allowed=$true;Reason='';Message='';Targets=@('192.168.1.5','192.168.2.5');TargetCount=2}
+Assert ((Throws {Invoke-DeployLanDiscovery $widened -ProbeTimeoutMs 10}) -and $script:Started.Count -eq 0) 'A plan that widens the subnet (/24 interface, /16 plan) is refused'
+$bigEntry=[pscustomobject]@{Name='Big';Address='10.0.0.5';PrefixLength=16}
+$forgedBig=[pscustomobject]@{Entry=$bigEntry;Subnet=(Get-DeployLanSubnet '10.0.0.5' 16);Allowed=$true;Reason='';Message='';Targets=@('10.0.0.7');TargetCount=1}
+Assert ((Throws {Invoke-DeployLanDiscovery $forgedBig -ProbeTimeoutMs 10}) -and $script:Started.Count -eq 0) 'A forged Allowed plan for an over-cap interface is refused by the engine itself'
+$pubEntry=[pscustomobject]@{Name='Pub';Address='8.8.8.8';PrefixLength=24}
+$forgedPub=[pscustomobject]@{Entry=$pubEntry;Subnet=(Get-DeployLanSubnet '8.8.8.8' 24);Allowed=$true;Reason='';Message='';Targets=@('8.8.8.9');TargetCount=1}
+Assert ((Throws {Invoke-DeployLanDiscovery $forgedPub -ProbeTimeoutMs 10}) -and $script:Started.Count -eq 0) 'A forged Allowed plan for a public address is refused by the engine itself'
+Assert ((Throws {Invoke-DeployLanDiscovery ([pscustomobject]@{Entry=$null;Subnet=$lan.Subnet;Allowed=$true;Targets=@('192.168.1.5')}) -ProbeTimeoutMs 10}) -and $script:Started.Count -eq 0) 'A plan without its interface is refused'
+Reset-Fakes
+$script:Behavior['192.168.1.2:445']='Open'
+$onTime=Invoke-DeployLanDiscovery $tiny -ProbeTimeoutMs 50 -UseIcmp $false
+Assert ($onTime.HostsDetected -eq 1) 'Control: an answer inside the limit is accepted'
+Reset-Fakes
+$script:Behavior['192.168.1.2:445']='Open'
+$script:OnStart={param($key)if($key -ceq '192.168.1.2:445'){Start-Sleep -Milliseconds 120}}
+$late=Invoke-DeployLanDiscovery $tiny -ProbeTimeoutMs 50 -UseIcmp $false
+Assert ($late.HostsDetected -eq 0 -and $late.HostsNotDetected -eq 1 -and $script:Live -eq 0) 'A probe that is only seen finished after the time limit (120 ms against 50 ms) counts as timed out, not as an open port'
 
 # ---- AC08: cancellation and progress ----
 Reset-Fakes
