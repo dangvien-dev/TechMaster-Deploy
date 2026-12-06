@@ -314,7 +314,7 @@ $lateOne=@($b.Results | Where-Object {$_.Address -ceq '192.168.1.2'})[0]
 Add-TableRow 'late (30 ms), scheduler busy' $run $lateOne
 Assert ($lateOne.Outcome -ceq 'TimedOut' -and $run.Detected.Count -eq 0 -and $script:Live -eq 0) 'A response completing at 30 ms with a 25 ms limit is late even though the scheduler only polls it much later'
 # 4. Completion races the deadline. Half of the probes complete at an injected, exact time around the 20 ms limit (independent expectation: accepted iff the
-# injected time is below 20.0); half use a real timer (.NET timers can fire up to about 1 ms early, so a Delay of 22 ms or more must never be accepted).
+# injected time is below 20.0); half use a real timer (Windows timers can fire early by up to a system tick, so only a Delay of 40 ms or more must never be accepted, and every timer outcome must agree with its recorded completion time).
 $mismatch=0;$total=0;$doubleDispose=0;$counterBad=0;$injected=0;$timer=0;$mmDetail=New-Object Collections.Generic.List[string]
 for($iter=0;$iter -lt 20;$iter++){
     Reset-Fakes
@@ -322,7 +322,7 @@ for($iter=0;$iter -lt 20;$iter++){
     $plan=@{};$k=0
     foreach($a in $addresses){
         if($k % 2 -eq 0){$ms=@(5,19.9,19.999,20.0,20.001,20.1,25,40)[($k+$iter) % 8];$script:Behavior["$a`:445"]="At:$ms";$plan[$a]=@('At',$ms)}
-        else{$ms=10+(($k*7+$iter*3) % 21);$script:Behavior["$a`:445"]="Delay:$ms";$plan[$a]=@('Delay',$ms)}
+        else{$ms=10+(($k*7+$iter*3) % 36);$script:Behavior["$a`:445"]="Delay:$ms";$plan[$a]=@('Delay',$ms)}
         $k++
     }
     $run=New-BatchRun 20
@@ -332,7 +332,13 @@ for($iter=0;$iter -lt 20;$iter++){
         $total++;if($seen.ContainsKey($r.Address)){$mismatch++};$seen[$r.Address]=1
         $kind=$plan[$r.Address][0];$ms=[double]$plan[$r.Address][1]
         if($kind -ceq 'At'){$injected++;if(($r.Outcome -ceq 'Open') -ne ($ms -lt 20.0)){$mismatch++;$mmDetail.Add("At:$ms -> $($r.Outcome) completed=$($r.CompletedMs)")}}
-        else{$timer++;if($ms -ge 22 -and $r.Outcome -cne 'TimedOut'){$mismatch++;$mmDetail.Add("Delay:$ms -> $($r.Outcome) completed=$($r.CompletedMs) observed=$($r.ObservedMs)")}}
+        else{
+            $timer++
+            # Windows timers can fire early by up to one system tick (seen up to ~10 ms on a VM), so only a long delay is certainly late; for every timer probe the
+            # outcome must also agree with the completion time the engine recorded (accepted only below 20 ms; a recorded time below 20 ms is never rejected).
+            $bad=($ms -ge 40 -and $r.Outcome -cne 'TimedOut') -or (($r.Outcome -ceq 'Open') -and -not ($null -ne $r.CompletedMs -and $r.CompletedMs -lt 20.0)) -or (($r.Outcome -ceq 'TimedOut') -and $null -ne $r.CompletedMs -and $r.CompletedMs -lt 20.0)
+            if($bad){$mismatch++;$mmDetail.Add("Delay:$ms -> $($r.Outcome) completed=$($r.CompletedMs) observed=$($r.ObservedMs)")}
+        }
     }
     foreach($v in $script:DisposeCount.Values){if($v -ne 1){$doubleDispose++}}
     if($script:DisposeCount.Count -ne 32 -or $script:Live -ne 0){$doubleDispose++}
