@@ -188,8 +188,8 @@
                   {
                       "path":  "App/LanConnect.Native.cs",
                       "mode":  "100644",
-                      "size":  10116,
-                      "sha":  "8d7520f671d16327008e6efe86b43bcbb4c735f1"
+                      "size":  11275,
+                      "sha":  "cc4cfa11a3b769f6c995b2519af252571d1334f5"
                   },
                   {
                       "path":  "App/LanConnect.UI.ps1",
@@ -314,8 +314,8 @@
                   {
                       "path":  "App/PrinterConnect.Core.ps1",
                       "mode":  "100644",
-                      "size":  46638,
-                      "sha":  "39ae9ea03d5123f6c50ac054cb40ea345985fe37"
+                      "size":  48762,
+                      "sha":  "876f476d8ea4b8d6c536a4fdf3938428c14143cc"
                   },
                   {
                       "path":  "App/PrinterConnect.UI.ps1",
@@ -506,14 +506,14 @@
                   {
                       "path":  "App/Test-PrinterConnect.ps1",
                       "mode":  "100644",
-                      "size":  30317,
-                      "sha":  "859ed14f32ed1332481d190078ee7cc9af44b84c"
+                      "size":  36205,
+                      "sha":  "690be304e1606a7d8b23dc35e107ceb98ab7538e"
                   },
                   {
                       "path":  "App/Test-PrinterConnectWpf.ps1",
                       "mode":  "100644",
-                      "size":  13844,
-                      "sha":  "9da3879035e247bc87769d5c3c2f1686a31c6523"
+                      "size":  14817,
+                      "sha":  "b6bdce122ca8d137238eda09b71f8de64c7dc74e"
                   },
                   {
                       "path":  "App/Test-PublicUpdate.ps1",

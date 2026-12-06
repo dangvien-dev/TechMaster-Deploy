@@ -13,10 +13,18 @@
 - **B2-02 limitations:** VM drive mapping, refused/unresolvable server through the window, and NetBIOS-only TCP 139 were not evidenced. A DNS lookup still running at timeout cannot be cancelled; TCP success does not prove the share exists and TCP failure does not prove the server is off.
 - **Post-merge CI:** run [#47593725577](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47593725577) on merge commit `faf5072` **SUCCESS**; WPF and `sync-index` jobs both succeeded. The WPF job's direct `Build-UpdateIndex -Check` step was skipped because index synchronization ran in the dedicated successful job.
 
+## B2-03 — PrinterConnect forced-overload cleanup result (in review, not merged)
+
+- **Scope/risk:** Founder-approved brief, MEDIUM. Branch `claude/printerconnect-cleanup-result-ffdade`. No version bump.
+- **Delivered:** the four-argument `TestConnection` returns logon and cleanup results separately. After a successful logon only cleanup `0`, `2250`, `2401`, `2404` save the credential and continue; anything else stops before save. `logon-test` logs both codes, class and both decisions; new `credential-saved` event. No UI message added for `2401`/`2404` (log only).
+- **Evidence (local, Windows 11 26100, PowerShell 5.1, non-admin):** PrinterConnect 160, PrinterConnect WPF 52, LanConnect 245, LanShare 178, LanShare WPF 37, DesignRules, Encoding, ReleaseMetadata, update index: PASS. Native loopback with a non-existent user: logon `1326`, cleanup not attempted, no credential written.
+- **Not verified (AC09 open):** no native successful logon, so no native cleanup code observed; unclassified codes are mock only.
+- **Open decision:** this overload disconnects with `force=true` (unchanged). Microsoft documents `ERROR_OPEN_FILES` (2401) only for `fForce=FALSE`, so 2401 is not expected natively. Changing the flag needs Founder approval.
+
 ## NEXT
 
-- Founder selects and explicitly authorizes the next Batch 2 work item. Do not infer authorization from B2-02 merge.
-- Backlog only: interactive-user guard fallback when Explorer's owner cannot be read; PrinterConnect forced-overload cleanup result.
+- Founder: run B2-03 VM / real-machine scenarios and decide the force-flag question. Architect: independent review (round 1 of 2). No merge without Founder approval.
+- Backlog only: interactive-user guard fallback when Explorer's owner cannot be read (B2-04 candidate).
 
 ## Governance boundaries
 

@@ -9,6 +9,14 @@ namespace TechMaster {
         public int Code;
         public int CleanupProblem;
     }
+    // Outcome of the shared-printer account test: both Win32 results exactly as Windows returned them. CleanupCode is the result of
+    // closing the test connection and means something only when CleanupAttempted is true (a failed logon leaves nothing to close).
+    // What each cleanup code allows is decided by the caller.
+    public sealed class ServerLogonTestResult {
+        public int LogonCode;
+        public bool CleanupAttempted;
+        public int CleanupCode;
+    }
     // Saved Windows credentials for a file server (Credential Manager) and a connection test that stores nothing.
     public static class LanConnectNative {
         [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
@@ -88,9 +96,19 @@ namespace TechMaster {
             return outcome;
         }
         // resourceType 0 (RESOURCETYPE_ANY) with \\server\IPC$ checks the account on a computer that only shares printers.
-        public static int TestConnection(string unc, string userName, SecureString password, int resourceType) {
+        // The disconnect after a successful logon is forced; its result is returned next to the logon result, never merged with it.
+        public static ServerLogonTestResult TestConnection(string unc, string userName, SecureString password, int resourceType) {
             int cancelResult;
-            return TestConnectionCore(unc, userName, password, resourceType, true, out cancelResult);
+            int logonResult=TestConnectionCore(unc, userName, password, resourceType, true, out cancelResult);
+            return ToServerTestResult(logonResult, cancelResult);
+        }
+        // TestConnectionCore disconnects only after a successful logon, so only then is cancelResult a Win32 result.
+        public static ServerLogonTestResult ToServerTestResult(int logonResult, int cancelResult) {
+            var outcome=new ServerLogonTestResult();
+            outcome.LogonCode=logonResult;
+            outcome.CleanupAttempted=logonResult==0;
+            outcome.CleanupCode=cancelResult;
+            return outcome;
         }
         private static int TestConnectionCore(string unc, string userName, SecureString password, int resourceType, bool forceDisconnect, out int cancelResult) {
             cancelResult=0;

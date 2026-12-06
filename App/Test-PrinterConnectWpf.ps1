@@ -10,8 +10,15 @@ function Reset-Job($window){$window.Tag.Timer.Stop();$window.Tag.Job=$null;Set-D
 # Real Windows calls that change nothing: the IPC$ logon test, a closed TCP port, printer INFs shipped with Windows.
 Initialize-DeployConnectNative
 $bogus=ConvertTo-SecureString 'not-a-password' -AsPlainText -Force
-$code=[TechMaster.LanConnectNative]::TestConnection('\\127.0.0.1\IPC$','techmaster-no-user',$bogus,0)
-Assert ($code -is [int]) "The account test on \\server\IPC$ runs through the any-resource overload (Win32 code $code)"
+$test=Test-DeployServerLogon '127.0.0.1' 'techmaster-no-user' $bogus
+Assert ($test.GetType().FullName -ceq 'TechMaster.ServerLogonTestResult' -and $test.LogonCode -ne 0 -and -not $test.CleanupAttempted -and $test.CleanupCode -eq 0) "The account test on \\server\IPC$ returns the logon code and no cleanup after a failed logon (logon $($test.LogonCode), cleanup attempted $($test.CleanupAttempted), type $($test.GetType().FullName))"
+# No real account here, so the mapping of the two Win32 results to the returned object is checked with given values.
+$mapped=[TechMaster.LanConnectNative]::ToServerTestResult(0,2404)
+Assert ($mapped.LogonCode -eq 0 -and $mapped.CleanupAttempted -and $mapped.CleanupCode -eq 2404) 'After a successful logon the cleanup code crosses the native boundary unchanged'
+$mapped=[TechMaster.LanConnectNative]::ToServerTestResult(86,0)
+Assert ($mapped.LogonCode -eq 86 -and -not $mapped.CleanupAttempted) 'After a failed logon no cleanup is reported'
+$three=[TechMaster.LanConnectNative]::TestConnection('\\127.0.0.1\IPC$','techmaster-no-user',$bogus)
+Assert ($three -is [int] -and $three -ne 0) "The three-argument test still returns only the Win32 logon code ($three)"
 $refused=$false;try{[void][TechMaster.LanConnectNative]::TestConnection('\\127.0.0.1\IPC$','x',$bogus,2)}catch{$refused=$true}
 Assert $refused 'Only the any / disk resource types are accepted'
 $open=[TechMaster.LanConnectNative]::OpenConnection('\\127.0.0.1\IPC$','techmaster-no-user',$bogus)
