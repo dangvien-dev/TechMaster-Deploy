@@ -10,6 +10,8 @@
 #   cancel request -> scan returns (60 probes pending, 30 runs): max 47.9 ms / 142.8 ms        -> bound 400 ms (= the probe timeout: not waiting for the probes)
 #   overall deadline 300 ms -> scan stops (20 runs): lag max 22.9 ms / 44.3 ms                  -> bound +150 ms; start-after-deadline margin 40 ms (below the loaded max, watched by the repeat runs)
 #   handle disposal lag over the 500 ms limit (48 silent probes): max 5.7 ms idle                -> reported, not asserted tightly
+#   Founder VM (1 vCPU, one busy process = 50 % CPU): a timer-based cancel lost the race against the 500 ms probe timeout and a timer callback ran ~120 ms late (184 ms for a 60 ms delay)
+#                                                                                                 -> cancels are issued directly, and a callback is never asserted to be early or on time, only never early
 #   Windows timers (Task.Delay) on the Founder VM fired up to ~10 ms EARLY (3 of 6 runs of an earlier 22 ms threshold failed); one system tick is 15.6 ms
 #                                                                                                 -> a real-timer delay is "certainly late" only with a >= 20 ms margin: 40 ms vs a 20 ms limit, 60 ms vs a 25 ms limit
 # Run the timing groups repeatedly and under load with App\Invoke-TimingStability.ps1 (see the handoff for the exact commands).
@@ -58,14 +60,16 @@ try{
     Assert ($r.Outcome -ceq 'TimedOut' -and $null -eq $r.CompletedMs -and $r.DisposeMs -ge 150 -and $run.Detected.Count -eq 0 -and $run.Stats.ProbesCompleted -eq 1) "Real pending TCP connect (limit 150 ms): timed out, not an open port, handle closed at $([math]::Round($r.DisposeMs,1)) ms"
     # Cancelling a real pending connect: the scan stops at once and the operation is aborted (the task settles) instead of being left behind.
     $cts=New-Object Threading.CancellationTokenSource
-    $probeBox=@{}
-    $watchCancel=[Diagnostics.Stopwatch]::StartNew()
-    $run2=[pscustomobject]@{ProbeTimeoutMs=500;MaxConcurrency=16;OverallTimeoutMs=45000;Token=$cts.Token;State=[hashtable]::Synchronized(@{});Watch=[Diagnostics.Stopwatch]::StartNew();Detected=(New-Object 'Collections.Generic.HashSet[string]');Stats=[pscustomobject]@{ProbesStarted=0;ProbesCompleted=0;ProbesAbandoned=0;MaxConcurrent=0}}
+    $script:CancelAtReal=0
+    # The probe timeout is far longer than any scheduling delay, so a scan that returns long before it did not wait for the pending connect; the cancel is issued
+    # by the hook itself (no timer), so a slow host cannot let the probe time out first. (Founder VM, 1 core under load: the old timer-based cancel lost that race.)
+    $run2=[pscustomobject]@{ProbeTimeoutMs=5000;MaxConcurrency=16;OverallTimeoutMs=45000;Token=$cts.Token;State=[hashtable]::Synchronized(@{});Watch=[Diagnostics.Stopwatch]::StartNew();Detected=(New-Object 'Collections.Generic.HashSet[string]');Stats=[pscustomobject]@{ProbesStarted=0;ProbesCompleted=0;ProbesAbandoned=0;MaxConcurrent=0}}
     $realStart=(Get-Item Function:Start-DeployLanTcpProbe).ScriptBlock
-    function Start-DeployLanTcpProbe([string]$Address,[int]$Port) {$p=& $realStart $Address $Port;$script:LastRealProbe=$p;$cts.CancelAfter(60);$p}
+    function Start-DeployLanTcpProbe([string]$Address,[int]$Port) {$p=& $realStart $Address $Port;$script:LastRealProbe=$p;$script:CancelAtReal=[Diagnostics.Stopwatch]::GetTimestamp();$cts.Cancel();$p}
     $b2=Invoke-DeployLanProbeBatch @([pscustomobject]@{Kind='Tcp';Address='127.0.0.1';Port=$pendPort}) $run2 'Tcp'
-    try{$settled=$script:LastRealProbe.Task.Wait(1000)}catch{$settled=$script:LastRealProbe.Task.IsCompleted}
-    Assert ($b2.Status -ceq 'Cancelled' -and $run2.Stats.ProbesAbandoned -eq 1 -and $b2.Results.Count -eq 0 -and $settled -eq $true -and $watchCancel.ElapsedMilliseconds -lt 400) 'Real pending TCP connect cancelled by the user: scan ends as Cancelled, the probe is abandoned (not an answer) and the pending operation is aborted and settles'
+    $cancelReturnMs=([double]([Diagnostics.Stopwatch]::GetTimestamp()-$script:CancelAtReal))*1000.0/[double][Diagnostics.Stopwatch]::Frequency
+    try{$settled=$script:LastRealProbe.Task.Wait(5000)}catch{$settled=$script:LastRealProbe.Task.IsCompleted}
+    Assert ($b2.Status -ceq 'Cancelled' -and $run2.Stats.ProbesAbandoned -eq 1 -and $b2.Results.Count -eq 0 -and $settled -eq $true -and $cancelReturnMs -lt 2500) "Real pending TCP connect cancelled by the user: scan ends as Cancelled $([math]::Round($cancelReturnMs,1)) ms after the cancel (probe timeout 5000 ms, not waited for), the probe is abandoned (not an answer) and the pending operation is aborted and settles"
     Set-Item Function:Start-DeployLanTcpProbe $realStart
 }catch{throw}finally{foreach($fc in $fillers){try{$fc.Dispose()}catch{}};$pend.Stop()}
 
@@ -383,7 +387,8 @@ $asyncDelay=New-Object 'Threading.Tasks.TaskCompletionSource[object]';$tStart=[D
 $clockLate=[TechMaster.LanProbeClock]::Attach([Threading.Tasks.Task]::Delay(60))
 Start-Sleep -Milliseconds 200
 $lateMs=([double]($clockLate.CompletedTimestamp-$tStart))*1000.0/[double][Diagnostics.Stopwatch]::Frequency
-Assert ($clockLate.IsCompleted -and $lateMs -ge 25+20 -and $lateMs -lt 200-20 -and (Test-DeployLanProbeTimedOut $lateMs 25)) "Real Delay(60 ms) task: its callback timestamp ($([math]::Round($lateMs,1)) ms after start; the task was looked at 200 ms after start) is the completion time, not the later observation time, and classifies as late for a 25 ms limit (margin 20 ms covers the measured early timer firing)"
+Assert ($clockLate.IsCompleted -and $lateMs -ge 25+20 -and (Test-DeployLanProbeTimedOut $lateMs 25)) "Real Delay(60 ms) task: its callback timestamp ($([math]::Round($lateMs,1)) ms after start; the task was looked at 200 ms after start) classifies as late for a 25 ms limit (margin 20 ms covers the measured early timer firing; a callback delayed by load is only later, never earlier, so there is no upper bound; the bracketed test above proves the timestamp is the completion time, not the observation time)"
+
 # Real launch path through the engine: loopback open port on real sockets is Open; a real timer-driven task is classified by its callback timestamp.
 $lis=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0);$lis.Start()
 try{
