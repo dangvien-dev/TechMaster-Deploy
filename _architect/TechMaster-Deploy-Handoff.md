@@ -19,7 +19,8 @@
 
 ## NEXT
 
-- **NEXT:** Founder decides B2-02 accept, narrow or cancel. Merge requires separate explicit Founder authorization; Claude Code does not merge.
+- **Founder ACCEPTED B2-02 on 06/12/2026**, with the limitations recorded above. Merge of PR #45 is **not yet authorized**; it needs a separate explicit Founder instruction. Claude Code does not merge without it.
+- After merge: verify the `main` CI run, including `sync-index`.
 - Backlog only: interactive-user guard fallback when Explorer's owner cannot be read; PrinterConnect forced-overload cleanup result.
 
 ## Governance boundaries
