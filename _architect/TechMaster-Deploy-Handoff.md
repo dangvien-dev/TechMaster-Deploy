@@ -20,10 +20,17 @@
 - **Evidence:** local tests PASS (PrinterConnect 170, WPF 52, LanConnect 245, LanShare 178/37, Encoding, index). VM (Windows 11, commit `1c715d0`, elevated, Founder-run): correct password logon `0` / cleanup `0`, saved and continued; wrong account `1326`, nothing saved, old credential kept; unreachable server `64`, same stop; no password in logs. Scenario D reported PASS by Founder (no log). CI for the post-merge `main` commit and for #49 was not checked by Lead.
 - **Limits:** native cleanup `2250`, `2401`, `2404` and unclassified codes were never observed (mock only). Founder kept `force=true`: it closes a `\server\IPC$` connection opened beforehand in the same session (observed). No mapped-drive/open-files case tested; Explorer drives live in another logon session. 2401 is documented only for `fForce=FALSE`.
 
+## B2-04 — Interactive-user guard WTS fallback (IN REVIEW, [PR #52](https://github.com/dangvien-dev/TechMaster-Deploy/pull/52), Draft)
+
+- **Scope/risk:** Founder-approved 06/12/2026, HIGH. Explorer owner first, then the WTS user of the same session; if neither names anyone the guard fails closed and never falls back to the process identity. LAN Connect, LAN Remove and Shared Printer stop before any side effect. No version bump.
+- **State:** Architect round 1 found R1-01 (a positive session id that does not exist was `ApiFailed`, not `InvalidSession`); fixed in this PR (Win32 87 / 7022 give `InvalidSession`). Round 2/2 is pending; the Founder decides after it. Not merged.
+- **Evidence:** CI run [47618509588](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47618509588) on `daee0da` success (wpf 63/63). Founder-run real-machine block on `daee0da`: LanConnect 437, PrinterConnect 222, real WTS vs Explorer PASS. That block and CI were not repeated on the R1-01 commit: see the PR for its results.
+- **Limits:** disconnected / RDP, domain-joined and Entra ID sessions were not exercised on a real machine; an account whose WTS name does not translate is refused (fail closed). The real `WTSFreeMemory` is observed only through a fake free routine.
+
 ## NEXT
 
 - Founder: set the next work item. Check post-merge CI on `main` `3f2a0c4`.
-- Backlog only: interactive-user guard fallback when Explorer's owner cannot be read (B2-04 candidate).
+- B2-04 (PR #52): Architect review round 2/2, then Founder acceptance. Merge only on explicit Founder approval.
 
 ## Governance boundaries
 

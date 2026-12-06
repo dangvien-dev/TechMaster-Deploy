@@ -46,6 +46,8 @@ namespace TechMaster {
         private const int WTS_CONNECT_STATE=8;
         private const int WTS_ACTIVE=0;
         private const int ERROR_INVALID_DATA=13;
+        private const int ERROR_INVALID_PARAMETER=87;
+        private const int ERROR_CTX_WINSTATION_NOT_FOUND=7022;
         [DllImport("wtsapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool WTSQuerySessionInformationW(IntPtr server, int sessionId, int infoClass, out IntPtr buffer, out int bytesReturned);
@@ -113,8 +115,10 @@ namespace TechMaster {
                 return outcome;
             }
         }
+        // 87 (invalid parameter) and 7022 (no such session) are how Windows says the session id does not exist; that is InvalidSession, like a negative id.
+        // Every other failure stays ApiFailed. Neither status carries a user.
         private static SessionUserResult Failed(SessionUserResult outcome, int error, string detail) {
-            outcome.Status="ApiFailed";
+            outcome.Status=(error==ERROR_INVALID_PARAMETER || error==ERROR_CTX_WINSTATION_NOT_FOUND) ? "InvalidSession" : "ApiFailed";
             outcome.Win32Error=error;
             outcome.Detail=detail+" Win32 error "+error+".";
             return outcome;

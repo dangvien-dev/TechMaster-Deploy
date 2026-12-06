@@ -548,7 +548,7 @@ try{
     $failures=@(
         @('state query fails with Win32 5',@{State=@{Error=5};User='alice';Domain='PC-01';Sid=$goodSid},5),
         @('user query fails with Win32 1722',@{State=0;User=@{Error=1722};Domain='PC-01';Sid=$goodSid},1722),
-        @('domain query fails with Win32 7022',@{State=0;User='alice';Domain=@{Error=7022};Sid=$goodSid},7022),
+        @('domain query fails with Win32 1460',@{State=0;User='alice';Domain=@{Error=1460};Sid=$goodSid},1460),
         @('user query throws',@{State=0;User=@{Throw='RPC server unavailable (fake)'};Domain='PC-01';Sid=$goodSid},0),
         @('domain query returns nothing',@{State=0;User='alice';Domain=@{Null=$true};Sid=$goodSid},13),
         @('state query returns nothing',@{State=@{Null=$true};User='alice';Domain='PC-01';Sid=$goodSid},13)
@@ -558,6 +558,19 @@ try{
         Assert ($res.Status -ceq 'ApiFailed' -and $res.Sid -ceq '' -and $res.Win32Error -eq $case[2] -and $script:translateCalls.Count -eq 0) ('WTS API failure ('+$case[0]+'): reported as failed, no SID, nothing translated')
         Test-NoLeak ('WTS API failure ('+$case[0]+')')
     }
+    # R1-01: a session id that does not exist is InvalidSession whether it is negative or positive. Windows says so with 87 (invalid parameter) or 7022 (no such session), on any of the three queries.
+    foreach($code in 87,7022){
+        foreach($stage in 'State','User','Domain'){
+            $cfg=@{State=0;User='alice';Domain='PC-01';Sid=$goodSid};$cfg[$stage]=@{Error=$code}
+            $res=Invoke-FakeWts 99999 $cfg
+            Assert ($res.Status -ceq 'InvalidSession' -and $res.Sid -ceq '' -and $res.Account -ceq '' -and $res.Win32Error -eq $code -and $res.SessionId -eq 99999 -and $script:translateCalls.Count -eq 0) ('R1-01: Win32 '+$code+' on the '+$stage+' query means the session does not exist: InvalidSession, no SID, nothing translated')
+            Test-NoLeak ('R1-01: Win32 '+$code+' on the '+$stage+' query')
+        }
+    }
+    $res=Invoke-FakeWts -1 $good
+    Assert ($res.Status -ceq 'InvalidSession' -and $res.Sid -ceq '') 'R1-01: a negative session id is still InvalidSession'
+    $res=Invoke-FakeWts 2 @{State=@{Error=5};User='alice';Domain='PC-01';Sid=$goodSid}
+    Assert ($res.Status -ceq 'ApiFailed' -and $res.Sid -ceq '') 'R1-01: access denied (5) is not a missing session and stays ApiFailed'
     $res=Invoke-FakeWts 2 @{State=0;User='alice';Domain='PC-01';Sid=$goodSid;FreeThrows=$true}
     Assert ($res.Status -ceq 'ApiFailed' -and $res.Sid -ceq '' -and $res.Detail -match 'free failed') 'A buffer that cannot be freed makes the whole lookup fail instead of reporting a user'
     Test-NoLeak 'A failing free routine'
@@ -571,7 +584,7 @@ try{
         Assert ($known -ccontains $real.Status -and $real.SessionId -eq $sessionId -and (($real.Status -ceq 'Ok') -eq ($real.Sid -match '^S-1-\d+(-\d+)+$'))) ('The real WTS query answers with a known status, and only Ok carries a SID ('+$real.Status+', '+$real.Win32Error+')')
         if($real.Status -ceq 'Ok'){Assert ($real.Account -match '\\' -and ([Security.Principal.SecurityIdentifier]::new($real.Sid)).Value -ceq $real.Sid) 'A real WTS user comes with DOMAIN\user and a SID that parses'}
         $none=& $realWtsSessionUser 99999
-        Assert ($none.Status -cne 'Ok' -and $none.Sid -ceq '') 'The real WTS query for a session that does not exist never reports a user'
+        Assert ($none.Status -ceq 'InvalidSession' -and $none.Sid -ceq '' -and $none.Account -ceq '') ('R1-01: the real WTS query for a positive session id that does not exist is InvalidSession, never a user ('+$none.Status+', '+$none.Win32Error+')')
     }
 
     # The Win32 WTS declarations belong to the native file; the PowerShell module only calls them.
