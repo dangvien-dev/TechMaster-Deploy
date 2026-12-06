@@ -315,7 +315,7 @@ Add-TableRow 'late (30 ms), scheduler busy' $run $lateOne
 Assert ($lateOne.Outcome -ceq 'TimedOut' -and $run.Detected.Count -eq 0 -and $script:Live -eq 0) 'A response completing at 30 ms with a 25 ms limit is late even though the scheduler only polls it much later'
 # 4. Completion races the deadline. Half of the probes complete at an injected, exact time around the 20 ms limit (independent expectation: accepted iff the
 # injected time is below 20.0); half use a real timer (.NET timers can fire up to about 1 ms early, so a Delay of 22 ms or more must never be accepted).
-$mismatch=0;$total=0;$doubleDispose=0;$counterBad=0;$injected=0;$timer=0
+$mismatch=0;$total=0;$doubleDispose=0;$counterBad=0;$injected=0;$timer=0;$mmDetail=New-Object Collections.Generic.List[string]
 for($iter=0;$iter -lt 20;$iter++){
     Reset-Fakes
     $addresses=@(2..33 | ForEach-Object {"192.168.1.$_"})
@@ -331,14 +331,14 @@ for($iter=0;$iter -lt 20;$iter++){
     foreach($r in $b.Results){
         $total++;if($seen.ContainsKey($r.Address)){$mismatch++};$seen[$r.Address]=1
         $kind=$plan[$r.Address][0];$ms=[double]$plan[$r.Address][1]
-        if($kind -ceq 'At'){$injected++;if(($r.Outcome -ceq 'Open') -ne ($ms -lt 20.0)){$mismatch++}}
-        else{$timer++;if($ms -ge 22 -and $r.Outcome -cne 'TimedOut'){$mismatch++}}
+        if($kind -ceq 'At'){$injected++;if(($r.Outcome -ceq 'Open') -ne ($ms -lt 20.0)){$mismatch++;$mmDetail.Add("At:$ms -> $($r.Outcome) completed=$($r.CompletedMs)")}}
+        else{$timer++;if($ms -ge 22 -and $r.Outcome -cne 'TimedOut'){$mismatch++;$mmDetail.Add("Delay:$ms -> $($r.Outcome) completed=$($r.CompletedMs) observed=$($r.ObservedMs)")}}
     }
     foreach($v in $script:DisposeCount.Values){if($v -ne 1){$doubleDispose++}}
     if($script:DisposeCount.Count -ne 32 -or $script:Live -ne 0){$doubleDispose++}
     if($run.Stats.ProbesStarted -ne 32 -or $run.Stats.ProbesCompleted+$run.Stats.ProbesAbandoned -ne 32 -or $b.Results.Count -ne 32){$counterBad++}
 }
-Assert ($total -eq 640 -and $injected -eq 320 -and $timer -eq 320 -and $mismatch -eq 0 -and $doubleDispose -eq 0 -and $counterBad -eq 0) "Completion-versus-deadline race, 20 runs of 32 probes ($total results; $injected at injected exact times, $timer on real timers): one terminal outcome each, accepted exactly when the independent completion time is below 20 ms, one disposal per handle, consistent counters (mismatches $mismatch, disposal faults $doubleDispose, counter faults $counterBad)"
+Assert ($total -eq 640 -and $injected -eq 320 -and $timer -eq 320 -and $mismatch -eq 0 -and $doubleDispose -eq 0 -and $counterBad -eq 0) "Completion-versus-deadline race, 20 runs of 32 probes ($total results; $injected at injected exact times, $timer on real timers): one terminal outcome each, accepted exactly when the independent completion time is below 20 ms, one disposal per handle, consistent counters (mismatches $mismatch, disposal faults $doubleDispose, counter faults $counterBad) [$($mmDetail -join ' | ') ; timer resolution on this host: $([Diagnostics.Stopwatch]::Frequency) Hz]"
 Reset-Fakes
 $script:Behavior['192.168.1.2:445']='At:24.999';$script:Behavior['192.168.1.3:445']='At:25.0';$script:Behavior['192.168.1.4:445']='At:25.001'
 $run=New-BatchRun 25
