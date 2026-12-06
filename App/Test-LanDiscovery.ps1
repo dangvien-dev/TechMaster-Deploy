@@ -318,6 +318,35 @@ $run=New-BatchRun 25
 $b=Invoke-DeployLanProbeBatch (New-BatchItems '192.168.1.2','192.168.1.3','192.168.1.4') $run 'Tcp'
 $by=@{};foreach($r in $b.Results){$by[$r.Address]=$r.Outcome}
 Assert ($by['192.168.1.2'] -ceq 'Open' -and $by['192.168.1.3'] -ceq 'TimedOut' -and $by['192.168.1.4'] -ceq 'TimedOut') 'Through the whole batch: completion at 24.999 ms is accepted, at exactly 25.0 ms and at 25.001 ms it is late'
+# 4b. The production clock on real Task objects (no injected time): already completed at attachment, and completed asynchronously after attachment.
+$before=[Diagnostics.Stopwatch]::GetTimestamp()
+$doneSource=New-Object 'Threading.Tasks.TaskCompletionSource[object]';$doneSource.SetResult($null)
+$clockDone=[TechMaster.LanProbeClock]::Attach($doneSource.Task)
+$afterAttach=[Diagnostics.Stopwatch]::GetTimestamp()
+Assert ($clockDone.IsCompleted -and $clockDone.CompletedTimestamp -ge $before -and $clockDone.CompletedTimestamp -le $afterAttach) 'Real task already completed at attachment: the clock is complete at once, stamped at attachment (conservative), between the surrounding independent timestamps'
+$bounds=0;$early=0
+for($n=0;$n -lt 200;$n++){
+    $src=New-Object 'Threading.Tasks.TaskCompletionSource[object]'
+    $clk=[TechMaster.LanProbeClock]::Attach($src.Task)
+    if($clk.IsCompleted){$early++}
+    $t0=[Diagnostics.Stopwatch]::GetTimestamp();$src.SetResult($null);$t1=[Diagnostics.Stopwatch]::GetTimestamp()
+    if(-not ($clk.IsCompleted -and $clk.CompletedTimestamp -ge $t0 -and $clk.CompletedTimestamp -le $t1)){$bounds++}
+}
+Assert ($early -eq 0 -and $bounds -eq 0) 'Real task completed asynchronously after attachment (200 runs): not complete before, and the callback timestamp lies between the independent timestamps taken just before and just after the completion'
+$asyncDelay=New-Object 'Threading.Tasks.TaskCompletionSource[object]';$tStart=[Diagnostics.Stopwatch]::GetTimestamp()
+$clockLate=[TechMaster.LanProbeClock]::Attach([Threading.Tasks.Task]::Delay(40))
+Start-Sleep -Milliseconds 120
+$lateMs=([double]($clockLate.CompletedTimestamp-$tStart))*1000.0/[double][Diagnostics.Stopwatch]::Frequency
+Assert ($clockLate.IsCompleted -and $lateMs -ge 39 -and (Test-DeployLanProbeTimedOut $lateMs 25)) "Real Delay(40 ms) task: its callback timestamp ($([math]::Round($lateMs,1)) ms after start, observed 120 ms later) classifies as late for a 25 ms limit, not as the later observation time"
+# Real launch path through the engine: loopback open port on real sockets is Open; a real timer-driven task is classified by its callback timestamp.
+$lis=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0);$lis.Start()
+try{
+    $pr=[TechMaster.LanProbeLaunch]::StartTcp([Net.IPAddress]::Loopback,$lis.LocalEndpoint.Port)
+    [void]$pr.Task.Wait(2000);Start-Sleep -Milliseconds 20
+    $cm=([double]($pr.Clock.CompletedTimestamp-$pr.StartedAt))*1000.0/[double][Diagnostics.Stopwatch]::Frequency
+    Assert ($pr.Clock.IsCompleted -and $cm -ge 0 -and $cm -lt 500 -and -not (Test-DeployLanProbeTimedOut $cm 500) -and $pr.Clock.CompletedTimestamp -ge $pr.StartedAt) "Real loopback connect through LanProbeLaunch: completion callback $([math]::Round($cm,2)) ms after launch, on time for the 500 ms limit"
+    $pr.Handle.Dispose()
+}finally{$lis.Stop()}
 # 5. Lifecycle: every way a probe can end disposes its handle and cancels the pending operation.
 Reset-Fakes
 $run=New-BatchRun 30

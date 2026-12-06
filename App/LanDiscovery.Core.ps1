@@ -167,7 +167,7 @@ function Get-DeployLanProbeOutcome($Probe) {
 }
 # ---- Probe clock and batch ----
 # Timeout contract: StartedAt is taken immediately before the underlying operation is launched; DeadlineAt = StartedAt + ProbeTimeoutMs;
-# CompletedAt is recorded by the operation's own completion (LanProbeClock), not by the scheduler's next poll. A response is accepted only when
+# CompletedAt is a monotonic completion-callback timestamp recorded by LanProbeClock (conservative: never earlier than the true completion), not the scheduler's next poll. A response is accepted only when
 # CompletedAt < DeadlineAt (CompletedAt >= DeadlineAt is late). ObservedAt (when the scheduler noticed) and DisposedAt (when cleanup ran) are separate
 # facts: they are measured and reported (ObservedMs / DisposeMs) but never decide whether a response was on time. A general-purpose Windows
 # scheduler cannot promise to run managed cleanup at exactly 500.000 ms; the contract is on the response, the cleanup lag is reported.

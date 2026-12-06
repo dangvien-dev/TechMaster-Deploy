@@ -6,8 +6,11 @@ using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 namespace TechMaster {
-    // Records WHEN an asynchronous probe actually completed, on the completing thread, instead of when the scheduler next looks at it.
-    // The timestamp is published exactly once (first writer wins) with Stopwatch.GetTimestamp (monotonic, never a wall clock).
+    // Records a monotonic completion-CALLBACK timestamp for an asynchronous probe, instead of the time the scheduler next looks at it.
+    // The continuation is registered with ExecuteSynchronously right after the operation is launched, so it normally runs inline on the completing
+    // thread; this is not a guarantee of the exact state-transition instant (a task already completed at registration is stamped at registration).
+    // The value is therefore conservative: it can only be later than the true completion, never earlier. It is published exactly once (first
+    // writer wins) with Stopwatch.GetTimestamp (monotonic, never a wall clock).
     public sealed class LanProbeClock {
         private long completedAt;
         public static LanProbeClock Attach(Task task) {
