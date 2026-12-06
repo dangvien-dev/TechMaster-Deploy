@@ -6,7 +6,7 @@
 
 ## Current state
 
-- **main:** release **2.2.33.0**; B2-03 merged at `3f2a0c4` ([PR #48](https://github.com/dangvien-dev/TechMaster-Deploy/pull/48), squash, includes follow-up [PR #49](https://github.com/dangvien-dev/TechMaster-Deploy/pull/49)). Earlier: B2-02 at `faf5072`. No version bump.
+- **main:** release **2.2.33.0**; B2-04 merged via [PR #52](https://github.com/dangvien-dev/TechMaster-Deploy/pull/52) (squash; merge commit in the PR); B2-03 merged at `3f2a0c4` ([PR #48](https://github.com/dangvien-dev/TechMaster-Deploy/pull/48), squash, includes follow-up [PR #49](https://github.com/dangvien-dev/TechMaster-Deploy/pull/49)). Earlier: B2-02 at `faf5072`. No version bump.
 - **B2-01 Client Connect ([PR #41](https://github.com/dangvien-dev/TechMaster-Deploy/pull/41)): MERGED**, Founder accepted 04/12/2026. Remaining evidence limits: cancel-failure and Registry rollback fault paths are mock/CI only; real cancel return code in the mapped-drive/open-files case was not observed; PrinterConnect forced-overload is out of scope.
 - **B2-02 TCP 445 pre-check ([PR #45](https://github.com/dangvien-dev/TechMaster-Deploy/pull/45)): MERGED**, Founder accepted 06/12/2026. Risk MEDIUM; timeout 3000 ms. Pre-check runs before SMB authentication in the existing background job; failed probe stops before logon/save/shortcut/map. Error 67 after TCP success is described as a missing/unshared share. PrinterConnect and shared error mapping remain unchanged.
 - **B2-02 review/evidence:** Architect round 2/2 PASS for AC03. Pre-merge CI on code-equivalent commit `468684a` passed (run [#47491325258](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47491325258)); Founder confirmed VM scenario B passed on that commit. Other VM scenarios were run on pre-fix code and not repeated; do not claim post-fix VM validation for them.
@@ -20,10 +20,16 @@
 - **Evidence:** local tests PASS (PrinterConnect 170, WPF 52, LanConnect 245, LanShare 178/37, Encoding, index). VM (Windows 11, commit `1c715d0`, elevated, Founder-run): correct password logon `0` / cleanup `0`, saved and continued; wrong account `1326`, nothing saved, old credential kept; unreachable server `64`, same stop; no password in logs. Scenario D reported PASS by Founder (no log). CI for the post-merge `main` commit and for #49 was not checked by Lead.
 - **Limits:** native cleanup `2250`, `2401`, `2404` and unclassified codes were never observed (mock only). Founder kept `force=true`: it closes a `\server\IPC$` connection opened beforehand in the same session (observed). No mapped-drive/open-files case tested; Explorer drives live in another logon session. 2401 is documented only for `fForce=FALSE`.
 
+## B2-04 — Interactive-user guard WTS fallback (MERGED 06/12/2026, [PR #52](https://github.com/dangvien-dev/TechMaster-Deploy/pull/52))
+
+- **Scope/risk:** Founder-approved 06/12/2026, HIGH. Explorer owner first, then the WTS user of the same session; if neither names anyone the guard fails closed and never falls back to the process identity. LAN Connect, LAN Remove and Shared Printer stop before any side effect. No version bump.
+- **Review/acceptance:** Architect round 1 found R1-01 (a positive session id that does not exist was `ApiFailed`); fixed (Win32 87 / 7022 give `InvalidSession`). Round 2/2 was not held: the Founder accepted and approved the merge on 06/12/2026. Do not record a round-2 PASS.
+- **Evidence:** CI run [47620500642](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/47620500642) on `4fdf20d` success (wpf 63/63). VM (Windows 11 Pro 26200, Founder-run, "Snapshot 2" taken before the run per Founder) on `4fdf20d`: LanConnect 451, PrinterConnect 222, real WTS vs Explorer and `InvalidSession` for session 99999 PASS; log attached in the PR. The final head adds only this handoff and the index.
+- **Limits:** disconnected / RDP, domain-joined and Entra ID sessions were not exercised on a real machine; an account whose WTS name does not translate is refused (fail closed). The real `WTSFreeMemory` is observed only through a fake free routine.
+
 ## NEXT
 
-- Founder: set the next work item. Check post-merge CI on `main` `3f2a0c4`.
-- Backlog only: interactive-user guard fallback when Explorer's owner cannot be read (B2-04 candidate).
+- Founder: set the next work item. Check post-merge CI on `main` (B2-04 merge commit).
 
 ## Governance boundaries
 

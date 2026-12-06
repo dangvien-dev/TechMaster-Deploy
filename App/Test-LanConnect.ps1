@@ -6,6 +6,8 @@ $ErrorActionPreference='Stop'
 $realWriteDriveMapping=(Get-Command Write-DeployDriveMapping -CommandType Function).ScriptBlock
 $realWriteTakesKey=(Get-Command Write-DeployDriveMapping -CommandType Function).Parameters.ContainsKey('BaseKey')
 $realTestShareLogon=(Get-Command Test-DeployShareLogon -CommandType Function).ScriptBlock
+# B2-04: the real WTS lookup, kept before the Connect scenarios replace Get-DeployWtsSessionUser with a mock.
+$realWtsSessionUser=(Get-Command Get-DeployWtsSessionUser -CommandType Function).ScriptBlock
 # B2-02: the real TCP 445 probe, kept before the Connect scenarios replace Test-DeployTcpEndpoint with a mock.
 $realTcpCommand=Get-Command Test-DeployTcpEndpoint -CommandType Function
 $realTestTcpPort=$realTcpCommand.ScriptBlock
@@ -31,7 +33,12 @@ try{
     function Save-DeployShareCredential([string]$Server,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('Save:'+$Server+':'+$User);if($script:saveFails){throw 'ERROR_NO_SUCH_LOGON_SESSION'};$script:creds[$Server]=$User}
     function Get-DeployShareCredentialUser([string]$Server){if($script:credentialDrift){'someone-else'}elseif($script:creds.ContainsKey($Server)){$script:creds[$Server]}else{$null}}
     function Remove-DeployShareCredential([string]$Server){[void]$script:calls.Add('Remove:'+$Server);if($script:creds.ContainsKey($Server)){$script:creds.Remove($Server);$true}else{$false}}
-    function Get-DeployDesktopUserSid {$script:desktopSid}
+    # B2-04: Explorer's owner is the first source of the interactive user (explorerFails = it throws, desktopSid '' = no readable owner); the WTS session user is the only fallback.
+    # wtsUser is shaped like the native result; the default says WTS cannot name anyone, so a scenario that does not set it can never pass through the fallback by accident.
+    $script:explorerFails=$false;$script:wtsCalls=New-Object Collections.ArrayList;$script:wtsThrows=$false
+    $script:wtsUser=[pscustomobject]@{Status='NoUser';SessionId=0;ConnectState=-1;Account='';Sid='';Win32Error=0;Detail='mock'}
+    function Get-DeployDesktopUserSid {if($script:explorerFails){throw 'Access denied (mock Explorer owner)'};$script:desktopSid}
+    function Get-DeployWtsSessionUser([int]$SessionId){[void]$script:wtsCalls.Add($SessionId);if($script:wtsThrows){throw 'WTS call failed (mock)'};$script:wtsUser}
     function Get-DeployDesktopPath {$script:desktop}
     function Get-DeployUsedDriveLetters {@($script:usedLetters)+@($script:drives.Keys)}
     function Get-DeployDriveMapping([string]$Letter){if($script:drives.ContainsKey($Letter)){$script:drives[$Letter]}else{''}}
@@ -88,9 +95,14 @@ try{
     $script:desktopSid='S-1-5-21-1-2-3-4444';$before=$script:calls.Count
     Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true '' $log} 'Saving for another Windows account than the one using the computer is refused' 'không có tác dụng'
     Assert ($script:calls.Count -eq $before) 'Nothing is tested or saved for the wrong account'
-    $script:desktopSid=''
+    # B2-04 (replaces the old fail-open rule "when the desktop user cannot be read, the app account is used"): with no readable Explorer owner and no WTS user the
+    # app account is NOT used instead. The full matrix is in the B2-04 section below.
+    $script:desktopSid='';$before=$script:calls.Count
+    Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false '' $log} 'When neither Explorer nor WTS names the desktop user, the app account is not used instead' 'Không xác định được'
+    Assert ($script:calls.Count -eq $before) 'Nothing is tested or saved when the desktop user cannot be established'
+    $script:desktopSid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $r=Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false '' $log
-    Assert ($r.Kind -eq 'Success') 'When the desktop user cannot be read, the app account is used'
+    Assert ($r.Kind -eq 'Success') 'When Explorer names the app account as the desktop user, the flow runs'
 
     Throws {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false 'D:' $log} 'A drive letter of a local disk is refused' 'Ổ đĩa không hợp lệ|đang được dùng'
     $script:drives['Y']='\\OTHER\Data'
@@ -115,6 +127,8 @@ try{
         $script:calls.Clear();$script:creds.Clear();$script:creds['KY-THUAT']='olduser';$script:logonCode=0;$script:cleanupProblem=0;$script:credentialDrift=$false
         $script:saveFails=$false;$script:driveFails='';$script:drives=@{};$script:desktop=$temp
         $script:desktopSid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $script:explorerFails=$false;$script:wtsThrows=$false;$script:wtsCalls.Clear()
+        $script:wtsUser=[pscustomobject]@{Status='NoUser';SessionId=0;ConnectState=-1;Account='';Sid='';Win32Error=0;Detail='mock'}
         foreach($old in @(Get-ChildItem -LiteralPath $temp -Filter '*.lnk')){Remove-Item -LiteralPath $old.FullName -Force}
     }
     $shortcutFile=Join-Path $temp 'KeToan trên KY-THUAT.lnk'
@@ -392,6 +406,190 @@ try{
         [pscustomobject]@{Smb=((Get-Command Test-DeployTcpEndpoint -CommandType Function).Parameters.Keys -join ',');Printer=((Get-Command Test-DeployTcpPort -CommandType Function).Parameters.Keys -join ',')}
     }
     Assert ($both.Smb -ceq 'Server,Port,TimeoutMs' -and $both.Printer -ceq 'HostName,Port,TimeoutMs') ('Loaded together as in the app, the pre-check probe and the printer probe stay two separate functions ('+$both.Smb+' / '+$both.Printer+')')
+
+    # ---- B2-04 interactive-user guard: Explorer owner first, WTS session user as the only fallback, never the identity of this process ----
+    $mySid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$otherSid='S-1-5-21-1-2-3-4444'
+    $sessionId=[Diagnostics.Process]::GetCurrentProcess().SessionId
+    function Set-WtsUser([string]$Status,[string]$Sid='',[string]$Account='') {$script:wtsUser=[pscustomobject]@{Status=$Status;SessionId=$sessionId;ConnectState=0;Account=$Account;Sid=$Sid;Win32Error=0;Detail=''}}
+    $guardMessage='Không xác định được.*chưa làm gì'
+    # One refused attempt of each protected flow: nothing is probed, tested, saved, removed, mapped, created or logged.
+    function Test-GuardBlocks([string]$Label) {
+        $script:calls.Clear();$script:probeCalls.Clear();$script:wtsCalls.Clear();$logBefore=@(Get-LogEvents).Count
+        $failure=Get-ConnectFailure {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log}
+        Assert ($failure -match $guardMessage -and $failure -notmatch 'không có tác dụng') ($Label+': LAN Connect says the interactive user cannot be established ('+$failure+')')
+        $failure=Get-ConnectFailure {Remove-DeployLanConnection '\\KY-THUAT\KeToan' $log}
+        Assert ($failure -match $guardMessage -and $failure -notmatch 'không có tác dụng') ($Label+': LAN Remove says the interactive user cannot be established ('+$failure+')')
+        Assert ($script:calls.Count -eq 0 -and $script:probeCalls.Count -eq 0) ($Label+': no TCP probe, logon test, credential save or credential delete runs ('+($script:calls -join '|')+')')
+        Assert ($script:creds.Count -eq 1 -and $script:creds['KY-THUAT'] -ceq 'olduser' -and $script:drives.Count -eq 0 -and (Get-ScenarioShortcutCount) -eq 0) ($Label+': the saved credential is unchanged and no drive mapping or shortcut exists')
+        Assert (@(Get-LogEvents).Count -eq $logBefore) ($Label+': no connect or removal step is logged')
+    }
+
+    # AC01: a readable Explorer owner decides, exactly as before; WTS is not even asked.
+    Reset-ProbeScenario;Set-WtsUser 'Ok' $otherSid 'PC\other'
+    $r=Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false '' $log
+    Assert ($r.Kind -eq 'Success' -and $script:creds['KY-THUAT'] -ceq 'share' -and $script:wtsCalls.Count -eq 0) 'AC01: Explorer owner equals this account: the flow runs and WTS is not consulted'
+    $r=Remove-DeployLanConnection '\\KY-THUAT\KeToan' $log
+    Assert ($r.Kind -eq 'Success' -and $script:wtsCalls.Count -eq 0) 'AC01: LAN Remove also runs on the Explorer owner alone'
+    Reset-ProbeScenario;$script:desktopSid=$otherSid;Set-WtsUser 'Ok' $mySid 'TEST\me'
+    $failure=Get-ConnectFailure {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false '' $log}
+    Assert ($failure -match 'không có tác dụng' -and $script:calls.Count -eq 0 -and $script:wtsCalls.Count -eq 0) 'AC01: an Explorer owner that differs from this account is refused as before, and WTS cannot overrule it'
+
+    # AC02: Explorer throws or has no readable owner: the WTS user of this process session is used.
+    foreach($explorer in 'throws','empty'){
+        Reset-ProbeScenario;if($explorer -ceq 'throws'){$script:explorerFails=$true}else{$script:desktopSid=''};Set-WtsUser 'Ok' $mySid 'TEST\me'
+        $r=Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $false '' $log
+        Assert ($r.Kind -eq 'Success' -and $script:creds['KY-THUAT'] -ceq 'share') ('AC02: Explorer '+$explorer+', WTS names this account: the flow runs')
+        Assert ($script:wtsCalls.Count -eq 1 -and $script:wtsCalls[0] -eq $sessionId) ('AC02: Explorer '+$explorer+': WTS is asked once, for the session of this process')
+        $r=Remove-DeployLanConnection '\\KY-THUAT\KeToan' $log
+        Assert ($r.Kind -eq 'Success' -and -not $script:creds.ContainsKey('KY-THUAT')) ('AC02: Explorer '+$explorer+', WTS names this account: LAN Remove runs')
+        # The process account differs from the WTS user: the app is running as another administrator.
+        Reset-ProbeScenario;if($explorer -ceq 'throws'){$script:explorerFails=$true}else{$script:desktopSid=''};Set-WtsUser 'Ok' $otherSid 'PC\other'
+        $failure=Get-ConnectFailure {Connect-DeployLanShare '\\KY-THUAT\KeToan' 'share' $password $true 'Z:' $log}
+        Assert ($failure -match 'không có tác dụng' -and $failure -match 'PC\\other' -and $failure -notmatch 'Không xác định được') ('AC02: Explorer '+$explorer+', WTS names another user than this process: refused, naming the WTS user ('+$failure+')')
+        Assert ($script:calls.Count -eq 0 -and $script:probeCalls.Count -eq 0 -and $script:creds['KY-THUAT'] -ceq 'olduser' -and $script:drives.Count -eq 0 -and (Get-ScenarioShortcutCount) -eq 0) ('AC02: Explorer '+$explorer+': a different WTS user stops everything before any side effect')
+        $failure=Get-ConnectFailure {Remove-DeployLanConnection '\\KY-THUAT\KeToan' $log}
+        Assert ($failure -match 'không có tác dụng' -and @($script:calls | Where-Object {$_ -like 'Remove:*'}).Count -eq 0 -and $script:creds['KY-THUAT'] -ceq 'olduser') ('AC02: Explorer '+$explorer+': a different WTS user also blocks LAN Remove')
+    }
+
+    # AC03 + AC04: when Explorer and WTS both fail, nobody is assumed. The identity of this process is never a substitute, so a process account that happens to be the right one is refused too.
+    foreach($explorer in 'throws','empty'){
+        $unavailable=[ordered]@{NoUser='WTS username or domain unavailable';NotActive='WTS session disconnected or not active';InvalidSession='WTS session invalid';TranslateFailed='WTS user cannot be translated to a SID';ApiFailed='WTS API failed'}
+        foreach($status in $unavailable.Keys){
+            Reset-ProbeScenario;if($explorer -ceq 'throws'){$script:explorerFails=$true}else{$script:desktopSid=''};Set-WtsUser $status
+            Test-GuardBlocks ('Explorer '+$explorer+', '+$unavailable[$status])
+            Assert ($script:wtsCalls.Count -eq 2) ('Explorer '+$explorer+', '+$status+': WTS is asked by each flow, once')
+        }
+        Reset-ProbeScenario;if($explorer -ceq 'throws'){$script:explorerFails=$true}else{$script:desktopSid=''};$script:wtsThrows=$true
+        Test-GuardBlocks ('Explorer '+$explorer+', the WTS call itself throws')
+        foreach($sid in '','not-a-sid','S-1-5'){
+            Reset-ProbeScenario;if($explorer -ceq 'throws'){$script:explorerFails=$true}else{$script:desktopSid=''};Set-WtsUser 'Ok' $sid 'PC\ghost'
+            Test-GuardBlocks ('Explorer '+$explorer+', WTS says Ok with the unusable SID "'+$sid+'"')
+        }
+        Reset-ProbeScenario;if($explorer -ceq 'throws'){$script:explorerFails=$true}else{$script:desktopSid=''};$script:wtsUser=$null
+        Test-GuardBlocks ('Explorer '+$explorer+', WTS returns nothing')
+    }
+    Reset-ProbeScenario;$script:explorerFails=$true
+    $who=Get-DeployInteractiveUser
+    Assert ($who.Sid -ceq '' -and $who.Source -ceq 'None' -and $who.Sid -cne $mySid) 'AC03: with Explorer and WTS both failing the resolved user is empty, not the SID of this process'
+    Reset-ProbeScenario;$script:desktopSid=$otherSid
+    $who=Get-DeployInteractiveUser
+    Assert ($who.Sid -ceq $otherSid -and $who.Source -ceq 'Explorer') 'The resolved user reports that it came from Explorer'
+    Reset-ProbeScenario;$script:explorerFails=$true;Set-WtsUser 'Ok' $otherSid 'PC\other'
+    $who=Get-DeployInteractiveUser
+    Assert ($who.Sid -ceq $otherSid -and $who.Source -ceq 'WTS' -and $who.Account -ceq 'PC\other') 'The resolved user reports that it came from WTS, with the account WTS named'
+
+    # AC06 + required WTS cases on the real compiled resolver. The Win32 calls are replaced by fakes that hand out real unmanaged memory,
+    # so every buffer the resolver is given must come back to the fake free routine exactly once, on every path.
+    Initialize-DeployConnectNative
+    $script:wtsCfg=@{};$script:live=@{};$script:allocated=0;$script:freed=0;$script:badFree=0;$script:queryClasses=New-Object Collections.ArrayList;$script:translateCalls=New-Object Collections.ArrayList;$script:liveAtTranslate=-1
+    $script:fakeQuery={param([int]$s,[int]$class)
+        [void]$script:queryClasses.Add($class)
+        $spec=$script:wtsCfg[@{8='State';5='User';7='Domain'}[$class]]
+        if($spec -is [hashtable]){
+            if($spec.ContainsKey('Throw')){throw $spec.Throw}
+            if($spec.ContainsKey('Null')){return $null}
+            $failed=New-Object TechMaster.SessionQueryResult;$failed.Error=[int]$spec.Error;return $failed
+        }
+        $read=New-Object TechMaster.SessionQueryResult
+        if($class -eq 8){$p=[Runtime.InteropServices.Marshal]::AllocHGlobal(4);[Runtime.InteropServices.Marshal]::WriteInt32($p,[int]$spec)}
+        else{$p=[Runtime.InteropServices.Marshal]::StringToHGlobalUni([string]$spec)}
+        $script:live[$p.ToInt64()]=$class;$script:allocated++
+        $read.Buffer=$p;$read
+    }
+    $script:fakeFree={param([IntPtr]$p)
+        if($p -eq [IntPtr]::Zero -or -not $script:live.ContainsKey($p.ToInt64())){$script:badFree++;return}
+        $script:live.Remove($p.ToInt64());$script:freed++;[Runtime.InteropServices.Marshal]::FreeHGlobal($p)
+        if($script:wtsCfg.ContainsKey('FreeThrows')){throw 'free failed (fake)'}
+    }
+    $script:fakeTranslate={param([string]$domain,[string]$user)
+        [void]$script:translateCalls.Add($domain+'\'+$user);$script:liveAtTranslate=$script:live.Count
+        $spec=$script:wtsCfg.Sid
+        if($spec -is [hashtable]){throw $spec.Throw}
+        $spec
+    }
+    function Invoke-FakeWts([int]$Session,[hashtable]$Config) {
+        $script:wtsCfg=$Config;$script:live=@{};$script:allocated=0;$script:freed=0;$script:badFree=0;$script:queryClasses.Clear();$script:translateCalls.Clear();$script:liveAtTranslate=-1
+        [TechMaster.LanConnectSession]::GetSessionUser($Session,$script:fakeQuery,$script:fakeFree,$script:fakeTranslate)
+    }
+    function Test-NoLeak([string]$Label) {Assert ($script:live.Count -eq 0 -and $script:badFree -eq 0 -and $script:allocated -eq $script:freed) ($Label+': every native buffer was freed exactly once ('+$script:allocated+' allocated, '+$script:freed+' freed, '+$script:live.Count+' still live, '+$script:badFree+' bad frees)')}
+    $goodSid='S-1-5-21-1111-2222-3333-1001'
+    $good=@{State=0;User='alice';Domain='PC-01';Sid=$goodSid}
+
+    $res=Invoke-FakeWts 3 $good
+    Assert ($res.Status -ceq 'Ok' -and $res.Sid -ceq $goodSid -and $res.Account -ceq 'PC-01\alice' -and $res.SessionId -eq 3 -and $res.ConnectState -eq 0 -and $res.Win32Error -eq 0) 'WTS success: an active session with a user and a translatable account gives its SID and DOMAIN\user'
+    Assert ((@($script:queryClasses) -join ',') -ceq '8,5,7' -and (@($script:translateCalls) -join '|') -ceq 'PC-01\alice') 'WTS success: the connect state, user name and domain name are read, and exactly that account is translated'
+    Assert ($script:allocated -eq 3 -and $script:liveAtTranslate -eq 0) 'WTS success: all three buffers are already freed when the account is translated, so a translation failure cannot leak them'
+    Test-NoLeak 'WTS success'
+
+    $res=Invoke-FakeWts -1 $good
+    Assert ($res.Status -ceq 'InvalidSession' -and $res.Sid -ceq '' -and $script:queryClasses.Count -eq 0) 'WTS invalid session id: reported as invalid and Windows is not asked'
+    Test-NoLeak 'WTS invalid session id'
+    foreach($state in 1,2,3,4,5,6,7,8,9){
+        $res=Invoke-FakeWts 2 @{State=$state;User='alice';Domain='PC-01';Sid=$goodSid}
+        Assert ($res.Status -ceq 'NotActive' -and $res.Sid -ceq '' -and $res.ConnectState -eq $state -and (@($script:queryClasses) -join ',') -ceq '8' -and $script:translateCalls.Count -eq 0) ('WTS connect state '+$state+' (not active, e.g. disconnected): no user is taken and nothing is translated')
+        Test-NoLeak ('WTS connect state '+$state)
+    }
+    foreach($empty in '','   '){
+        $res=Invoke-FakeWts 2 @{State=0;User=$empty;Domain='PC-01';Sid=$goodSid}
+        Assert ($res.Status -ceq 'NoUser' -and $res.Sid -ceq '' -and $script:translateCalls.Count -eq 0) 'WTS user name unavailable (empty): no user, nothing translated'
+        Test-NoLeak 'WTS user name unavailable'
+        $res=Invoke-FakeWts 2 @{State=0;User='alice';Domain=$empty;Sid=$goodSid}
+        Assert ($res.Status -ceq 'NoUser' -and $res.Sid -ceq '' -and $script:translateCalls.Count -eq 0) 'WTS domain name unavailable (empty): a bare user name is never translated on its own'
+        Test-NoLeak 'WTS domain name unavailable'
+    }
+    $res=Invoke-FakeWts 2 @{State=0;User='alice';Domain='PC-01';Sid=@{Throw='No mapping between account names and security IDs was done.'}}
+    Assert ($res.Status -ceq 'TranslateFailed' -and $res.Sid -ceq '' -and $res.Detail -match 'No mapping') 'SID translation failure: reported with its reason and no SID'
+    Test-NoLeak 'SID translation failure'
+    foreach($garbage in '','not-a-sid','S-1-5'){
+        $res=Invoke-FakeWts 2 @{State=0;User='alice';Domain='PC-01';Sid=$garbage}
+        Assert ($res.Status -ceq 'TranslateFailed' -and $res.Sid -ceq '') ('A translation that returns "'+$garbage+'" is not accepted as a SID')
+        Test-NoLeak ('Garbage SID "'+$garbage+'"')
+    }
+    $failures=@(
+        @('state query fails with Win32 5',@{State=@{Error=5};User='alice';Domain='PC-01';Sid=$goodSid},5),
+        @('user query fails with Win32 1722',@{State=0;User=@{Error=1722};Domain='PC-01';Sid=$goodSid},1722),
+        @('domain query fails with Win32 1460',@{State=0;User='alice';Domain=@{Error=1460};Sid=$goodSid},1460),
+        @('user query throws',@{State=0;User=@{Throw='RPC server unavailable (fake)'};Domain='PC-01';Sid=$goodSid},0),
+        @('domain query returns nothing',@{State=0;User='alice';Domain=@{Null=$true};Sid=$goodSid},13),
+        @('state query returns nothing',@{State=@{Null=$true};User='alice';Domain='PC-01';Sid=$goodSid},13)
+    )
+    foreach($case in $failures){
+        $res=Invoke-FakeWts 2 $case[1]
+        Assert ($res.Status -ceq 'ApiFailed' -and $res.Sid -ceq '' -and $res.Win32Error -eq $case[2] -and $script:translateCalls.Count -eq 0) ('WTS API failure ('+$case[0]+'): reported as failed, no SID, nothing translated')
+        Test-NoLeak ('WTS API failure ('+$case[0]+')')
+    }
+    # R1-01: a session id that does not exist is InvalidSession whether it is negative or positive. Windows says so with 87 (invalid parameter) or 7022 (no such session), on any of the three queries.
+    foreach($code in 87,7022){
+        foreach($stage in 'State','User','Domain'){
+            $cfg=@{State=0;User='alice';Domain='PC-01';Sid=$goodSid};$cfg[$stage]=@{Error=$code}
+            $res=Invoke-FakeWts 99999 $cfg
+            Assert ($res.Status -ceq 'InvalidSession' -and $res.Sid -ceq '' -and $res.Account -ceq '' -and $res.Win32Error -eq $code -and $res.SessionId -eq 99999 -and $script:translateCalls.Count -eq 0) ('R1-01: Win32 '+$code+' on the '+$stage+' query means the session does not exist: InvalidSession, no SID, nothing translated')
+            Test-NoLeak ('R1-01: Win32 '+$code+' on the '+$stage+' query')
+        }
+    }
+    $res=Invoke-FakeWts -1 $good
+    Assert ($res.Status -ceq 'InvalidSession' -and $res.Sid -ceq '') 'R1-01: a negative session id is still InvalidSession'
+    $res=Invoke-FakeWts 2 @{State=@{Error=5};User='alice';Domain='PC-01';Sid=$goodSid}
+    Assert ($res.Status -ceq 'ApiFailed' -and $res.Sid -ceq '') 'R1-01: access denied (5) is not a missing session and stays ApiFailed'
+    $res=Invoke-FakeWts 2 @{State=0;User='alice';Domain='PC-01';Sid=$goodSid;FreeThrows=$true}
+    Assert ($res.Status -ceq 'ApiFailed' -and $res.Sid -ceq '' -and $res.Detail -match 'free failed') 'A buffer that cannot be freed makes the whole lookup fail instead of reporting a user'
+    Test-NoLeak 'A failing free routine'
+    $res=Invoke-FakeWts 2 @{State=4;User='alice';Domain='PC-01';Sid=$goodSid;FreeThrows=$true}
+    Assert ($res.Status -ceq 'ApiFailed' -and $res.Sid -ceq '') 'A failing free routine is not hidden behind the not-active status'
+
+    # Real Win32 boundary (Windows only). The session of a CI runner may legitimately have no usable user, so only the contract is checked, never a particular user.
+    if($PSVersionTable.PSEdition -ne 'Core' -or $IsWindows){
+        $real=& $realWtsSessionUser $sessionId
+        $known='Ok','InvalidSession','NotActive','NoUser','TranslateFailed','ApiFailed'
+        Assert ($known -ccontains $real.Status -and $real.SessionId -eq $sessionId -and (($real.Status -ceq 'Ok') -eq ($real.Sid -match '^S-1-\d+(-\d+)+$'))) ('The real WTS query answers with a known status, and only Ok carries a SID ('+$real.Status+', '+$real.Win32Error+')')
+        if($real.Status -ceq 'Ok'){Assert ($real.Account -match '\\' -and ([Security.Principal.SecurityIdentifier]::new($real.Sid)).Value -ceq $real.Sid) 'A real WTS user comes with DOMAIN\user and a SID that parses'}
+        $none=& $realWtsSessionUser 99999
+        Assert ($none.Status -ceq 'InvalidSession' -and $none.Sid -ceq '' -and $none.Account -ceq '') ('R1-01: the real WTS query for a positive session id that does not exist is InvalidSession, never a user ('+$none.Status+', '+$none.Win32Error+')')
+    }
+
+    # The Win32 WTS declarations belong to the native file; the PowerShell module only calls them.
+    $coreText=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'LanConnect.Core.ps1'))
+    Assert ($coreText -notmatch 'wtsapi32|WTSQuerySessionInformation|WTSFreeMemory') 'The Win32 WTS declarations are in LanConnect.Native.cs, not in the PowerShell module'
 
     # The pre-check log entry holds a fixed set of plain facts and no secret.
     $precheck=@(Get-LogEvents | Where-Object {$_.Event -eq 'connect-precheck'})
