@@ -87,13 +87,40 @@ function Get-DeployDesktopUserSid {
     }
     return ''
 }
+# Fallback for an Explorer owner that cannot be read: the user Windows itself reports for this session (WTS, a Win32 query, not a process lookup).
+# Status is 'Ok' only for an active session whose user has a SID; any other status means nobody could be named (see SessionUserResult in LanConnect.Native.cs).
+function Get-DeployWtsSessionUser([int]$SessionId) {Initialize-DeployConnectNative;[TechMaster.LanConnectSession]::GetSessionUser($SessionId)}
+function Format-DeployGuardDetail([string]$Text) {$clean=(([string]$Text) -replace '\s+',' ').Trim();if($clean.Length -gt 160){$clean=$clean.Substring(0,160)+'...'};$clean}
+# The person using the computer: the owner of Explorer in this session; when that cannot be read, the user WTS reports for the same session.
+# When neither names anyone, Sid is empty. The identity of this process is never a stand-in: it is exactly what the caller checks against.
+function Get-DeployInteractiveUser {
+    $session=[Diagnostics.Process]::GetCurrentProcess().SessionId
+    $explorerProblem=''
+    try{
+        $sid=[string](Get-DeployDesktopUserSid)
+        if($sid){return [pscustomobject]@{Sid=$sid;Source='Explorer';Account='';Detail=''}}
+        $explorerProblem='Explorer không có chủ sở hữu đọc được'
+    }catch{$explorerProblem='Explorer: '+(Format-DeployGuardDetail $_.Exception.GetBaseException().Message)}
+    $wtsProblem=''
+    try{
+        $wts=Get-DeployWtsSessionUser $session
+        if($wts -and [string]$wts.Status -ceq 'Ok' -and [string]$wts.Sid -match '^S-1-\d+(-\d+)+$'){return [pscustomobject]@{Sid=[string]$wts.Sid;Source='WTS';Account=[string]$wts.Account;Detail=''}}
+        $wtsProblem=if(-not $wts){'WTS không trả về kết quả'}elseif([string]$wts.Status -ceq 'Ok'){'WTS trả về SID không hợp lệ'}else{'WTS: '+[string]$wts.Status}
+    }catch{$wtsProblem='WTS: '+(Format-DeployGuardDetail $_.Exception.GetBaseException().Message)}
+    [pscustomobject]@{Sid='';Source='None';Account='';Detail=($explorerProblem+'; '+$wtsProblem)}
+}
 # Saved passwords belong to one Windows account: when the app was elevated with another administrator,
-# saving would help that administrator, not the person using the computer.
+# saving would help that administrator, not the person using the computer. When the person using the computer cannot be established
+# at all, nothing is done: guessing that it is the account the app runs as is the very case this check exists for.
 function Assert-DeployConnectUser {
     $me=[Security.Principal.WindowsIdentity]::GetCurrent()
-    $desktop='';try{$desktop=[string](Get-DeployDesktopUserSid)}catch{}
-    if($desktop -and $desktop -ne $me.User.Value){
-        $name=$desktop;try{$name=([Security.Principal.SecurityIdentifier]$desktop).Translate([Security.Principal.NTAccount]).Value}catch{}
+    $desktop=Get-DeployInteractiveUser
+    if(-not $desktop.Sid){
+        throw ('Không xác định được người đang dùng máy ('+$desktop.Detail+'), nên app chưa làm gì: chưa đăng nhập thử, chưa lưu hoặc xoá mật khẩu, chưa tạo lối tắt, ổ đĩa hay máy in. App không đoán người dùng theo tài khoản mà nó đang chạy. Đăng nhập Windows bằng tài khoản người dùng, bảo đảm phiên đang mở (chưa bị ngắt kết nối), rồi mở lại app; hoặc để người dùng tự mở thư mục một lần và tích "Ghi nhớ thông tin đăng nhập".')
+    }
+    if($desktop.Sid -ne $me.User.Value){
+        $name=$desktop.Sid
+        if($desktop.Account){$name=$desktop.Account}else{try{$name=([Security.Principal.SecurityIdentifier]$desktop.Sid).Translate([Security.Principal.NTAccount]).Value}catch{}}
         throw ('App đang chạy bằng tài khoản '+$me.Name+', còn người đang dùng máy là '+$name+'; mật khẩu lưu sẽ không có tác dụng cho người dùng. Đăng nhập Windows bằng tài khoản người dùng rồi mở app, hoặc để người dùng tự mở thư mục một lần và tích "Remember my credentials" / "Ghi nhớ thông tin đăng nhập".')
     }
 }

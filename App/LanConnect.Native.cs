@@ -2,6 +2,8 @@ using System;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Security;
+using System.Security.Principal;
+using System.Text.RegularExpressions;
 namespace TechMaster {
     // Outcome of the Connect flow's test: Code is the Win32 result of the logon (0 = success); CleanupProblem is 0, or the Win32 code of
     // a failed disconnect of the test connection (only possible after a successful logon).
@@ -16,6 +18,161 @@ namespace TechMaster {
         public int LogonCode;
         public bool CleanupAttempted;
         public int CleanupCode;
+    }
+    // The user Windows Terminal Services (WTS) reports for one Windows session. Status is "Ok" only when Sid holds the SID of the user of an
+    // active session. Every other status says what could not be established and leaves Sid empty: "InvalidSession" (no such session id),
+    // "NotActive" (the session is disconnected, idle or otherwise not the active one), "NoUser" (user name or domain name empty),
+    // "TranslateFailed" (the account has no usable SID) and "ApiFailed" (a WTS call or its cleanup failed). The caller must never replace a
+    // missing user with the identity of its own process.
+    public sealed class SessionUserResult {
+        public string Status="ApiFailed";
+        public int SessionId;
+        public int ConnectState=-1;
+        public string Account="";
+        public string Sid="";
+        public int Win32Error;
+        public string Detail="";
+    }
+    // One WTS query as the resolver sees it. Buffer is unmanaged memory that the resolver must hand back to its free routine; it is
+    // IntPtr.Zero when the query failed, and Error is then the Win32 error.
+    public sealed class SessionQueryResult {
+        public IntPtr Buffer;
+        public int Error;
+    }
+    // Who is signed in to a Windows session, asked from Windows itself instead of from a process that runs in it.
+    public static class LanConnectSession {
+        private const int WTS_USER_NAME=5;
+        private const int WTS_DOMAIN_NAME=7;
+        private const int WTS_CONNECT_STATE=8;
+        private const int WTS_ACTIVE=0;
+        private const int ERROR_INVALID_DATA=13;
+        [DllImport("wtsapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool WTSQuerySessionInformationW(IntPtr server, int sessionId, int infoClass, out IntPtr buffer, out int bytesReturned);
+        [DllImport("wtsapi32.dll")]
+        private static extern void WTSFreeMemory(IntPtr memory);
+
+        public static SessionUserResult GetSessionUser(int sessionId) {
+            return GetSessionUser(sessionId, QuerySession, FreeBuffer, TranslateToSid);
+        }
+        // The Win32 calls are passed in so that memory handling and every failure path can be exercised without a second Windows session.
+        // Each buffer is freed as soon as its value is copied, before the next query and before the account is translated, so a failure
+        // in any later step cannot leak it. The lookup never throws: anything unexpected is reported as "ApiFailed" and Sid stays empty.
+        public static SessionUserResult GetSessionUser(int sessionId, Func<int,int,SessionQueryResult> query, Action<IntPtr> free, Func<string,string,string> translate) {
+            var outcome=new SessionUserResult();
+            outcome.SessionId=sessionId;
+            if(sessionId<0) {
+                outcome.Status="InvalidSession";
+                outcome.Detail="Session id "+sessionId+" is not a Windows session.";
+                return outcome;
+            }
+            try {
+                int state;
+                int error=ReadNumber(sessionId, WTS_CONNECT_STATE, query, free, out state);
+                if(error!=0) return Failed(outcome, error, "The connect state of the session could not be read.");
+                outcome.ConnectState=state;
+                if(state!=WTS_ACTIVE) {
+                    outcome.Status="NotActive";
+                    outcome.Detail="The session is not active (connect state "+state+").";
+                    return outcome;
+                }
+                string user;
+                error=ReadText(sessionId, WTS_USER_NAME, query, free, out user);
+                if(error!=0) return Failed(outcome, error, "The user name of the session could not be read.");
+                string domain;
+                error=ReadText(sessionId, WTS_DOMAIN_NAME, query, free, out domain);
+                if(error!=0) return Failed(outcome, error, "The domain name of the session could not be read.");
+                if(String.IsNullOrWhiteSpace(user) || String.IsNullOrWhiteSpace(domain)) {
+                    outcome.Status="NoUser";
+                    outcome.Detail="The session reports no user name or no domain name.";
+                    return outcome;
+                }
+                string sid;
+                try {
+                    sid=translate(domain, user);
+                } catch(Exception problem) {
+                    outcome.Status="TranslateFailed";
+                    outcome.Detail="The account "+domain+"\\"+user+" has no SID: "+problem.GetBaseException().Message;
+                    return outcome;
+                }
+                sid=NormalizeSid(sid);
+                if(sid==null) {
+                    outcome.Status="TranslateFailed";
+                    outcome.Detail="The account "+domain+"\\"+user+" did not translate to a valid SID.";
+                    return outcome;
+                }
+                outcome.Account=domain+"\\"+user;
+                outcome.Sid=sid;
+                outcome.Status="Ok";
+                return outcome;
+            } catch(Exception problem) {
+                outcome.Status="ApiFailed";
+                outcome.Account="";
+                outcome.Sid="";
+                outcome.Detail=problem.GetType().Name+": "+problem.GetBaseException().Message;
+                return outcome;
+            }
+        }
+        private static SessionUserResult Failed(SessionUserResult outcome, int error, string detail) {
+            outcome.Status="ApiFailed";
+            outcome.Win32Error=error;
+            outcome.Detail=detail+" Win32 error "+error+".";
+            return outcome;
+        }
+        // Reads one text value. The unmanaged buffer is freed before this returns, whatever happens while it is read; a free routine that
+        // throws is not swallowed. Returns 0, or the Win32 error (ERROR_INVALID_DATA when the query gave nothing usable).
+        private static int ReadText(int sessionId, int infoClass, Func<int,int,SessionQueryResult> query, Action<IntPtr> free, out string text) {
+            text=null;
+            SessionQueryResult read=query(sessionId, infoClass);
+            if(read==null) return ERROR_INVALID_DATA;
+            if(read.Buffer==IntPtr.Zero) return read.Error!=0 ? read.Error : ERROR_INVALID_DATA;
+            try {
+                text=Marshal.PtrToStringUni(read.Buffer);
+            } finally {
+                free(read.Buffer);
+            }
+            return 0;
+        }
+        // Same for a 32-bit value (the connect state).
+        private static int ReadNumber(int sessionId, int infoClass, Func<int,int,SessionQueryResult> query, Action<IntPtr> free, out int number) {
+            number=0;
+            SessionQueryResult read=query(sessionId, infoClass);
+            if(read==null) return ERROR_INVALID_DATA;
+            if(read.Buffer==IntPtr.Zero) return read.Error!=0 ? read.Error : ERROR_INVALID_DATA;
+            try {
+                number=Marshal.ReadInt32(read.Buffer);
+            } finally {
+                free(read.Buffer);
+            }
+            return 0;
+        }
+        // A SID is accepted only as S-1-<authority>-<at least one sub-authority> that Windows itself parses; anything else (an empty string, an
+        // SDDL alias such as BA) is not a translation result. Returns the canonical text, or null.
+        private static string NormalizeSid(string text) {
+            if(String.IsNullOrWhiteSpace(text) || !Regex.IsMatch(text, @"^S-1-\d+(-\d+)+$")) return null;
+            try {
+                return new SecurityIdentifier(text).Value;
+            } catch(ArgumentException) {
+                return null;
+            }
+        }
+        private static string TranslateToSid(string domain, string user) {
+            return new NTAccount(domain, user).Translate(typeof(SecurityIdentifier)).Value;
+        }
+        private static SessionQueryResult QuerySession(int sessionId, int infoClass) {
+            var read=new SessionQueryResult();
+            IntPtr buffer;
+            int bytes;
+            if(WTSQuerySessionInformationW(IntPtr.Zero, sessionId, infoClass, out buffer, out bytes)) {
+                read.Buffer=buffer;
+            } else {
+                read.Error=Marshal.GetLastWin32Error();
+            }
+            return read;
+        }
+        private static void FreeBuffer(IntPtr buffer) {
+            WTSFreeMemory(buffer);
+        }
     }
     // Saved Windows credentials for a file server (Credential Manager) and a connection test that stores nothing.
     public static class LanConnectNative {

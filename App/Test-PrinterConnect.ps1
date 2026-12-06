@@ -1,6 +1,8 @@
 ﻿# Printer cmdlets, pnputil, network probes, Credential Manager, registry and Print Spooler are mocked; INF parsing reads real files in a temporary folder.
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'PrinterConnect.Core.ps1')
+# B2-04: the real interactive-user guard, kept before the mocks below replace it, to prove the shared-printer flow honours it.
+$realConnectGuard=${function:Assert-DeployConnectUser}
 $checks=0
 function Assert($c,$m){if(-not $c){throw "FAIL: $m"};$script:checks++}
 function Throws([scriptblock]$action,$m,$pattern=''){$failed=$false;$text='';try{& $action | Out-Null}catch{$failed=$true;$text=$_.Exception.GetBaseException().Message};Assert ($failed -and (-not $pattern -or $text -match $pattern)) "$m ($text)"}
@@ -256,6 +258,68 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     Assert ($script:creds['KE-TOAN'] -ceq 'print') 'The verified credential is not rolled back when the connect fails'
     Assert (-not $failure.Contains($secret) -and -not [IO.File]::ReadAllText($cleanupLog).Contains($secret)) 'The password is in neither the final error nor the log'
     $script:cleanup=0;$script:trackRemote=$false;$script:printers.Clear();$script:creds.Clear()
+
+    # ---------- B2-04 interactive-user guard (real guard, mocked Explorer owner and WTS session user) ----------
+    # When the guard fails, nothing the flow could change on this computer may happen: no logon test, credential save, server query, driver staging, printer connection, default or test page.
+    $mockConnectGuard=${function:Assert-DeployConnectUser}
+    $mySid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;$otherSid='S-1-5-21-1-2-3-4444'
+    $script:explorerFails=$false;$script:explorerSid=$mySid;$script:wtsThrows=$false;$script:wtsAsked=0
+    $script:wtsUser=[pscustomobject]@{Status='NoUser';SessionId=0;ConnectState=-1;Account='';Sid='';Win32Error=0;Detail='mock'}
+    function Get-DeployDesktopUserSid {if($script:explorerFails){throw 'Access denied (mock Explorer owner)'};$script:explorerSid}
+    function Get-DeployWtsSessionUser([int]$SessionId){$script:wtsAsked++;if($script:wtsThrows){throw 'WTS call failed (mock)'};$script:wtsUser}
+    $guardLog=Join-Path $temp 'guard.jsonl'
+    function Start-GuardCase([string]$Explorer,[string]$Status='NoUser',[string]$Sid='') {
+        $script:explorerFails=($Explorer -ceq 'throws');$script:explorerSid=$(if($Explorer -ceq 'empty'){''}elseif($Explorer -ceq 'other'){$otherSid}else{$mySid})
+        $script:wtsThrows=($Status -ceq 'throws');$script:wtsAsked=0
+        $script:wtsUser=[pscustomobject]@{Status=$Status;SessionId=0;ConnectState=0;Account='PC\wts';Sid=$Sid;Win32Error=0;Detail=''}
+        $script:logon=0;$script:cleanup=0;$script:connectFailure=$null;$script:remoteDriver='Canon LBP2900; Series'
+        $script:printers.Clear();$script:creds.Clear();$script:creds['KE-TOAN']='tai-khoan-cu';$script:calls.Clear();$script:drivers.Remove('Canon LBP2900; Series')
+        if(Test-Path -LiteralPath $guardLog){Remove-Item -LiteralPath $guardLog}
+    }
+    # Every side effect of the full flow would show up here: staging, driver, logon test, save, server query, connect, defaults, test page.
+    function Invoke-GuardedPrinter {
+        $text='';$result=$null
+        try{$result=Connect-DeploySharedPrinter '\\KE-TOAN\Canon2900' 'print' $password 'Canon LBP2900; Series' $infPath $true $true $guardLog}catch{$text=$_.Exception.GetBaseException().Message}
+        [pscustomobject]@{Result=$result;Failure=$text;Calls=(@($script:calls) -join '|')}
+    }
+    Set-Item Function:Assert-DeployConnectUser $realConnectGuard
+    try{
+        Start-GuardCase 'ok'
+        $run=Invoke-GuardedPrinter
+        Assert (-not $run.Failure -and $run.Result.Kind -eq 'Success' -and $script:wtsAsked -eq 0 -and $run.Calls -match 'logon:KE-TOAN:print\|save:KE-TOAN:print' -and $run.Calls -match 'connect:\\\\KE-TOAN\\Canon2900') "AC01: Explorer owner equals this account: the printer flow runs and WTS is not consulted ($($run.Failure))"
+        Start-GuardCase 'throws' 'Ok' $mySid
+        $run=Invoke-GuardedPrinter
+        Assert (-not $run.Failure -and $run.Result.Kind -eq 'Success' -and $script:wtsAsked -eq 1 -and $script:creds['KE-TOAN'] -ceq 'print') "AC02: Explorer throws, WTS names this account: the printer flow runs ($($run.Failure))"
+        Start-GuardCase 'empty' 'Ok' $mySid
+        $run=Invoke-GuardedPrinter
+        Assert (-not $run.Failure -and $run.Result.Kind -eq 'Success' -and $script:wtsAsked -eq 1) "AC02: Explorer has no readable owner, WTS names this account: the printer flow runs ($($run.Failure))"
+
+        $cases=@(
+            @('Explorer owner is another user','other','NoUser','','không có tác dụng'),
+            @('Explorer throws, WTS names another user','throws','Ok',$otherSid,'không có tác dụng'),
+            @('Explorer empty, WTS names another user','empty','Ok',$otherSid,'không có tác dụng'),
+            @('Explorer throws, WTS user name or domain unavailable','throws','NoUser','','Không xác định được'),
+            @('Explorer empty, WTS session disconnected','empty','NotActive','','Không xác định được'),
+            @('Explorer throws, WTS session invalid','throws','InvalidSession','','Không xác định được'),
+            @('Explorer empty, SID translation failed','empty','TranslateFailed','','Không xác định được'),
+            @('Explorer throws, WTS API failed','throws','ApiFailed','','Không xác định được'),
+            @('Explorer empty, the WTS call throws','empty','throws','','Không xác định được'),
+            @('Explorer throws, WTS Ok without a SID','throws','Ok','','Không xác định được'),
+            @('Explorer empty, WTS Ok with a malformed SID','empty','Ok','S-1-5','Không xác định được')
+        )
+        foreach($case in $cases){
+            Start-GuardCase $case[1] $case[2] $case[3]
+            $run=Invoke-GuardedPrinter
+            Assert ($run.Failure -match $case[4] -and -not $run.Result) ($case[0]+': the shared-printer flow is refused ('+$run.Failure+')')
+            Assert ($run.Calls -ceq '') ($case[0]+': no logon test, credential save, server query, driver staging, printer connection, default or test page ('+$run.Calls+')')
+            Assert ($script:creds['KE-TOAN'] -ceq 'tai-khoan-cu' -and $script:printers.Count -eq 0 -and $script:drivers -notcontains 'Canon LBP2900; Series') ($case[0]+': the saved credential is unchanged and no printer or driver was added')
+            Assert (-not (Test-Path -LiteralPath $guardLog)) ($case[0]+': the flow wrote nothing to its log, so no request or decision was recorded')
+        }
+        # Same refusal, without a typed password (the saved one would otherwise be used): still nothing happens.
+        Start-GuardCase 'throws' 'NoUser'
+        Throws {Connect-DeploySharedPrinter '\\KE-TOAN\Canon2900' '' (New-Object Security.SecureString) '' '' $true $true $guardLog} 'The saved password is not used either when the interactive user is unknown' 'Không xác định được'
+        Assert ($script:calls.Count -eq 0 -and -not (Test-Path -LiteralPath $guardLog)) 'No server query, connection or log entry follows that refusal'
+    }finally{Set-Item Function:Assert-DeployConnectUser $mockConnectGuard;$script:calls.Clear();$script:printers.Clear();$script:creds.Clear()}
 
     # ---------- RPC compatibility ----------
     $view=Get-DeployPrinterRpcView
