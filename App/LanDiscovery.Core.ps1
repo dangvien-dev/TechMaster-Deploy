@@ -169,7 +169,7 @@ function Get-DeployLanProbeOutcome($Probe) {
 function Test-DeployLanProbeTimedOut([double]$ElapsedMs,[int]$LimitMs) {return ($ElapsedMs -ge [double]$LimitMs)}
 function Close-DeployLanProbe($Probe) {try{if($Probe.Handle){$Probe.Handle.Dispose()}}catch{}}
 # Runs a list of probe items through a pool of at most MaxConcurrency probes. One thread schedules, polls and times out every probe, so a probe
-# never outlives ProbeTimeoutMs (plus the 10 ms poll). Cancellation and the overall deadline stop scheduling at once and abandon what is in
+# is closed at ProbeTimeoutMs (the wait is shortened to the nearest deadline and spins over the last 35 ms). Cancellation and the overall deadline stop scheduling at once and abandon what is in
 # flight; an abandoned probe is recorded as nothing (the host stays untested), never as a missing answer.
 function Invoke-DeployLanProbeBatch($Items,$Run,[string]$Phase) {
     $queue=New-Object 'Collections.Generic.Queue[object]'
@@ -199,7 +199,8 @@ function Invoke-DeployLanProbeBatch($Items,$Run,[string]$Phase) {
             $inflight.Clear()
             break
         }
-        while($inflight.Count -lt $Run.MaxConcurrency -and $queue.Count -gt 0 -and -not $Run.Token.IsCancellationRequested -and $Run.Watch.ElapsedMilliseconds -lt $Run.OverallTimeoutMs){
+        # Closing an expired probe has priority over starting the next one: starting costs milliseconds and must not delay a deadline.
+        while($inflight.Count -lt $Run.MaxConcurrency -and $queue.Count -gt 0 -and -not $Run.Token.IsCancellationRequested -and $Run.Watch.ElapsedMilliseconds -lt $Run.OverallTimeoutMs -and ($inflight.Count -eq 0 -or [double]$inflight[0].Watch.Elapsed.TotalMilliseconds -lt ([double]$Run.ProbeTimeoutMs-2))){
             $item=$queue.Dequeue()
             $watch=[Diagnostics.Stopwatch]::StartNew()
             $probe=$null
@@ -219,8 +220,15 @@ function Invoke-DeployLanProbeBatch($Items,$Run,[string]$Phase) {
         $Run.State['ElapsedMs']=[int]$Run.Watch.ElapsedMilliseconds
         if($inflight.Count -eq 0 -and $queue.Count -eq 0){break}
         if($inflight.Count -gt 0){
-            $tasks=[Threading.Tasks.Task[]]@($inflight | ForEach-Object {$_.Probe.Task})
-            try{[void][Threading.Tasks.Task]::WaitAny($tasks,10)}catch{}
+            # Sleep only until the nearest probe deadline, never past it: the oldest probe decides how long to wait. The wait is coarse (the Windows
+            # timer can overshoot by ~15 ms), so inside the last 35 ms the loop re-checks without sleeping and the probe is closed at its deadline.
+            $oldest=0.0;foreach($f in $inflight){$e=[double]$f.Watch.Elapsed.TotalMilliseconds;if($e -gt $oldest){$oldest=$e}}
+            $remaining=[double]$Run.ProbeTimeoutMs-$oldest
+            $sleepMs=[int][math]::Min(10,[math]::Floor($remaining-35))
+            if($sleepMs -ge 1){
+                $tasks=[Threading.Tasks.Task[]]@($inflight | ForEach-Object {$_.Probe.Task})
+                try{[void][Threading.Tasks.Task]::WaitAny($tasks,$sleepMs)}catch{}
+            }else{[Threading.Thread]::Yield() | Out-Null}
         }
     }
     [pscustomobject]@{Status=$status;Results=$results.ToArray();NotStarted=$queue.Count}

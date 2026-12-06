@@ -21,7 +21,7 @@ try{
     $run=[pscustomobject]@{ProbeTimeoutMs=500;MaxConcurrency=16;OverallTimeoutMs=45000;Token=[Threading.CancellationToken]::None;State=[hashtable]::Synchronized(@{});Watch=[Diagnostics.Stopwatch]::StartNew();Detected=(New-Object 'Collections.Generic.HashSet[string]');Stats=[pscustomobject]@{ProbesStarted=0;ProbesCompleted=0;ProbesAbandoned=0;MaxConcurrent=0}}
     $batch=Invoke-DeployLanProbeBatch @([pscustomobject]@{Kind='Tcp';Address='127.0.0.1';Port=$closedPort},[pscustomobject]@{Kind='Tcp';Address='127.0.0.1';Port=$openPort}) $run 'Tcp'
     $closedResult=@($batch.Results | Where-Object {$_.Port -eq $closedPort})[0];$openResult=@($batch.Results | Where-Object {$_.Port -eq $openPort})[0]
-    Assert ($openResult.Outcome -ceq 'Open' -and $openResult.ElapsedMs -lt 500 -and $closedResult.Outcome -in 'TimedOut','Failed' -and $closedResult.ElapsedMs -le 500+60 -and $run.Detected.Count -eq 1) 'On real sockets the batch finds the open port and records a closed one as no evidence within 500 ms (Windows reports a refusal only after about 2 s)'
+    Assert ($openResult.Outcome -ceq 'Open' -and $openResult.ElapsedMs -lt 500 -and $closedResult.Outcome -in 'TimedOut','Failed' -and $closedResult.ElapsedMs -le 500+30 -and $run.Detected.Count -eq 1) 'On real sockets the batch finds the open port and records a closed one as no evidence within 500 ms (Windows reports a refusal only after about 2 s)'
     Assert (Throws {Start-DeployLanTcpProbe 'localhost' 445}) 'Only IPv4 literals are probed: a name is rejected, so nothing is ever resolved'
     $ping=Start-DeployLanPingProbe '127.0.0.1' 500
     try{[void]$ping.Task.Wait(1500)}catch{}
@@ -113,6 +113,8 @@ function New-FakeTask([string]$How) {
         'Unreachable' {$source.SetException([Net.Sockets.SocketException]::new(10065))}
         'Reply' {$source.SetResult([pscustomobject]@{Status='Success'})}
         'NoReply' {$source.SetResult([pscustomobject]@{Status='TimedOut'})}
+        'Late520' {return [Threading.Tasks.Task]::Delay(520)}
+        'Early300' {return [Threading.Tasks.Task]::Delay(300)}
     }
     $source.Task
 }
@@ -180,7 +182,12 @@ Reset-Fakes
 $tiny=Get-DeployLanScanPlan ([pscustomobject]@{Name='Tiny';Address='192.168.1.1';PrefixLength=30}) @('192.168.1.1')
 $timed=Invoke-DeployLanDiscovery $tiny
 $tcpLife=@($script:Lifetimes)
-Assert ($timed.ProbeTimeoutMs -eq 500 -and $script:Lifetimes.Count -eq 5 -and (($script:Lifetimes | Measure-Object -Minimum).Minimum -ge 480) -and (($script:Lifetimes | Measure-Object -Maximum).Maximum -le 500+60)) "With the default limits a silent probe is cut at 500 ms, not before and not later ($(($script:Lifetimes | Measure-Object -Maximum).Maximum) ms longest)"
+Assert ($timed.ProbeTimeoutMs -eq 500 -and $script:Lifetimes.Count -eq 5 -and (($script:Lifetimes | Measure-Object -Minimum).Minimum -ge 480) -and (($script:Lifetimes | Measure-Object -Maximum).Maximum -le 500+30)) "With the default limits a silent probe is cut at 500 ms, not before and not later ($(($script:Lifetimes | Measure-Object -Maximum).Maximum) ms longest)"
+Reset-Fakes
+$script:Behavior['192.168.1.2:445']='Late520';$script:Behavior['192.168.1.2:9100']='Early300'
+$life=Invoke-DeployLanDiscovery $tiny -UseIcmp $false
+$lateHost=@($life.Hosts | Where-Object {$_.Address -ceq '192.168.1.2'})
+Assert ($lateHost.Count -eq 1 -and $lateHost[0].OpenPorts -contains 9100 -and $lateHost[0].OpenPorts -notcontains 445 -and $script:Live -eq 0 -and (($script:Lifetimes | Measure-Object -Maximum).Maximum -le 500+30)) "Full life cycle at the 500 ms limit: a probe that would answer at 520 ms is cut and disposed by 500 ms (+ scheduling jitter, longest $(($script:Lifetimes | Measure-Object -Maximum).Maximum) ms) and is not an open port; one answering at 300 ms is accepted"
 Assert ($timed.HostsDetected -eq 0 -and $timed.HostsNotDetected -eq 1 -and $timed.Outcome -ceq 'Completed') 'A host that never answers is "not detected", with no claim that it is off'
 Reset-Fakes
 $script:State=[hashtable]::Synchronized(@{})
