@@ -136,7 +136,24 @@ B2-02 exposed additional review lessons, especially for diagnostics and network 
 
 These lessons apply prospectively and proportionately. They do not retroactively change B2-02 acceptance criteria or create a new mandatory gate for every LOW-risk item.
 
-## 12. Technical references
+## 12. B2-03 lessons to apply when relevant
+
+B2-03 added lessons about native API contracts, staged side effects, compound failures and Windows-session realism:
+
+- **Verify the API contract before implementation or VM design:** check the exact overload, flags and documented preconditions for every native return code. Do not assume a code documented for one flag combination is observable under another. Resolve the discrepancy with Founder before treating an expected scenario as an acceptance requirement.
+- **Separate observed facts from policy:** keep native return values as raw facts and implement continuation/stop policy at a clear higher layer. For security- or state-sensitive decisions, prefer an explicit allow-list and fail closed for unknown values. Mock tests can cover the policy matrix, but do not claim they prove native runtime behavior.
+- **Define logging policy by transaction stage:** before an irreversible side effect, a required audit-write failure may stop the operation. After a side effect has succeeded and been verified, do not claim rollback or undo a valid result merely because a later audit write failed; preserve the primary result and surface a clear warning. Choose the policy explicitly for each stage.
+- **Test compound and downstream failures:** do not test each logging failure only in isolation. Combine a secondary audit/logging failure with relevant later failures (for example, a subsequent device-install failure) and assert that the warning, primary error and verified state remain visible. Round-2 review should include directly affected error-composition regressions.
+- **Make VM scenarios match the real execution context:** validate account permissions, share existence, elevation and Windows logon-session boundaries before selecting a scenario. Explorer and an elevated process may not share mapped drives or credentials. Prefer a scenario that exercises the actual session/IPC behavior over an assumed mapped-drive path.
+- **Make evidence collection order-independent or explicit:** if a collector requires a sequence (such as a final failed attempt), document the sequence and preconditions. Better still, have it identify the exact missing condition rather than report a generic collection failure.
+- **Explain expected environmental side effects:** warn about behavior that can look like a regression but follows from the test setup (for example, no UAC prompt when already elevated, or a driver-missing error that is not an access-denied result). Keep these explanations tied to observed platform behavior, not assumptions.
+- **Preserve failure context across layers:** a later failure must not hide an earlier material warning or error. Review error aggregation and user-visible reporting across the whole operation, not only the first failure boundary.
+- **Treat Git tooling state separately from repository state:** browser-authenticated PR creation, CLI authentication and Git push credentials may differ. After squash merge, local Git ancestry may not recognize the remote PR branch as merged; verify the PR's merged state and target commit before deleting a local branch with `-D`. Never infer remote merge state from local ancestry alone.
+- **Keep claims bound to evidence:** label direct CI/VM evidence separately from Founder/Lead reports. A reported scenario without a log remains reported; a CI run on a later documentation-only commit does not prove CI on an earlier product merge SHA.
+
+These lessons apply prospectively and proportionately. They do not retroactively change B2-03 acceptance criteria, authorize scope expansion, or create a new mandatory test suite for unrelated work.
+
+## 13. Technical references
 
 Follow the repository's current technical and release requirements:
 - `DESIGN.md` for UI and system-safety constraints.
