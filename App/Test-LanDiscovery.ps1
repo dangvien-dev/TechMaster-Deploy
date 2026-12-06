@@ -113,6 +113,7 @@ function New-FakeTask([string]$How) {
     if($How -match '^Delay:(\d+)$'){$script:FakeSource=$null;return [Threading.Tasks.Task]::Delay([int]$Matches[1])}
     switch($How){
         'Open' {$source.SetResult($null)}
+        {$_ -like 'At:*'} {$source.SetResult($null)}
         'Unreachable' {$source.SetException([Net.Sockets.SocketException]::new(10065))}
         'Reply' {$source.SetResult([pscustomobject]@{Status='Success'})}
         'NoReply' {$source.SetResult([pscustomobject]@{Status='TimedOut'})}
@@ -134,15 +135,27 @@ function Register-FakeStart([string]$Key) {
     $script:Live++;if($script:Live -gt $script:MaxLive){$script:MaxLive=$script:Live}
     if($script:OnStart){& $script:OnStart $Key}
 }
+# The fake owns its timeline: StartTs is its first statement and the completion clock is injected, so a CPU pause in the test host cannot move a completion across the deadline.
+# 'Delay:N' and 'Late520'/'Early300' use a real timer (clock attached at once); everything else completes at a fixed offset (0 ms, or 'At:N' = N ms) after StartTs.
+function New-FakeClock([string]$How,$Task,[long]$StartTs) {
+    if($How -match '^At:([0-9.]+)$'){return [TechMaster.LanProbeClock]::CompletedAt($StartTs+[long]([double]$Matches[1]*[double][Diagnostics.Stopwatch]::Frequency/1000.0))}
+    if($How -in 'Silent'){return [TechMaster.LanProbeClock]::Attach($Task)}
+    if($How -match '^Delay:|^Late520$|^Early300$'){return [TechMaster.LanProbeClock]::Attach($Task)}
+    [TechMaster.LanProbeClock]::CompletedAt($StartTs)
+}
 function Start-DeployLanTcpProbe([string]$Address,[int]$Port) {
+    $startTs=[Diagnostics.Stopwatch]::GetTimestamp()
     $key="$Address`:$Port";Register-FakeStart $key
     $how=if($script:Behavior.ContainsKey($key)){$script:Behavior[$key]}else{'Silent'}
-    [pscustomobject]@{Kind='Tcp';Address=$Address;Port=$Port;Task=(New-FakeTask $how);Handle=(New-FakeHandle)}
+    $task=New-FakeTask $how
+    [pscustomobject]@{Kind='Tcp';Address=$Address;Port=$Port;Task=$task;Handle=(New-FakeHandle);Clock=(New-FakeClock $how $task $startTs);StartTs=$startTs}
 }
 function Start-DeployLanPingProbe([string]$Address,[int]$TimeoutMs) {
+    $startTs=[Diagnostics.Stopwatch]::GetTimestamp()
     $key="ICMP:$Address";Register-FakeStart $key
     $how=if($script:Behavior.ContainsKey($key)){$script:Behavior[$key]}else{'Silent'}
-    [pscustomobject]@{Kind='Ping';Address=$Address;Port=0;Task=(New-FakeTask $how);Handle=(New-FakeHandle)}
+    $task=New-FakeTask $how
+    [pscustomobject]@{Kind='Ping';Address=$Address;Port=0;Task=$task;Handle=(New-FakeHandle);Clock=(New-FakeClock $how $task $startTs);StartTs=$startTs}
 }
 $lan=Get-DeployLanScanPlan $entry @('192.168.1.20')
 
@@ -174,10 +187,16 @@ $noPing=Invoke-DeployLanDiscovery $lan -ProbeTimeoutMs 20 -UseIcmp $false
 Assert (@($script:Started | Where-Object {$_ -match '^ICMP:'}).Count -eq 0 -and $noPing.HostsDetected -eq 0 -and $noPing.IcmpPhase -ceq 'Skipped') 'With ICMP switched off nothing is pinged and the scan still runs on TCP alone'
 
 # ---- AC07: concurrency, probe timeout, overall deadline ----
+function New-BatchRun([int]$Limit,[int]$Overall=45000,$Token=[Threading.CancellationToken]::None) {[pscustomobject]@{ProbeTimeoutMs=$Limit;MaxConcurrency=16;OverallTimeoutMs=$Overall;Token=$Token;State=[hashtable]::Synchronized(@{});Watch=[Diagnostics.Stopwatch]::StartNew();Detected=(New-Object 'Collections.Generic.HashSet[string]');Stats=[pscustomobject]@{ProbesStarted=0;ProbesCompleted=0;ProbesAbandoned=0;MaxConcurrent=0}}}
+function New-BatchItems($Addresses,[int]$Port=445) {@($Addresses | ForEach-Object {[pscustomobject]@{Kind='Tcp';Address=$_;Port=$Port}})}
 Assert ((Test-DeployLanProbeTimedOut 499.9 500) -eq $false -and (Test-DeployLanProbeTimedOut 500.0 500) -and (Test-DeployLanProbeTimedOut 500.4 500) -and (Test-DeployLanProbeTimedOut 500.9 500) -and (Test-DeployLanProbeTimedOut 501 500)) 'The 500 ms boundary is exact: 499.9 ms is within the limit, 500.0 / 500.4 / 500.9 ms are not (no truncation to whole milliseconds)'
 Reset-Fakes
 $cap=Invoke-DeployLanDiscovery $lan -ProbeTimeoutMs 20
-Assert ($script:MaxLive -eq 16 -and $cap.MaxConcurrentObserved -eq 16) "The pool fills to the 16-probe cap and never beyond it (observed $($script:MaxLive); ICMP probes count too)"
+Assert ($script:MaxLive -le 16 -and $cap.MaxConcurrentObserved -le 16 -and $script:MaxLive -ge 2) "A full scan never has more than 16 probes in flight (observed $($script:MaxLive); ICMP probes count too)"
+Reset-Fakes
+$run=New-BatchRun 400
+$fill=Invoke-DeployLanProbeBatch (New-BatchItems @(2..65 | ForEach-Object {"192.168.1.$_"})) $run 'Tcp'
+Assert ($script:MaxLive -eq 16 -and $run.Stats.MaxConcurrent -eq 16 -and $fill.Results.Count -eq 64) "The pool fills to exactly the 16-probe cap and never beyond it (observed $($script:MaxLive); the limit is long enough that creating the first 16 cannot expire any)"
 Reset-Fakes
 $four=Invoke-DeployLanDiscovery $lan -ProbeTimeoutMs 15 -MaxConcurrency 4 -OverallTimeoutMs 3000
 Assert ($script:MaxLive -le 4 -and $four.MaxConcurrentObserved -le 4 -and $script:MaxLive -ge 1) 'A lower concurrency is honoured'
@@ -232,24 +251,19 @@ $script:Behavior['192.168.1.2:445']='Open'
 $onTime=Invoke-DeployLanDiscovery $tiny -ProbeTimeoutMs 50 -UseIcmp $false
 Assert ($onTime.HostsDetected -eq 1) 'Control: an answer inside the limit is accepted'
 Reset-Fakes
-$script:Behavior['192.168.1.2:445']='Open'
-$script:OnStart={param($key)if($key -ceq '192.168.1.2:445'){Start-Sleep -Milliseconds 120}}
+$script:Behavior['192.168.1.2:445']='At:120'
 $late=Invoke-DeployLanDiscovery $tiny -ProbeTimeoutMs 50 -UseIcmp $false
-Assert ($late.HostsDetected -eq 0 -and $late.HostsNotDetected -eq 1 -and $script:Live -eq 0) 'A probe that is only seen finished after the time limit (120 ms against 50 ms) counts as timed out, not as an open port'
+Assert ($late.HostsDetected -eq 0 -and $late.HostsNotDetected -eq 1 -and $script:Live -eq 0) 'A probe whose recorded completion is after the time limit (120 ms against 50 ms) counts as timed out, not as an open port'
 
 Reset-Fakes
-$script:Behavior['192.168.1.2:445']='Open'
-$script:OnStart={param($key)if($key -ceq '192.168.1.2:445'){Start-Sleep -Milliseconds 30}}
+$script:Behavior['192.168.1.2:445']='At:30'
 $early=Invoke-DeployLanDiscovery $tiny -ProbeTimeoutMs 50 -UseIcmp $false
 Assert ($early.HostsDetected -eq 1) 'Control: an answer at about 30 ms against a 50 ms limit is accepted'
 Reset-Fakes
-$script:Behavior['192.168.1.2:445']='Open'
-$script:OnStart={param($key)if($key -ceq '192.168.1.2:445'){Start-Sleep -Milliseconds 55}}
+$script:Behavior['192.168.1.2:445']='At:55'
 $edge=Invoke-DeployLanDiscovery $tiny -ProbeTimeoutMs 50 -UseIcmp $false
-Assert ($edge.HostsDetected -eq 0 -and $edge.HostsNotDetected -eq 1) 'A probe seen finished just over the limit (55 ms against 50 ms) counts as timed out, not as an open port'
+Assert ($edge.HostsDetected -eq 0 -and $edge.HostsNotDetected -eq 1) 'A probe whose recorded completion is just over the limit (55 ms against 50 ms) counts as timed out, not as an open port'
 # ---- AC07 closure: the recorded completion time decides, observation and cleanup lag are measured separately ----
-function New-BatchRun([int]$Limit,[int]$Overall=45000,$Token=[Threading.CancellationToken]::None) {[pscustomobject]@{ProbeTimeoutMs=$Limit;MaxConcurrency=16;OverallTimeoutMs=$Overall;Token=$Token;State=[hashtable]::Synchronized(@{});Watch=[Diagnostics.Stopwatch]::StartNew();Detected=(New-Object 'Collections.Generic.HashSet[string]');Stats=[pscustomobject]@{ProbesStarted=0;ProbesCompleted=0;ProbesAbandoned=0;MaxConcurrent=0}}}
-function New-BatchItems($Addresses,[int]$Port=445) {@($Addresses | ForEach-Object {[pscustomobject]@{Kind='Tcp';Address=$_;Port=$Port}})}
 Assert ((Test-DeployLanProbeTimedOut 24.999 25) -eq $false -and (Test-DeployLanProbeTimedOut 25.0 25) -and (Test-DeployLanProbeTimedOut 25.001 25) -and (Test-DeployLanProbeTimedOut 500.0 500) -and (Test-DeployLanProbeTimedOut 499.999 500) -eq $false) 'A response completed exactly at the deadline is late; one completed just before it is on time'
 $script:Table=New-Object Collections.Generic.List[string]
 function Add-TableRow([string]$Case,$Run,$Result) {$script:Table.Add(('{0,-34} limit {1,3} ms  completed {2,8}  observed {3,8}  disposed {4,8}  -> {5}' -f $Case,$Run.ProbeTimeoutMs,$(if($null -ne $Result.CompletedMs){[math]::Round($Result.CompletedMs,1)}else{'-'}),$(if($null -ne $Result.ObservedMs){[math]::Round($Result.ObservedMs,1)}else{'-'}),$(if($null -ne $Result.DisposeMs){[math]::Round($Result.DisposeMs,1)}else{'-'}),$Result.Outcome))}
@@ -271,25 +285,38 @@ $b=Invoke-DeployLanProbeBatch (New-BatchItems '192.168.1.2','192.168.1.3') $run 
 $lateOne=@($b.Results | Where-Object {$_.Address -ceq '192.168.1.2'})[0]
 Add-TableRow 'late (30 ms), scheduler busy' $run $lateOne
 Assert ($lateOne.Outcome -ceq 'TimedOut' -and $run.Detected.Count -eq 0 -and $script:Live -eq 0) 'A response completing at 30 ms with a 25 ms limit is late even though the scheduler only polls it much later'
-# 4. Completion races the deadline: one terminal outcome per probe, one disposal per handle, decision follows the recorded completion time.
-$mismatch=0;$total=0;$doubleDispose=0;$counterBad=0;$settledBad=0
+# 4. Completion races the deadline. Half of the probes complete at an injected, exact time around the 20 ms limit (independent expectation: accepted iff the
+# injected time is below 20.0); half use a real timer (a timer cannot fire before its delay, so a Delay of 20 ms or more must never be accepted).
+$mismatch=0;$total=0;$doubleDispose=0;$counterBad=0;$injected=0;$timer=0
 for($iter=0;$iter -lt 20;$iter++){
     Reset-Fakes
     $addresses=@(2..33 | ForEach-Object {"192.168.1.$_"})
-    $k=0;foreach($a in $addresses){$script:Behavior["$a`:445"]="Delay:$(10+(($k*7+$iter*3) % 21))";$k++}
+    $plan=@{};$k=0
+    foreach($a in $addresses){
+        if($k % 2 -eq 0){$ms=@(5,19.9,19.999,20.0,20.001,20.1,25,40)[($k+$iter) % 8];$script:Behavior["$a`:445"]="At:$ms";$plan[$a]=@('At',$ms)}
+        else{$ms=10+(($k*7+$iter*3) % 21);$script:Behavior["$a`:445"]="Delay:$ms";$plan[$a]=@('Delay',$ms)}
+        $k++
+    }
     $run=New-BatchRun 20
     $b=Invoke-DeployLanProbeBatch (New-BatchItems $addresses) $run 'Tcp'
     $seen=@{}
     foreach($r in $b.Results){
         $total++;if($seen.ContainsKey($r.Address)){$mismatch++};$seen[$r.Address]=1
-        $shouldBeLate=($null -eq $r.CompletedMs) -or ($r.CompletedMs -ge 20)
-        if(($r.Outcome -ceq 'TimedOut') -ne $shouldBeLate){$mismatch++}
+        $kind=$plan[$r.Address][0];$ms=[double]$plan[$r.Address][1]
+        if($kind -ceq 'At'){$injected++;if(($r.Outcome -ceq 'Open') -ne ($ms -lt 20.0)){$mismatch++}}
+        else{$timer++;if($ms -ge 20 -and $r.Outcome -cne 'TimedOut'){$mismatch++}}
     }
     foreach($v in $script:DisposeCount.Values){if($v -ne 1){$doubleDispose++}}
     if($script:DisposeCount.Count -ne 32 -or $script:Live -ne 0){$doubleDispose++}
     if($run.Stats.ProbesStarted -ne 32 -or $run.Stats.ProbesCompleted+$run.Stats.ProbesAbandoned -ne 32 -or $b.Results.Count -ne 32){$counterBad++}
 }
-Assert ($total -eq 640 -and $mismatch -eq 0 -and $doubleDispose -eq 0 -and $counterBad -eq 0) "Completion-versus-deadline race, 20 runs of 32 probes ($total results): one terminal outcome each, outcome matches the recorded completion time, one disposal per handle, consistent counters (mismatches $mismatch, disposal faults $doubleDispose, counter faults $counterBad)"
+Assert ($total -eq 640 -and $injected -eq 320 -and $timer -eq 320 -and $mismatch -eq 0 -and $doubleDispose -eq 0 -and $counterBad -eq 0) "Completion-versus-deadline race, 20 runs of 32 probes ($total results; $injected at injected exact times, $timer on real timers): one terminal outcome each, accepted exactly when the independent completion time is below 20 ms, one disposal per handle, consistent counters (mismatches $mismatch, disposal faults $doubleDispose, counter faults $counterBad)"
+Reset-Fakes
+$script:Behavior['192.168.1.2:445']='At:24.999';$script:Behavior['192.168.1.3:445']='At:25.0';$script:Behavior['192.168.1.4:445']='At:25.001'
+$run=New-BatchRun 25
+$b=Invoke-DeployLanProbeBatch (New-BatchItems '192.168.1.2','192.168.1.3','192.168.1.4') $run 'Tcp'
+$by=@{};foreach($r in $b.Results){$by[$r.Address]=$r.Outcome}
+Assert ($by['192.168.1.2'] -ceq 'Open' -and $by['192.168.1.3'] -ceq 'TimedOut' -and $by['192.168.1.4'] -ceq 'TimedOut') 'Through the whole batch: completion at 24.999 ms is accepted, at exactly 25.0 ms and at 25.001 ms it is late'
 # 5. Lifecycle: every way a probe can end disposes its handle and cancels the pending operation.
 Reset-Fakes
 $run=New-BatchRun 30

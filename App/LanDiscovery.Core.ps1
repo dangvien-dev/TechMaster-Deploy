@@ -140,18 +140,18 @@ function Get-DeployLanInterfaces {
     @($entries | Sort-Object @{Expression={$rank[$_.Kind]}},Name,Address)
 }
 # ---- Probes ----
-# Hooks (tests replace them): a probe is {Kind, Address, Port, Task, Handle}; Handle is disposed when the probe is finished or abandoned.
-function New-DeployLanTcpClient {New-Object Net.Sockets.TcpClient}
-function New-DeployLanPing {New-Object Net.NetworkInformation.Ping}
+# Hooks (tests replace them): a probe is {Kind, Address, Port, Task, Handle} plus optionally {Clock, StartTs} (a completion clock and the launch timestamp);
+# Handle is disposed when the probe is finished or abandoned. Without Clock/StartTs the engine falls back to timestamping at its own launch call.
+# The real hooks launch inside LanDiscovery.Native.cs, which timestamps the launch and attaches the completion clock in one managed call.
 function Start-DeployLanTcpProbe([string]$Address,[int]$Port) {
-    $client=New-DeployLanTcpClient
-    try{$task=$client.ConnectAsync([Net.IPAddress]::Parse($Address),$Port)}catch{try{$client.Dispose()}catch{};throw}
-    [pscustomobject]@{Kind='Tcp';Address=$Address;Port=$Port;Task=$task;Handle=$client}
+    Initialize-DeployLanNative
+    $launch=[TechMaster.LanProbeLaunch]::StartTcp([Net.IPAddress]::Parse($Address),$Port)
+    [pscustomobject]@{Kind='Tcp';Address=$Address;Port=$Port;Task=$launch.Task;Handle=$launch.Handle;Clock=$launch.Clock;StartTs=$launch.StartedAt}
 }
 function Start-DeployLanPingProbe([string]$Address,[int]$TimeoutMs) {
-    $ping=New-DeployLanPing
-    try{$task=$ping.SendPingAsync([Net.IPAddress]::Parse($Address),$TimeoutMs)}catch{try{$ping.Dispose()}catch{};throw}
-    [pscustomobject]@{Kind='Ping';Address=$Address;Port=0;Task=$task;Handle=$ping}
+    Initialize-DeployLanNative
+    $launch=[TechMaster.LanProbeLaunch]::StartPing([Net.IPAddress]::Parse($Address),$TimeoutMs)
+    [pscustomobject]@{Kind='Ping';Address=$Address;Port=0;Task=$launch.Task;Handle=$launch.Handle;Clock=$launch.Clock;StartTs=$launch.StartedAt}
 }
 # Tcp: Open = connected; anything else = Failed (no evidence). A closed port is deliberately NOT evidence: Windows reports a refused connection only after
 # about 2 s (it resends the SYN twice after a reset), longer than the 500 ms probe limit, so within the limit a closed port looks exactly like a silent one.
@@ -229,7 +229,7 @@ function Invoke-DeployLanProbeBatch($Items,$Run,[string]$Phase) {
             $probe=$null;$clock=$null
             try{
                 $probe=if([string]$item.Kind -ceq 'Ping'){Start-DeployLanPingProbe $item.Address $Run.ProbeTimeoutMs}else{Start-DeployLanTcpProbe $item.Address ([int]$item.Port)}
-                $clock=[TechMaster.LanProbeClock]::Attach($probe.Task)
+                if($probe.Clock -and $probe.StartTs){$clock=$probe.Clock;$startTs=[long]$probe.StartTs}else{$clock=[TechMaster.LanProbeClock]::Attach($probe.Task)}
             }catch{
                 if($probe){Close-DeployLanProbe $probe}
                 $Run.Stats.ProbesStarted++;$Run.Stats.ProbesCompleted++
