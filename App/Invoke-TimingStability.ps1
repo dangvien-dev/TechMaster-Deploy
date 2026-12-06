@@ -81,7 +81,7 @@ try{
             $pass=$null;$fail=$null
             if($text -match '(?m)^PASS: (\d+)'){$pass=[int]$Matches[1]}
             if($code -ne 0){
-                $fail=if($flat -match 'FAIL: (.{0,700})'){($Matches[1] -split ' At [A-Za-z]:\\')[0]}else{'exit '+$code+' without a FAIL line'}
+                $fail=if($flat -match 'FAIL: (.{0,700})'){($Matches[1] -split '(?:NativeCommandError|At [A-Za-z]:\\)')[0]}else{'exit '+$code+' without a FAIL line'}
                 $overall=1
             }
             $summary.Add([pscustomobject]@{Suite=$test;Run=$run;ExitCode=$code;Seconds=$sec;Assertions=$pass;Load=$Load;Failure=$fail})

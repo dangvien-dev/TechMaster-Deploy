@@ -427,7 +427,8 @@ Assert ($script:Live -eq 0 -and $run.Detected.Count -eq 2 -and @($script:Dispose
 # 6. Concurrency with slow batch creation.
 Reset-Fakes
 $script:OnStart={param($key)Start-Sleep -Milliseconds 2}
-$run=New-BatchRun 40
+# 400 ms: long enough that creating the first 16 probes cannot expire any of them even on a slow host (Founder VM, 1 vCPU under load: with 40 ms every probe expired before the next was created, observed 1).
+$run=New-BatchRun 400
 $b=Invoke-DeployLanProbeBatch (New-BatchItems @(2..70 | ForEach-Object {"192.168.1.$_"})) $run 'Tcp'
 Assert ($script:MaxLive -le 16 -and $run.Stats.MaxConcurrent -le 16 -and $script:MaxLive -ge 2 -and $b.Results.Count -eq 69) "Slow probe creation never lets more than 16 operations run at once (observed $($script:MaxLive))"
 foreach($row in $script:Table){Write-Host "  [AC07 table] $row"}

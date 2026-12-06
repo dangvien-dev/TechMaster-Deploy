@@ -158,8 +158,8 @@
                   {
                       "path":  "App/Invoke-TimingStability.ps1",
                       "mode":  "100644",
-                      "size":  6510,
-                      "sha":  "2ed866100ac44f2b02ec2c95533168d610144258"
+                      "size":  6532,
+                      "sha":  "308b31c062c193e77a9fab5263e0c6a00f385415"
                   },
                   {
                       "path":  "App/LanAccounts.Core.ps1",
@@ -500,8 +500,8 @@
                   {
                       "path":  "App/Test-LanDiscovery.ps1",
                       "mode":  "100644",
-                      "size":  56174,
-                      "sha":  "dede21bb4f8c14ff9de2fa518e369d77ff2d453a"
+                      "size":  56382,
+                      "sha":  "a49fee918623aeb2005fb5a84db8bde96b51752d"
                   },
                   {
                       "path":  "App/Test-LanDiscoveryWpf.ps1",
