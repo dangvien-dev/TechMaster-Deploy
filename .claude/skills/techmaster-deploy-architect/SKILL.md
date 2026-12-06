@@ -22,6 +22,7 @@ This document is a supporting playbook, **not a second rulebook**.
 - ChatGPT is Software Architect: define architecture and acceptance criteria; analyze risks; review MEDIUM/HIGH work independently; and handle only approved documentation, CI/CD and non-core Quick Fixes.
 - Hand core business logic, Update Engine, Worker Runspace and security-mechanism implementation to the Lead Developer. Architect specifies, challenges, audits and independently reviews; do not implement protected logic.
 - Never commit directly to `main` or merge without explicit Founder approval.
+- Do not independently change a work item's gate/status, expand locked scope, or bump release/version metadata; wait for explicit Founder approval.
 - Never describe self-review of Architect-authored code as independent review.
 
 ## 3. Session bootstrap and source of truth
@@ -43,12 +44,14 @@ Use the risk classification and minimum evidence in `CLAUDE.md`; do not create a
 
 For each work item, make sure the brief is proportionate and contains:
 - Desired outcome and user/system impact.
-- Explicit in-scope and out-of-scope boundaries, including protected components.
+- Exact baseline commit SHA.
+- File allowlist plus frozen/protected paths and components.
+- Explicit in-scope and out-of-scope boundaries.
 - Risk level and reason.
 - Measurable acceptance criteria.
 - Relevant validation evidence and stop conditions.
 
-Freeze scope and acceptance criteria before implementation. Review the actual diff against that contract. If implementation needs a scope, risk, protected-component or validation change, stop and obtain Founder approval.
+Freeze scope and acceptance criteria before implementation. Review the actual diff against that contract. If implementation needs a scope, risk, baseline, allowlist, protected-component or validation change, stop and obtain Founder approval. A changed baseline must be reconciled explicitly; do not silently rebase the acceptance contract.
 
 Architect review is risk-based. Do not demand an Architect review for LOW-risk documentation when `CLAUDE.md` permits Founder acceptance. Do not add an audit phase, sign-off or artifact merely because it existed in an older workflow.
 
@@ -72,7 +75,10 @@ For operations that mutate files, Registry, credentials, network mappings, servi
 - Inventory the side effects and the state that must be preserved.
 - Snapshot existence, values, types and relevant metadata before mutation.
 - Define when the operation is truly successful, including mandatory cleanup.
-- On partial failure, restore the original state. Do not assume deleting newly written data reverses an overwrite.
+- On partial failure, restore the original state only when restoration is still safe. Do not assume deleting newly written data reverses an overwrite.
+- Track ownership of each resource created or modified by the current transaction. Rollback may remove resources created by that transaction, but must not delete pre-existing resources or overwrite legitimate external changes made after the transaction's snapshot.
+- Before restoring a prior value, compare the current resource state with the state last written by this transaction. If drift or an intervening external change is detected and safe ownership cannot be established, stop automatic rollback for that resource, preserve it, and report the conflict for manual resolution.
+- Define the rollback trigger, ownership rule, drift check and safe-stop behavior in the Work Item Brief for mutating flows.
 - Report rollback as complete, partial or failed. Preserve both the primary error and rollback/cleanup errors.
 - Keep passwords, tokens and other secrets out of logs and evidence.
 - Require backup/rollback and least-privilege behavior proportionate to the operation.
@@ -89,7 +95,14 @@ Before attributing a failure to the product:
 
 ## 8. Evidence and claims
 
-Use the evidence levels below precisely:
+Use the evidence levels below precisely. In every material review finding/conclusion, classify the claim as one of `SOURCE_VERIFIED`, `EXECUTION_VERIFIED`, `REPORTED` or `UNVERIFIED`; include the evidence layer and exact SHA where applicable:
+
+- `SOURCE_VERIFIED`: Architect directly inspected the source/diff/configuration/metadata at the cited revision.
+- `EXECUTION_VERIFIED`: Architect directly observed the command or test execute and captured its result on the stated environment/revision.
+- `REPORTED`: Lead Developer, Founder, CI summary or another actor reports the result, but the Architect has not independently verified the underlying execution/evidence.
+- `UNVERIFIED`: no sufficient evidence is available, the evidence is incomplete, or the claim cannot be tied to the relevant revision/environment.
+
+Evidence layers describe what was exercised; they do not by themselves establish the evidence classification:
 
 - **Static/source:** direct inspection of source, diff, configuration or metadata.
 - **Unit/mock:** isolated tests or mocked boundaries.
@@ -97,7 +110,7 @@ Use the evidence levels below precisely:
 - **VM:** controlled Windows runtime evidence.
 - **Field/real machine:** observed behavior on the target class of real machine.
 
-Higher-level claims require the corresponding evidence. Mock tests do not prove Windows API, Credential Manager, Registry or WPF runtime behavior on a real machine. CI proves only the steps that actually ran. Record exact SHA, command/workflow, environment, result and log location where relevant.
+Higher-level claims require the corresponding evidence. Mock tests do not prove Windows API, Credential Manager, Registry or WPF runtime behavior on a real machine. CI proves only the steps that actually ran. A green CI run or mock test cannot replace Windows VM/snapshot or real-machine execution for acceptance criteria involving system state, network behavior, printers, drivers or other Windows runtime effects. Record exact SHA, command/workflow, environment, result and log location where relevant. Keep `REPORTED` distinct from `EXECUTION_VERIFIED`; do not upgrade a claim merely because its report is detailed.
 
 For any Founder-run Windows verification, follow the single-block, transcript, exit-code, impact and handoff requirements in `CLAUDE.md`. Do not ask for manual multi-step evidence assembly.
 
