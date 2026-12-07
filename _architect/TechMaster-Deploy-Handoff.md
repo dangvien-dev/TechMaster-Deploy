@@ -6,7 +6,7 @@
 ## Current state
 
 - **main:** `d1259207916ce0e2fcc5bbb2ae4e1f8de72ee27f`; version 2.2.33.0. PR #60 và #61 (IA Phase 1) đã merge.
-- **Open PRs:** #59 B03 IP Printer Setup (HIGH, Draft; mock/CI only, còn thiếu Windows 11 VM và máy in IP thật). Phase 2 Prototype (Issue #62, Draft).
+- **Open PRs:** #59 B03 IP Printer Setup (HIGH, Draft; mock/CI only, còn thiếu Windows 11 VM và máy in IP thật). #63 Phase 2 Prototype (Issue #62, Draft).
 - **Phase 2 (LOW):** đã sửa M1–M3 của review vòng 1 tại `2bda95a2e3ad7f72c9f36665d659a4af582628ee`; chờ review vòng 2. Founder duyệt allowlist 2 file (prototype + handoff), comment 7469600801.
 - **Evidence cho commit prototype mới:**
   - SOURCE_VERIFIED (STATIC_SOURCE): XML well-formed; 12/12 ô nhập nằm trực tiếp trong `RoundedClip`; contrast chữ control chưa nối tính từ mã màu ≥ 4.9:1.
