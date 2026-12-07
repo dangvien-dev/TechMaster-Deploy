@@ -17,7 +17,13 @@ Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 <Border Grid.Column="0" Background="#142B46" Padding="12"><DockPanel><TextBlock DockPanel.Dock="Top" Text="DANH MỤC" Foreground="#7F9AB8" FontSize="11" FontWeight="SemiBold" Margin="8,8,0,12"/><StackPanel x:Name="SideNav"/></DockPanel></Border>
 <Grid Grid.Column="1" Margin="22,18,22,18"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 <StackPanel Grid.Row="0" Margin="0,0,0,12"><TextBlock x:Name="PageTitle" Text="Máy in &amp; Thiết bị" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Tab ngang theo nhóm; trạng thái được giữ trong phiên." Foreground="#526880" Margin="0,5,0,0"/><TextBlock x:Name="LayoutDiagnostics" Text="Layout diagnostics: đang đo..." Foreground="#71839A" FontSize="10" Margin="0,4,0,0" TextWrapping="Wrap"/></StackPanel>
-<DockPanel Grid.Row="1" x:Name="TabArea" Margin="0,0,0,14"><ComboBox x:Name="MoreMenu" DockPanel.Dock="Right" Width="116" Height="38" Margin="8,0,0,0" VerticalContentAlignment="Center" ToolTip="Chuyển nhanh tới tác vụ"/><ScrollViewer x:Name="TabScroller" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" CanContentScroll="False" PanningMode="HorizontalOnly"><StackPanel x:Name="TabButtons" Orientation="Horizontal"/></ScrollViewer></DockPanel>
+<DockPanel Grid.Row="1" x:Name="TabArea" Margin="0,0,0,14"><Grid DockPanel.Dock="Right">
+ <ComboBox x:Name="MoreMenu" Width="116" Height="38" Margin="8,0,0,0" VerticalContentAlignment="Center" ToolTip="Chuyển nhanh tới tác vụ" AutomationProperties.Name="Thêm">
+  <!-- Closed box: item text is hidden so the fixed label stays; list items keep their text. -->
+  <ComboBox.ItemTemplate><DataTemplate><TextBlock x:Name="itemText" Text="{Binding}"/><DataTemplate.Triggers><DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="{x:Null}"><Setter TargetName="itemText" Property="Visibility" Value="Hidden"/></DataTrigger></DataTemplate.Triggers></DataTemplate></ComboBox.ItemTemplate>
+ </ComboBox>
+ <TextBlock x:Name="MoreLabel" Text="Thêm" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="18,0,0,0" Visibility="{Binding Visibility, ElementName=MoreMenu}"/>
+</Grid><ScrollViewer x:Name="TabScroller" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" CanContentScroll="False" PanningMode="HorizontalOnly"><StackPanel x:Name="TabButtons" Orientation="Horizontal"/></ScrollViewer></DockPanel>
 <Border Grid.Row="2"><ScrollViewer x:Name="ContentScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="ContentHost"/></ScrollViewer></Border>
 </Grid></Grid></Grid></Window>
 '@
