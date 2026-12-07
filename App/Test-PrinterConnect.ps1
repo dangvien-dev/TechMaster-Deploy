@@ -93,17 +93,23 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     function Invoke-DeployPnputil([string[]]$Arguments){[void]$script:calls.Add('pnputil:'+($Arguments -join ' '));[pscustomobject]@{ExitCode=$script:pnpExit;Output='ok'}}
     function Add-PrinterDriver([string]$Name){[void]$script:calls.Add('driver:'+$Name);[void]$script:drivers.Add($Name)}
     function Get-PrinterPort {@($script:ports)}
-    function Add-PrinterPort([string]$Name,[string]$PrinterHostAddress,[int]$PortNumber){[void]$script:calls.Add('port:'+$Name+':'+$PortNumber);[void]$script:ports.Add([pscustomobject]@{Name=$Name;PrinterHostAddress=$PrinterHostAddress})}
+    function Add-PrinterPort([string]$Name,[string]$PrinterHostAddress,[int]$PortNumber){[void]$script:calls.Add('port:'+$Name+':'+$PortNumber);if($script:addPortFail){throw $script:addPortFail};[void]$script:ports.Add([pscustomobject]@{Name=$Name;PrinterHostAddress=$PrinterHostAddress;PortNumber=$PortNumber;Protocol='RAW';SNMPEnabled=$false})}
+    function Remove-PrinterPort([string]$Name){[void]$script:calls.Add('unport:'+$Name);if($script:removePortFail){throw $script:removePortFail};DropPort $Name}
     function Get-Printer {@($script:printers)}
     function Add-Printer([string]$Name,[string]$DriverName,[string]$PortName,[string]$ConnectionName){
         if($ConnectionName){
             [void]$script:calls.Add('connect:'+$ConnectionName)
             if($script:connectFailure){throw $script:connectFailure}
             [void]$script:printers.Add([pscustomobject]@{Name=$ConnectionName.ToUpperInvariant();PortName='';DriverName=$script:remoteDriver;Type='Connection'})
-        }else{[void]$script:calls.Add('printer:'+$Name);[void]$script:printers.Add([pscustomobject]@{Name=$Name;PortName=$PortName;DriverName=$DriverName;Type='Local'})}
+        }else{
+            [void]$script:calls.Add('printer:'+$Name)
+            if($script:addPrinterRace){[void]$script:printers.Add([pscustomobject]@{Name='Intruder';PortName=$PortName;DriverName=$DriverName;Type='Local'})}
+            if($script:addPrinterFail){throw $script:addPrinterFail}
+            [void]$script:printers.Add([pscustomobject]@{Name=$Name;PortName=$PortName;DriverName=$(if($script:wrongDriverQueue){'Wrong Driver'}else{$DriverName});Type='Local'})
+        }
     }
-    function Set-DeployPrinterDefaults([string]$Name,[bool]$A4,[bool]$Default,[string]$LogPath){[void]$script:calls.Add('defaults:'+$Name+':'+$A4+':'+$Default);[pscustomobject]@{Message='Đã áp dụng.';Kind='Success'}}
-    function Invoke-DeployPrinterTestPage([string]$Name){[void]$script:calls.Add('testpage:'+$Name)}
+    function Set-DeployPrinterDefaults([string]$Name,[bool]$A4,[bool]$Default,[string]$LogPath){[void]$script:calls.Add('defaults:'+$Name+':'+$A4+':'+$Default);if($script:defaultsFail){throw $script:defaultsFail};[pscustomobject]@{Message='Đã áp dụng.';Kind='Success'}}
+    function Invoke-DeployPrinterTestPage([string]$Name){[void]$script:calls.Add('testpage:'+$Name);if($script:testPageFail){throw $script:testPageFail}}
     function Assert-DeployConnectUser {}
     # Same shape as the native result: the test connection is only closed after a successful logon.
     function Test-DeployServerLogon([string]$Server,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('logon:'+$Server+':'+$User);Assert ($Password -is [Security.SecureString]) 'The logon test receives the password only as SecureString';$ok=[int]$script:logon -eq 0;[pscustomobject]@{LogonCode=[int]$script:logon;CleanupAttempted=$ok;CleanupCode=$(if($ok){[int]$script:cleanup}else{0})}}
@@ -118,37 +124,203 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     function Set-DeployPrinterRpcSetting($State){[void]$script:calls.Add('rpc:'+$State.Present+':'+$State.Value);$script:rpc=[pscustomobject]@{Present=[bool]$State.Present;Value=$(if($State.Present){[int]$State.Value}else{$null});Kind=$(if($State.Present){'DWord'}else{''})}}
     function Get-DeployPrinterRpcBackupPath {$script:rpcBackup}
     function Restart-DeployPrintSpooler {if($script:spoolerFail){throw 'access denied'};$script:spoolerRestarts++}
+    function DropPort([string]$Name){foreach($item in @($script:ports | Where-Object {$_.Name -ieq $Name})){$script:ports.Remove($item)}}
     function Since([int]$from){@($script:calls | Select-Object -Skip $from)}
 
-    # ---------- Add by IP ----------
-    $infPath=Join-Path $kho 'Toshiba\x64\esf6u.inf'
+    # ---------- Add by IP (B03) ----------
+    $script:addPortFail='';$script:addPrinterFail='';$script:addPrinterRace=$false;$script:removePortFail='';$script:wrongDriverQueue=$false;$script:defaultsFail='';$script:testPageFail=''
+    function Snap {(@($script:ports | ForEach-Object {$_.Name+'>'+$_.PrinterHostAddress+':'+$_.PortNumber}) -join ';')+'/'+(@($script:printers | ForEach-Object {$_.Name+'>'+$_.PortName+'>'+$_.DriverName}) -join ';')+'/'+(@($script:drivers) -join ';')}
+    function Mutations([int]$from){@(Since $from | Where-Object {$_ -match '^(port|printer|driver|pnputil|unport|defaults|testpage):'})}
     $script:tcp['192.168.1.50:9100']=$true
-    $r=Add-DeployIpPrinter '192.168.1.50' '' 'Photocopy tầng 2' 'TOSHIBA e-STUDIO2010AC PCL6' $infPath $true $true $true $log
-    $order=@($script:calls)
-    Assert ($r.Kind -eq 'Success' -and ($order -join '|') -ceq ('pnputil:/add-driver '+$infPath+'|driver:TOSHIBA e-STUDIO2010AC PCL6|port:IP_192.168.1.50:9100|printer:Photocopy tầng 2|defaults:Photocopy tầng 2:True:True|testpage:Photocopy tầng 2')) "The driver is staged and installed before the TCP/IP port and queue, then A4 / default / test page ($($order -join '|'))"
-    Assert ($r.Message -match 'Standard TCP/IP' -and $r.Message -match 'SNMP' -and $r.Message -match 'chữ ký') 'The result says how the printer was added'
-    $before=$script:calls.Count
-    $r=Add-DeployIpPrinter '192.168.1.50' 9100 'Photocopy tầng 2' 'TOSHIBA e-STUDIO2010AC PCL6' '' $false $false $false $log
-    Assert ($r.Kind -eq 'Success' -and (Since $before).Count -eq 0 -and $r.Message -match 'Dùng lại cổng' -and $r.Message -match 'không tạo lại') 'Running again reuses the port and queue and changes nothing'
-    $before=$script:calls.Count
-    Throws {Add-DeployIpPrinter '192.168.1.50' 9100 'Photocopy tầng 2' 'Microsoft Print To PDF' '' $false $false $false $log} 'A name already used by another queue is refused' 'Đặt tên khác'
-    Assert (@(Since $before | Where-Object {$_ -like 'printer:*'}).Count -eq 0) 'Nothing is created when the name is taken'
-    [void]$script:ports.Add([pscustomobject]@{Name='IP_192.168.1.60';PrinterHostAddress='192.168.1.99'})
-    Throws {Add-DeployIpPrinter '192.168.1.60' 9100 'Ricoh' 'Microsoft Print To PDF' '' $false $false $false $log} 'A port with the same name pointing elsewhere is not overwritten' 'không ghi đè'
-    $r=Add-DeployIpPrinter '192.168.1.70' 9100 'Canon tắt' 'Microsoft Print To PDF' '' $false $false $false $log
-    Assert ($r.Kind -eq 'Attention' -and $r.Message -match '✗ Chưa kết nối được 192.168.1.70:9100' -and @($script:printers | Where-Object {$_.Name -eq 'Canon tắt'}).Count -eq 1) 'An unreachable printer still gets its queue, with a warning'
-    Throws {Add-DeployIpPrinter '192.168.1.71' 9100 'X' 'Driver chưa có' '' $false $false $false $log} 'A missing driver without a folder is reported' 'Chọn thư mục driver'
-    Throws {Add-DeployIpPrinter '192.168.1.71' 9100 'X' 'Model khác' $infPath $false $false $false $log} 'An INF without the chosen model is refused' 'không có model'
-    $script:pnpExit=5;$before=$script:calls.Count
-    Throws {Add-DeployIpPrinter '192.168.1.71' 9100 'X' 'TOSHIBA x86 Only' $infPath $false $false $false $log} 'A model for another processor is refused' 'không có model'
-    Throws {Add-DeployIpPrinter '192.168.1.71' 9100 'X' 'Canon LBP2900; Series' $infPath $false $false $false $log} 'A pnputil failure (e.g. unsigned driver) stops before the queue' 'chữ ký'
-    Assert (@(Since $before | Where-Object {$_ -like 'driver:*' -or $_ -like 'printer:*'}).Count -eq 0) 'No driver or queue is added after pnputil fails'
-    $script:pnpExit=0
-    $script:admin=$false;$before=$script:calls.Count
-    Throws {Add-DeployIpPrinter '192.168.1.72' 9100 'X' 'Microsoft Print To PDF' '' $false $false $false $log} 'Adding a printer requires Administrator' 'Administrator'
-    Assert ((Since $before).Count -eq 0) 'Nothing runs without Administrator'
+    $driverModel='Microsoft Print To PDF'
+    # AC01 preflight: every refusal happens before anything is created.
+    $bad=@(
+        @('invalid IP',{Add-DeployIpPrinter '192.168.1.300' 9100 'Q' $driverModel $false $false $false $log},'không hợp lệ'),
+        @('invalid host name',{Add-DeployIpPrinter 'bad_host!' 9100 'Q' $driverModel $false $false $false $log},'không hợp lệ'),
+        @('empty address',{Add-DeployIpPrinter '' 9100 'Q' $driverModel $false $false $false $log},'Nhập địa chỉ IP'),
+        @('port 0',{Add-DeployIpPrinter '192.168.1.50' 0 'Q' $driverModel $false $false $false $log},'Cổng không hợp lệ'),
+        @('port 70000',{Add-DeployIpPrinter '192.168.1.50' 70000 'Q' $driverModel $false $false $false $log},'Cổng không hợp lệ'),
+        @('port text',{Add-DeployIpPrinter '192.168.1.50' 'abc' 'Q' $driverModel $false $false $false $log},'Cổng không hợp lệ'),
+        @('empty queue name',{Add-DeployIpPrinter '192.168.1.50' 9100 '  ' $driverModel $false $false $false $log},'Nhập tên máy in'),
+        @('queue name with backslash',{Add-DeployIpPrinter '192.168.1.50' 9100 'A\B' $driverModel $false $false $false $log},'không được chứa'),
+        @('empty driver',{Add-DeployIpPrinter '192.168.1.50' 9100 'Q' '' $false $false $false $log},'Chọn driver'),
+        @('driver not registered in the spooler',{Add-DeployIpPrinter '192.168.1.50' 9100 'Q' 'Driver chưa đăng ký' $false $false $false $log},'chưa đăng ký trong Print Spooler')
+    )
+    foreach($case in $bad){
+        $snap=Snap;$from=$script:calls.Count
+        Throws $case[1] ('B03-AC01 '+$case[0]+' is refused') $case[2]
+        Assert ((Snap) -ceq $snap -and (Since $from).Count -eq 0) ('B03-AC01 '+$case[0]+': no port, queue or driver is created or changed and no optional step runs')
+    }
+    $script:admin=$false;$snap=Snap;$from=$script:calls.Count
+    Throws {Add-DeployIpPrinter '192.168.1.50' 9100 'Q' $driverModel $false $false $false $log} 'B03-AC01 without Administrator the request is refused' 'Administrator'
+    Assert ((Snap) -ceq $snap -and (Since $from).Count -eq 0) 'B03-AC01 nothing runs without Administrator'
     $script:admin=$true
+    function Get-PrinterDriver {throw 'Print Spooler unavailable (mock)'}
+    $snap=Snap
+    Throws {Add-DeployIpPrinter '192.168.1.50' 9100 'Q' $driverModel $false $false $false $log} 'B03-AC01 a driver list that cannot be read is refused' 'Không đọc được danh sách driver'
+    Assert ((Snap) -ceq $snap) 'B03-AC01 nothing is created when the driver list cannot be read'
+    function Get-PrinterDriver {@($script:drivers | ForEach-Object {[pscustomobject]@{Name=$_;PrinterEnvironment='Windows x64'}})}
+    $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'PrinterConnect.Core.ps1'))
+    $ipSource=$source.Substring($source.IndexOf('function Add-DeployIpPrinter'),$source.IndexOf('function Get-DeployPrinterContext')-$source.IndexOf('function Add-DeployIpPrinter'))
+    Assert ($ipSource -notmatch 'Add-PrinterDriver|Install-DeployPrinterDriver|Invoke-DeployPnputil|Get-DeployPrinterInfModels' -and $source -notmatch 'Remove-Printer\s|Remove-PrinterDriver') 'B03-AC09 the IP flow never installs a driver and the module never removes a queue or driver'
 
+    # New port and queue, then A4 / default / test page; read-back succeeds (AC02, AC04).
+    $from=$script:calls.Count
+    $r=Add-DeployIpPrinter '192.168.1.50' '' 'Photocopy tầng 2' $driverModel $true $true $true $log
+    $order=@(Since $from)
+    Assert ($r.Kind -eq 'Success' -and ($order -join '|') -ceq 'port:IP_192.168.1.50:9100|printer:Photocopy tầng 2|defaults:Photocopy tầng 2:True:True|testpage:Photocopy tầng 2') "B03-AC02/04 a new port and queue are created in order, then A4 / default / test page ($($order -join '|'))"
+    Assert ($r.Message -match 'Standard TCP/IP' -and $r.Message -match 'SNMP' -and $r.Message -match 'xác nhận lại trong Print Spooler') 'B03-AC04 the result says the queue was read back from the spooler'
+    # Idempotence (AC08).
+    $snap=Snap;$from=$script:calls.Count
+    $r=Add-DeployIpPrinter '192.168.1.50' 9100 'Photocopy tầng 2' $driverModel $false $false $false $log
+    Assert ($r.Kind -eq 'Success' -and (Snap) -ceq $snap -and (Since $from).Count -eq 0 -and $r.Message -match 'Dùng lại cổng' -and $r.Message -match 'không tạo lại') 'B03-AC08 a repeated request reuses the port and queue and creates nothing'
+    $r=Add-DeployIpPrinter '192.168.1.50' 9100 'photocopy tầng 2' $driverModel $false $false $false $log
+    Assert ($r.Kind -eq 'Success' -and (Snap) -ceq $snap) 'B03-AC08 an existing queue is matched regardless of name case, with no duplicate'
+    # Existing port reused when it matches, queue created on it.
+    [void]$script:ports.Add([pscustomobject]@{Name='IP_192.168.1.55';PrinterHostAddress='192.168.1.55';PortNumber=9100;Protocol='RAW';SNMPEnabled=$false});$script:tcp['192.168.1.55:9100']=$true
+    $from=$script:calls.Count
+    $r=Add-DeployIpPrinter '192.168.1.55' 9100 'Kho' $driverModel $false $false $false $log
+    Assert ($r.Kind -eq 'Success' -and ((Mutations $from) -join '|') -ceq 'printer:Kho' -and @($script:ports | Where-Object {$_.Name -eq 'IP_192.168.1.55'}).Count -eq 1) 'B03-AC02 a matching existing port is reused, not recreated'
+    # Conflicting ports (AC02, AC09): refused before any mutation, port untouched.
+    foreach($conflict in @(@('another address','192.168.1.99',9100),@('another TCP port','192.168.1.60',9101),@('unreadable port number','192.168.1.60',0))){
+        $script:ports.Clear();[void]$script:ports.Add([pscustomobject]@{Name='IP_192.168.1.60';PrinterHostAddress=$conflict[1];PortNumber=$conflict[2];Protocol='RAW';SNMPEnabled=$false})
+        $snap=Snap;$from=$script:calls.Count
+        Throws {Add-DeployIpPrinter '192.168.1.60' 9100 'Ricoh' $driverModel $true $true $true $log} ('B03-AC02 a port with the same name but '+$conflict[0]+' is not overwritten') 'không ghi đè'
+        Assert ((Snap) -ceq $snap -and (Since $from).Count -eq 0) ('B03-AC02/09 '+$conflict[0]+': no port, queue or optional step is touched')
+    }
+    # B03-R2-F01: the native numeric RAW (1, as number, byte, text) is a RAW port and is reused like the enum text; SNMP must still be off.
+    foreach($raw in @(1,[uint16]1,[byte]1,'1','RAW')){
+        $script:ports.Add([pscustomobject]@{Name='IP_192.168.1.62';PrinterHostAddress='192.168.1.62';PortNumber=9100;Protocol=$raw;SNMPEnabled=$false}) | Out-Null
+        $script:tcp['192.168.1.62:9100']=$true;$from=$script:calls.Count
+        $r=Add-DeployIpPrinter '192.168.1.62' 9100 'Numeric RAW' $driverModel $false $false $false $log
+        Assert ($r.Kind -eq 'Success' -and $r.Message -match 'Dùng lại cổng' -and ((Mutations $from) -join '|') -ceq 'printer:Numeric RAW' -and @($script:ports | Where-Object {$_.Name -eq 'IP_192.168.1.62'}).Count -eq 1) ("B03-R2-F01 an existing port with Protocol "+$raw.GetType().Name+" '"+$raw+"' is reused as RAW")
+        $script:printers.Clear();DropPort 'IP_192.168.1.62'
+    }
+    $script:ports.Add([pscustomobject]@{Name='IP_192.168.1.62';PrinterHostAddress='192.168.1.62';PortNumber=9100;Protocol=1;SNMPEnabled=$true}) | Out-Null
+    Throws {Add-DeployIpPrinter '192.168.1.62' 9100 'Numeric RAW' $driverModel $false $false $false $log} 'B03-R2-F01 numeric RAW with SNMP on is still refused' 'SNMP bật'
+    DropPort 'IP_192.168.1.62'
+    Assert ((ConvertTo-DeployPrinterPortProtocol 1) -ceq 'RAW' -and (ConvertTo-DeployPrinterPortProtocol 2) -ceq 'LPR' -and (ConvertTo-DeployPrinterPortProtocol 'RAW') -ceq 'RAW' -and (ConvertTo-DeployPrinterPortProtocol 'LPR') -ceq 'LPR' -and (ConvertTo-DeployPrinterPortProtocol 3) -ceq '' -and (ConvertTo-DeployPrinterPortProtocol $null) -ceq '' -and (ConvertTo-DeployPrinterPortProtocol '') -ceq '' -and (ConvertTo-DeployPrinterPortProtocol 'Raw') -ceq '') 'B03-R2-F01 the protocol normalisation accepts only RAW/1 and LPR/2'
+    $script:ports.Clear();[void]$script:ports.Add([pscustomobject]@{Name='IP_192.168.1.50';PrinterHostAddress='192.168.1.50';PortNumber=9100;Protocol='RAW';SNMPEnabled=$false});[void]$script:ports.Add([pscustomobject]@{Name='IP_192.168.1.55';PrinterHostAddress='192.168.1.55';PortNumber=9100;Protocol='RAW';SNMPEnabled=$false})
+    # B03-F01: reuse needs RAW protocol and SNMP off, read positively; LPR, SNMP on or unreadable properties are refused untouched.
+    foreach($odd in @(
+        @('LPR protocol',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol='LPR';SNMPEnabled=$false},'giao thức LPR'),
+        @('SNMP enabled',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol='RAW';SNMPEnabled=$true},'SNMP bật'),
+        @('SNMP unreadable',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol='RAW';SNMPEnabled=$null},'SNMP không đọc được'),
+        @('SNMP property missing',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol='RAW'},'SNMP không đọc được'),
+        @('LPR numeric 2',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol=2;SNMPEnabled=$false},'giao thức LPR'),
+        @('LPR numeric text "2"',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol='2';SNMPEnabled=$false},'giao thức LPR'),
+        @('unknown numeric 7',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol=7;SNMPEnabled=$false},'giao thức không xác định \(7\)'),
+        @('zero',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol=0;SNMPEnabled=$false},'giao thức không xác định \(0\)'),
+        @('unknown text',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol='raw';SNMPEnabled=$false},'giao thức không xác định \(raw\)'),
+        @('protocol null',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol=$null;SNMPEnabled=$false},'giao thức không đọc được'),
+        @('protocol unreadable',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;SNMPEnabled=$false},'giao thức không đọc được')
+    )){
+        $script:ports.Add($odd[1]) | Out-Null
+        $snap=Snap;$from=$script:calls.Count
+        Throws {Add-DeployIpPrinter '192.168.1.61' 9100 'Odd port' $driverModel $true $true $true $log} ('B03-F01 an existing port with the right address and number but '+$odd[0]+' is refused') ('không ghi đè.*'+$odd[2]+'|'+$odd[2]+'.*không ghi đè')
+        Assert ((Snap) -ceq $snap -and (Since $from).Count -eq 0) ('B03-F01 '+$odd[0]+': the port is not overwritten and no queue or optional step is created')
+        DropPort 'IP_192.168.1.61'
+    }
+    # Queue conflicts (AC03, AC09): refused before the port is created.
+    foreach($conflict in @(@('another driver','Photocopy tầng 2','IP_192.168.1.50','Microsoft Print To PDF2'),@('another port','Photocopy tầng 2','IP_192.168.1.55','Microsoft Print To PDF'))){
+        [void]$script:drivers.Add('Microsoft Print To PDF2');$script:printers.Clear();[void]$script:printers.Add([pscustomobject]@{Name=$conflict[1];PortName=$conflict[2];DriverName=$conflict[3];Type='Local'})
+        DropPort 'IP_192.168.1.58'
+        $snap=Snap;$from=$script:calls.Count
+        Throws {Add-DeployIpPrinter '192.168.1.50' 9100 'Photocopy tầng 2' 'Microsoft Print To PDF' $true $true $true $log} ('B03-AC03 a queue name used with '+$conflict[0]+' is refused') 'Đặt tên khác'
+        Assert ((Snap) -ceq $snap -and (Since $from).Count -eq 0) ('B03-AC03/09 '+$conflict[0]+': the existing queue is unchanged and nothing new is created')
+    }
+    $script:printers.Clear()
+    $snap=Snap;$from=$script:calls.Count
+    [void]$script:printers.Add([pscustomobject]@{Name='Kế toán';PortName='IP_192.168.1.77';DriverName='Microsoft Print To PDF';Type='Local'})
+    Throws {Add-DeployIpPrinter '192.168.1.78' 9100 'Kế toán' $driverModel $false $false $false $log} 'B03-AC03 a conflicting queue is refused before its new port is created' 'Đặt tên khác'
+    Assert (@($script:ports | Where-Object {$_.Name -eq 'IP_192.168.1.78'}).Count -eq 0 -and (Mutations $from).Count -eq 0) 'B03-AC03 no port is left behind by a refused queue'
+    $script:printers.Clear()
+    # TCP probe failure is a warning, not a verdict (AC05).
+    $from=$script:calls.Count
+    $r=Add-DeployIpPrinter '192.168.1.70' 9100 'Canon tắt' $driverModel $false $false $false $log
+    Assert ($r.Kind -eq 'Attention' -and $r.Message -match 'Không nhận được phản hồi TCP từ 192.168.1.70:9100' -and $r.Message -match 'chưa kết luận máy in đang tắt' -and $r.Message -notmatch 'đang tắt;' -and @($script:printers | Where-Object {$_.Name -eq 'Canon tắt'}).Count -eq 1) 'B03-AC05 a failed TCP probe is a warning with the queue still created'
+    Assert ((Mutations $from) -join '|' -ceq 'port:IP_192.168.1.70:9100|printer:Canon tắt') 'B03-AC05 the failed probe does not stop the port or queue'
+    # Queue creation failure with a new port: rollback of that port only (AC06).
+    $script:addPrinterFail='spooler refused the queue';$snap=Snap;$from=$script:calls.Count
+    $text='';try{Add-DeployIpPrinter '192.168.1.81' 9100 'Mới' $driverModel $true $true $true $log}catch{$text=$_.Exception.GetBaseException().Message}
+    $mut=(Mutations $from) -join '|'
+    Assert ($text -match 'spooler refused the queue' -and $text -match 'đã xoá cổng IP_192.168.1.81' -and $mut -ceq 'port:IP_192.168.1.81:9100|printer:Mới|unport:IP_192.168.1.81') "B03-AC06 a failed queue removes only the port this run created ($text | $mut)"
+    Assert ((Snap) -ceq $snap) 'B03-AC06/09 afterwards the spooler holds exactly what it held before'
+    $ev=@([IO.File]::ReadAllLines($log) | Where-Object {$_} | ForEach-Object {$_ | ConvertFrom-Json} | Where-Object {$_.Event -eq 'port-rollback'})[-1]
+    Assert ($ev.Data.Status -ceq 'Succeeded') 'B03-AC06 the rollback is logged as succeeded'
+    # Rollback blocked because another queue now uses the port.
+    $script:addPrinterRace=$true;$snap=Snap;$from=$script:calls.Count
+    $text='';try{Add-DeployIpPrinter '192.168.1.82' 9100 'Race' $driverModel $false $false $false $log}catch{$text=$_.Exception.GetBaseException().Message}
+    Assert ($text -match 'spooler refused the queue' -and $text -match 'không xoá' -and $text -match 'Intruder' -and ((Mutations $from) -join '|') -ceq 'port:IP_192.168.1.82:9100|printer:Race' -and @($script:ports | Where-Object {$_.Name -eq 'IP_192.168.1.82'}).Count -eq 1) "B03-AC06 a port that another queue now uses is kept, with both errors reported ($text)"
+    $ev=@([IO.File]::ReadAllLines($log) | Where-Object {$_} | ForEach-Object {$_ | ConvertFrom-Json} | Where-Object {$_.Event -eq 'port-rollback'})[-1]
+    Assert ($ev.Data.Status -ceq 'SkippedInUse') 'B03-AC06 the skipped-in-use rollback is logged'
+    $script:addPrinterRace=$false;$script:printers.Clear();DropPort 'IP_192.168.1.82'
+    # Port removal itself fails: stop, do not force, keep both errors.
+    $script:removePortFail='access denied (mock)';$from=$script:calls.Count
+    $text='';try{Add-DeployIpPrinter '192.168.1.83' 9100 'Fail' $driverModel $false $false $false $log}catch{$text=$_.Exception.GetBaseException().Message}
+    Assert ($text -match 'spooler refused the queue' -and $text -match 'không xoá được cổng IP_192.168.1.83' -and $text -match 'access denied \(mock\)' -and $text -match 'không ép xoá' -and ((Mutations $from) -join '|') -ceq 'port:IP_192.168.1.83:9100|printer:Fail|unport:IP_192.168.1.83') "B03-AC06 a failing port removal is reported and not retried or forced ($text)"
+    $ev=@([IO.File]::ReadAllLines($log) | Where-Object {$_} | ForEach-Object {$_ | ConvertFrom-Json} | Where-Object {$_.Event -eq 'port-rollback'})[-1]
+    Assert ($ev.Data.Status -ceq 'Failed') 'B03-AC06 the failed rollback is logged'
+    $script:removePortFail='';DropPort 'IP_192.168.1.83'
+    # An existing (reused) port is never rolled back when the queue fails.
+    [void]$script:ports.Add([pscustomobject]@{Name='IP_192.168.1.84';PrinterHostAddress='192.168.1.84';PortNumber=9100;Protocol='RAW';SNMPEnabled=$false});$from=$script:calls.Count
+    $text='';try{Add-DeployIpPrinter '192.168.1.84' 9100 'Old port' $driverModel $false $false $false $log}catch{$text=$_.Exception.GetBaseException().Message}
+    Assert ($text -match 'đã có từ trước: giữ nguyên' -and (Mutations $from) -join '|' -ceq 'printer:Old port' -and @($script:ports | Where-Object {$_.Name -eq 'IP_192.168.1.84'}).Count -eq 1) 'B03-AC06/09 a pre-existing port survives a failed queue'
+    $script:addPrinterFail=''
+    # B03-F02: a log that cannot be written never blocks a step, the primary error or the rollback.
+    $ipOriginalLog=${function:Write-DeployWindowsToolsLog}
+    function Use-FailingLog([string]$EventName){Set-Item Function:Write-DeployWindowsToolsLog ([scriptblock]::Create('param([string]$Path,[string]$Event,$Data) if($Event -eq "'+$EventName+'"){throw "disk full ('+$EventName+')"};& $script:ipOriginalLog $Path $Event $Data'))}
+    $script:ipOriginalLog=$ipOriginalLog
+    try{
+        # Queue created, only the record of it fails: the valid queue stays, no rollback, reported as Attention.
+        foreach($ev in 'port-added','printer-added'){
+            Use-FailingLog $ev;$from=$script:calls.Count
+            $r=$null;$failure=''
+            try{$r=Add-DeployIpPrinter '192.168.1.101' 9100 ('Log '+$ev) $driverModel $false $false $false $log}catch{$failure=$_.Exception.GetBaseException().Message}
+            Assert (-not $failure -and $r.Kind -eq 'Attention' -and $r.Message -match ('Không ghi được nhật ký '+$ev) -and $r.Message -match 'disk full') "B03-F02 a failing '$ev' record does not abort the setup and is reported ($failure)"
+            Assert (@($script:printers | Where-Object {$_.Name -eq ('Log '+$ev)}).Count -eq 1 -and @(Since $from | Where-Object {$_ -like 'unport:*'}).Count -eq 0) "B03-F02 a failing '$ev' record keeps the valid queue and does not roll back"
+            Set-Item Function:Write-DeployWindowsToolsLog $ipOriginalLog;$script:printers.Clear();DropPort 'IP_192.168.1.101'
+        }
+        # Queue creation fails and a record fails too: the primary error and the rollback outcome both survive.
+        $script:addPrinterFail='spooler refused the queue'
+        foreach($ev in 'port-added','queue-failed','port-rollback'){
+            Use-FailingLog $ev;$from=$script:calls.Count
+            $text='';try{[void](Add-DeployIpPrinter '192.168.1.102' 9100 'Log fail' $driverModel $false $false $false $log)}catch{$text=$_.Exception.GetBaseException().Message}
+            Assert ($text -match 'spooler refused the queue' -and $text -match 'đã xoá cổng IP_192.168.1.102' -and $text -match ('Không ghi được nhật ký '+$ev) -and @($script:ports | Where-Object {$_.Name -eq 'IP_192.168.1.102'}).Count -eq 0 -and ((Mutations $from) -join '|') -ceq 'port:IP_192.168.1.102:9100|printer:Log fail|unport:IP_192.168.1.102') "B03-F02 a failing '$ev' record: primary error kept, rollback still runs and is reported ($text)"
+            Set-Item Function:Write-DeployWindowsToolsLog $ipOriginalLog
+        }
+        # Rollback skipped (in use) while the record fails: still skipped, still reported, port kept.
+        $script:addPrinterRace=$true;Use-FailingLog 'queue-failed'
+        $text='';try{[void](Add-DeployIpPrinter '192.168.1.103' 9100 'Log race' $driverModel $false $false $false $log)}catch{$text=$_.Exception.GetBaseException().Message}
+        Assert ($text -match 'spooler refused the queue' -and $text -match 'không xoá' -and $text -match 'Intruder' -and @($script:ports | Where-Object {$_.Name -eq 'IP_192.168.1.103'}).Count -eq 1) 'B03-F02 a failing record does not turn a skipped rollback into a deletion'
+        $script:addPrinterRace=$false;$script:addPrinterFail='';Set-Item Function:Write-DeployWindowsToolsLog $ipOriginalLog
+    }finally{Set-Item Function:Write-DeployWindowsToolsLog $ipOriginalLog;$script:addPrinterFail='';$script:addPrinterRace=$false;$script:printers.Clear();foreach($n in '192.168.1.101','192.168.1.102','192.168.1.103'){DropPort ('IP_'+$n)}}
+    # Port creation failure: nothing to roll back, nothing left.
+    $script:addPortFail='port refused';$snap=Snap;$from=$script:calls.Count
+    $text='';try{Add-DeployIpPrinter '192.168.1.85' 9100 'NoPort' $driverModel $false $false $false $log}catch{$text=$_.Exception.GetBaseException().Message}
+    Assert ($text -match 'port refused' -and (Snap) -ceq $snap -and ((Mutations $from) -join '|') -ceq 'port:IP_192.168.1.85:9100') 'B03-AC06 a failed port creation leaves nothing and attempts no removal'
+    $script:addPortFail=''
+    # Read-back mismatch (AC04): the queue exists with another driver; reported, nothing deleted.
+    [void]$script:drivers.Add('Wrong Driver');$script:wrongDriverQueue=$true;$from=$script:calls.Count
+    Throws {Add-DeployIpPrinter '192.168.1.86' 9100 'Mismatch' $driverModel $true $true $true $log} 'B03-AC04 a queue that does not read back with the requested driver is an error' 'chưa xác nhận máy in Mismatch'
+    Assert (((Mutations $from) -join '|') -ceq 'port:IP_192.168.1.86:9100|printer:Mismatch' -and @($script:printers | Where-Object {$_.Name -eq 'Mismatch'}).Count -eq 1) 'B03-AC04 a mismatch runs no optional step and deletes nothing'
+    $script:wrongDriverQueue=$false;$script:printers.Clear()
+    # Optional-step failures after a verified queue keep the queue and report partial success (AC07).
+    foreach($failure in @(@('A4/default step','defaultsFail','A4 mock failure','A4 mock failure','Mix1','192.168.1.91'),@('test page','testPageFail','paper jam mock','Trang in thử: paper jam mock','Mix2','192.168.1.92'))){
+        Set-Variable -Scope Script -Name $failure[1] -Value $failure[2]
+        $from=$script:calls.Count
+        $r=Add-DeployIpPrinter $failure[5] 9100 $failure[4] $driverModel $true $true $true $log
+        Assert ($r.Kind -eq 'Attention' -and $r.Message -match [regex]::Escape('✗ '+$failure[3]) -and $r.Message -match 'thành công một phần' -and @($script:printers | Where-Object {$_.Name -eq $failure[4] -and $_.DriverName -eq $driverModel}).Count -eq 1 -and @($script:ports | Where-Object {$_.Name -eq ('IP_'+$failure[5])}).Count -eq 1) ('B03-AC07 '+$failure[0]+' failing keeps the verified queue and port and reports Attention')
+        Assert (@(Since $from | Where-Object {$_ -like 'unport:*'}).Count -eq 0) ('B03-AC07 '+$failure[0]+' failing triggers no rollback')
+        Set-Variable -Scope Script -Name $failure[1] -Value ''
+    }
+    # Pre-existing resources are untouched by a request that does not involve them (AC09).
+    $pre=Snap
+    $r=Add-DeployIpPrinter '192.168.1.93' 9100 'Another' $driverModel $false $false $false $log
+    Assert ((Snap).StartsWith($pre.Split('/')[0]) -and ((Snap).Split('/')[1]).StartsWith($pre.Split('/')[1]) -and ((Snap).Split('/')[2]) -ceq $pre.Split('/')[2]) 'B03-AC09 unrelated ports, queues and drivers are unchanged by a new request'
+    $script:printers.Clear()
+
+    $infPath=Join-Path $kho 'Toshiba\x64\esf6u.inf'
     # ---------- Shared printer ----------
     $secret='Print@2026'
     $password=ConvertTo-SecureString $secret -AsPlainText -Force

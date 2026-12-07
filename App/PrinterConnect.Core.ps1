@@ -498,43 +498,116 @@ function Complete-DeployPrinterSetup([string]$Name,[bool]$A4,[bool]$Default,[boo
     }
     [pscustomobject]@{Lines=$lines;Problems=$problems}
 }
-function Add-DeployIpPrinter([string]$Address,$Port,[string]$Name,[string]$Driver,[string]$InfPath,[bool]$A4,[bool]$Default,[bool]$TestPage,[string]$LogPath) {
+# B03: Standard TCP/IP port + queue for a printer with its own LAN port. The driver must already be registered in
+# the Print Spooler (Get-PrinterDriver); nothing here stages, installs or updates a driver. Every check that can
+# refuse the request runs before the first port or queue is created, and nothing that already existed is changed.
+# Get-PrinterPort exposes Protocol as an enum (text RAW / LPR); the native numeric form is 1 = RAW, 2 = LPR. Both are accepted;
+# a missing, unreadable or any other value gives '' and is never treated as RAW.
+function ConvertTo-DeployPrinterPortProtocol($Value) {
+    if($null -eq $Value){return ''}
+    $text=([string]$Value).Trim()
+    if($text -ceq 'RAW' -or $text -ceq '1'){return 'RAW'}
+    if($text -ceq 'LPR' -or $text -ceq '2'){return 'LPR'}
+    return ''
+}
+function Get-DeployPrinterPortState([string]$PortName,[string]$HostAddress,[int]$Number) {
+    $found=@(Get-PrinterPort -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $PortName})
+    if(-not $found.Count){return [pscustomobject]@{Exists=$false;Matches=$false;Detail=''}}
+    $actualHost=[string]$found[0].PrinterHostAddress
+    $actualNumber=0;[void][int]::TryParse([string]$found[0].PortNumber,[ref]$actualNumber)
+    # B03 creates RAW ports with SNMP off. Reuse needs a positive reading of both; anything else (LPR, SNMP on, unreadable) is refused.
+    $protocolRaw=[string]$found[0].Protocol
+    $protocol=ConvertTo-DeployPrinterPortProtocol $found[0].Protocol
+    $snmpValue=$found[0].SNMPEnabled
+    $snmpKnown=$snmpValue -is [bool]
+    $snmpText=if($snmpKnown){if($snmpValue){'SNMP bật'}else{'SNMP tắt'}}else{'SNMP không đọc được'}
+    $same=$actualHost -ieq $HostAddress -and $actualNumber -eq $Number -and $protocol -ceq 'RAW' -and $snmpKnown -and -not $snmpValue
+    [pscustomobject]@{Exists=$true;Matches=[bool]$same;Detail=('địa chỉ '+$(if($actualHost){$actualHost}else{'không đọc được'})+', cổng '+$(if($actualNumber){$actualNumber}else{'không đọc được'})+', giao thức '+$(if($protocol){$protocol}elseif($protocolRaw){'không xác định ('+$protocolRaw+')'}else{'không đọc được'})+', '+$snmpText)}
+}
+# A log that cannot be written must never stop a port or queue step or its rollback: the failure is collected and reported instead.
+function Write-DeployPrinterLogSafe([string]$LogPath,[string]$Event,$Data,$Warnings) {
+    try{Write-DeployWindowsToolsLog $LogPath $Event $Data}
+    catch{if($null -ne $Warnings){[void]$Warnings.Add('Không ghi được nhật ký '+$Event+' ('+$_.Exception.GetBaseException().Message+')')}}
+}
+# Removes a port this run created, and only while no queue uses it. A skipped or failed removal is reported, never forced.
+function Remove-DeployCreatedPrinterPort([string]$PortName,[string]$LogPath,$Warnings=$null) {
+    $status='';$detail='';$users=$null
+    try{$users=@(Get-Printer -ErrorAction Stop | Where-Object {[string]$_.PortName -ieq $PortName})}
+    catch{$status='Failed';$detail='không kiểm tra được máy in nào đang dùng cổng '+$PortName+' ('+$_.Exception.GetBaseException().Message+'); không xoá, kiểm tra trong Print Management'}
+    if(-not $status){
+        if($users.Count){$status='SkippedInUse';$detail='cổng đang được máy in '+(@($users | ForEach-Object {$_.Name}) -join ', ')+' dùng nên không xoá'}
+        else{
+            try{Remove-PrinterPort -Name $PortName -ErrorAction Stop;$status='Succeeded';$detail='đã xoá cổng '+$PortName+' do lần chạy này tạo'}
+            catch{$status='Failed';$detail='không xoá được cổng '+$PortName+' ('+$_.Exception.GetBaseException().Message+'); không ép xoá, kiểm tra trong Print Management'}
+        }
+    }
+    Write-DeployPrinterLogSafe $LogPath 'port-rollback' @{Port=$PortName;Status=$status;Detail=$detail} $Warnings
+    [pscustomobject]@{Status=$status;Detail=$detail}
+}
+function Add-DeployIpPrinter([string]$Address,$Port,[string]$Name,[string]$Driver,[bool]$A4,[bool]$Default,[bool]$TestPage,[string]$LogPath) {
+    # ---- Preflight (read-only) ----
     if(-not (Test-DeployPrinterAdmin)){throw 'Mở TechMaster Deploy bằng quyền Administrator để thêm máy in.'}
     $host_=ConvertFrom-DeployPrinterAddress $Address
     $number=ConvertFrom-DeployPrinterPortNumber $Port
     $queue=Assert-DeployPrinterName $Name
     $model=([string]$Driver).Trim()
-    if(-not $model){throw 'Chọn driver máy in (đã cài trên máy hoặc từ thư mục driver của hãng).'}
-    Write-DeployWindowsToolsLog $LogPath 'ip-request' @{Address=$host_;Port=$number;Name=$queue;Driver=$model;Inf=$InfPath;A4=$A4;Default=$Default;TestPage=$TestPage}
-    $lines=@();$problems=@()
+    if(-not $model){throw 'Chọn driver máy in đã đăng ký trong Print Spooler.'}
+    $registered=@()
+    try{$registered=@(Get-DeployInstalledPrinterDrivers)}catch{throw ('Không đọc được danh sách driver của Print Spooler ('+$_.Exception.GetBaseException().Message+'); chưa tạo cổng hay máy in nào.')}
+    $driverName=[string]@($registered | Where-Object {[string]$_ -ieq $model})[0]
+    if(-not $driverName){throw ('Driver '+$model+' chưa đăng ký trong Print Spooler của máy này. Bước này không cài driver; cài driver trước rồi thử lại. Chưa tạo cổng hay máy in nào.')}
+    $portName=Get-DeployPrinterPortName $host_ $number
+    $portState=Get-DeployPrinterPortState $portName $host_ $number
+    if($portState.Exists -and -not $portState.Matches){throw ('Cổng '+$portName+' đã có nhưng trỏ tới '+$portState.Detail+', khác '+$host_+':'+$number+'; không ghi đè. Kiểm tra lại trong Print Management. Chưa tạo gì.')}
+    $existing=@(Get-Printer -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $queue})
+    $reuseQueue=$false
+    if($existing.Count){
+        if([string]$existing[0].PortName -ieq $portName -and [string]$existing[0].DriverName -ieq $driverName){$reuseQueue=$true;$queue=[string]$existing[0].Name;$driverName=[string]$existing[0].DriverName}
+        else{throw ('Tên '+$queue+' đã được máy in khác dùng (cổng '+$existing[0].PortName+', driver '+$existing[0].DriverName+'); không ghi đè. Đặt tên khác. Chưa tạo gì.')}
+    }
+    Write-DeployWindowsToolsLog $LogPath 'ip-request' @{Address=$host_;Port=$number;Name=$queue;Driver=$driverName;PortExists=$portState.Exists;QueueExists=$reuseQueue;A4=$A4;Default=$Default;TestPage=$TestPage}
+    $lines=@();$problems=@();$logWarn=New-Object Collections.ArrayList
+    # A failed probe means no TCP answer, not proof the printer is off; the queue is still created.
     $reachable=Test-DeployTcpPort $host_ $number
     Write-DeployWindowsToolsLog $LogPath 'ip-reachable' @{Address=$host_;Port=$number;Reachable=$reachable}
-    if(-not $reachable){$problems+=('Chưa kết nối được '+$host_+':'+$number+' — máy in có thể đang tắt hoặc sai IP; hàng đợi vẫn được tạo, in được khi máy in lên mạng.')}
-    $driverResult=Install-DeployPrinterDriver $model $InfPath $LogPath
-    $lines+=('✓ '+$driverResult.Message)
-    $portName=Get-DeployPrinterPortName $host_ $number
-    $port=@(Get-PrinterPort -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $portName})
-    if($port.Count){
-        if([string]$port[0].PrinterHostAddress -and [string]$port[0].PrinterHostAddress -ine $host_){throw ('Cổng '+$portName+' đã có nhưng trỏ tới '+$port[0].PrinterHostAddress+'; không ghi đè. Kiểm tra lại trong Print Management.')}
-        $lines+=('✓ Dùng lại cổng TCP/IP '+$portName+'.')
-    }else{
-        Add-PrinterPort -Name $portName -PrinterHostAddress $host_ -PortNumber $number -ErrorAction Stop
-        Write-DeployWindowsToolsLog $LogPath 'port-added' @{Port=$portName;Address=$host_;Number=$number}
-        $lines+=('✓ Đã tạo cổng Standard TCP/IP '+$portName+' (RAW '+$number+', không bật SNMP để tránh báo Offline sai).')
+    if(-not $reachable){$problems+=('Không nhận được phản hồi TCP từ '+$host_+':'+$number+' (chưa kết luận máy in đang tắt: có thể máy in tắt, sai IP/cổng hoặc bị chặn); hàng đợi vẫn được tạo, in được khi máy in trả lời.')}
+    # ---- Port and queue ----
+    $createdPort=$false;$queueCreated=$false
+    try{
+        if($portState.Exists){$lines+=('✓ Dùng lại cổng TCP/IP '+$portName+' (cùng địa chỉ và cổng).')}
+        else{
+            Add-PrinterPort -Name $portName -PrinterHostAddress $host_ -PortNumber $number -ErrorAction Stop
+            $createdPort=$true
+            Write-DeployPrinterLogSafe $LogPath 'port-added' @{Port=$portName;Address=$host_;Number=$number} $logWarn
+            $check=Get-DeployPrinterPortState $portName $host_ $number
+            if(-not $check.Matches){throw ('Windows chưa xác nhận cổng '+$portName+' đúng '+$host_+':'+$number+'.')}
+            $lines+=('✓ Đã tạo cổng Standard TCP/IP '+$portName+' (RAW '+$number+', không bật SNMP để tránh báo Offline sai).')
+        }
+        if($reuseQueue){$lines+=('✓ Máy in '+$queue+' đã có với cùng cổng và driver; không tạo lại.')}
+        else{
+            Add-Printer -Name $queue -DriverName $driverName -PortName $portName -ErrorAction Stop
+            $queueCreated=$true
+        }
+    }catch{
+        $primary=$_.Exception.GetBaseException().Message
+        Write-DeployPrinterLogSafe $LogPath 'queue-failed' @{Name=$queue;Port=$portName;CreatedPort=$createdPort;Error=$primary} $logWarn
+        $cleanup='Cổng '+$portName+' đã có từ trước: giữ nguyên.'
+        if($createdPort){$cleanup='Dọn cổng: '+(Remove-DeployCreatedPrinterPort $portName $LogPath $logWarn).Detail+'.'}
+        throw ('Không tạo được máy in '+$queue+': '+$primary+' '+$cleanup+$(if($logWarn.Count){' '+($logWarn -join '; ')+'.'}else{''}))
     }
-    $existing=@(Get-Printer -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $queue})
-    if($existing.Count){
-        if([string]$existing[0].PortName -ieq $portName -and [string]$existing[0].DriverName -ceq $model){$lines+=('✓ Máy in '+$queue+' đã có với cùng cổng và driver; không tạo lại.')}
-        else{throw ('Tên '+$queue+' đã được máy in khác dùng (cổng '+$existing[0].PortName+', driver '+$existing[0].DriverName+'). Đặt tên khác.')}
-    }else{
-        Add-Printer -Name $queue -DriverName $model -PortName $portName -ErrorAction Stop
-        if(@(Get-Printer -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $queue}).Count -ne 1){throw 'Windows chưa xác nhận máy in đã thêm.'}
-        Write-DeployWindowsToolsLog $LogPath 'printer-added' @{Name=$queue;Driver=$model;Port=$portName}
-        $lines+=('✓ Đã thêm máy in '+$queue+' → '+$host_+'.')
+    # ---- Read-back: the spooler must show this exact queue, driver and port ----
+    $back=@(Get-Printer -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $queue})
+    if($back.Count -ne 1 -or [string]$back[0].Name -cne $queue -or [string]$back[0].DriverName -cne $driverName -or [string]$back[0].PortName -cne $portName){
+        $seen=if($back.Count -eq 1){'tên '+$back[0].Name+', driver '+$back[0].DriverName+', cổng '+$back[0].PortName}else{'tìm thấy '+$back.Count+' máy in'}
+        Write-DeployPrinterLogSafe $LogPath 'readback-mismatch' @{Name=$queue;Driver=$driverName;Port=$portName;Seen=$seen} $logWarn
+        throw ('Windows chưa xác nhận máy in '+$queue+' đúng driver '+$driverName+' và cổng '+$portName+' ('+$seen+'). Không xoá gì; kiểm tra trong Print Management.')
     }
+    if($queueCreated){Write-DeployPrinterLogSafe $LogPath 'printer-added' @{Name=$queue;Driver=$driverName;Port=$portName} $logWarn}
+    if(-not $reuseQueue){$lines+=('✓ Đã thêm máy in '+$queue+' → '+$host_+' và xác nhận lại trong Print Spooler (driver '+$driverName+', cổng '+$portName+').')}
     $done=Complete-DeployPrinterSetup $queue $A4 $Default $TestPage $LogPath
-    $lines+=$done.Lines;$problems+=$done.Problems
+    $lines+=$done.Lines;$problems+=$done.Problems;$problems+=@($logWarn)
     $lines+=@($problems | ForEach-Object {'✗ '+$_})
+    if($problems.Count){$lines+='! Máy in '+$queue+' đã tạo và xác nhận được giữ lại; chỉ các mục ✗ ở trên chưa hoàn tất (thành công một phần).'}
     [pscustomobject]@{Message=($lines -join "`n");Kind=$(if($problems.Count){'Attention'}else{'Success'});Log=$LogPath}
 }
 function Get-DeployPrinterContext([string]$RemoteDriver='',[bool]$LocalDriver=$false) {
@@ -625,7 +698,7 @@ function Invoke-DeployPrinterConnectAction([ValidateSet('Inspect','Scan','Diagno
             return [pscustomobject]@{Message=$view.Message;Kind=$view.Kind;Log=$LogPath}
         }
         'Apply' {
-            $result=if($Payload.Mode -eq 'Ip'){Add-DeployIpPrinter $Payload.Address $Payload.Port $Payload.Name $Payload.Driver $Payload.Inf ([bool]$Payload.A4) ([bool]$Payload.Default) ([bool]$Payload.TestPage) $LogPath}
+            $result=if($Payload.Mode -eq 'Ip'){Add-DeployIpPrinter $Payload.Address $Payload.Port $Payload.Name $Payload.Driver ([bool]$Payload.A4) ([bool]$Payload.Default) ([bool]$Payload.TestPage) $LogPath}
                 else{Connect-DeploySharedPrinter $Payload.Path $Payload.Account $Payload.Password $Payload.Driver $Payload.Inf ([bool]$Payload.Default) ([bool]$Payload.TestPage) $LogPath}
             $drivers=@();try{$drivers=@(Get-DeployInstalledPrinterDrivers)}catch{}
             return [pscustomobject]@{Message=$result.Message;Kind=$result.Kind;Drivers=$drivers;Log=$LogPath}

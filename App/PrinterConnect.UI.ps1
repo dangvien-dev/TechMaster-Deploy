@@ -4,7 +4,8 @@ function Set-DeployPrinterDriverList($Window) {
     $previous=$combo.SelectedItem
     $items=@()
     if($view.Mode -eq 'Share'){$items+=New-DeployPrinterDriverItem 'Tự động — dùng đúng driver của máy chủ in' '' ''}
-    foreach($package in @($view.Packages)){$items+=New-DeployPrinterDriverItem ($package.Model+' — từ thư mục ('+[IO.Path]::GetFileName([string]$package.Inf)+')') ([string]$package.Model) ([string]$package.Inf)}
+    # B03: IP mode lists only drivers already registered in the Print Spooler; folder packages belong to the shared-printer flow (and B05).
+    if($view.Mode -eq 'Share'){foreach($package in @($view.Packages)){$items+=New-DeployPrinterDriverItem ($package.Model+' — từ thư mục ('+[IO.Path]::GetFileName([string]$package.Inf)+')') ([string]$package.Model) ([string]$package.Inf)}}
     foreach($name in @($view.Installed)){$items+=New-DeployPrinterDriverItem ($name+' (đã cài)') ([string]$name) ''}
     $combo.ItemsSource=$items
     $selected=$null
@@ -31,11 +32,11 @@ function Get-DeployPrinterConnectPayload($Window,[ValidateSet('Diagnose','Apply'
         $port=ConvertFrom-DeployPrinterPortNumber ([string]$Window.FindName('PortNumber').Text)
         $payload=@{Mode='Ip';Address=$address;Port=$port}
         if($Purpose -eq 'Apply'){
-            if(-not $driver -or -not $driver.Name){throw 'Chọn driver máy in, hoặc bấm Chọn thư mục driver… để lấy driver từ bộ cài của hãng.'}
+            if(-not $driver -or -not $driver.Name){throw 'Chọn driver máy in đã đăng ký trong Print Spooler. Thêm máy in theo IP không cài driver; cài driver trước nếu model chưa có trong danh sách.'}
             $name=([string]$Window.FindName('PrinterName').Text).Trim()
             if(-not $name){$name=[string]$driver.Name+' ('+$address+')';if($name.Length -gt 200){$name=$name.Substring(0,200)}}
             $payload.Name=Assert-DeployPrinterName $name
-            $payload.Driver=[string]$driver.Name;$payload.Inf=[string]$driver.Inf
+            $payload.Driver=[string]$driver.Name;$payload.Inf=''
             $payload.A4=[bool]($Window.FindName('SetA4').IsChecked -eq $true)
             $payload.Default=[bool]($Window.FindName('SetDefault').IsChecked -eq $true)
             $payload.TestPage=[bool]($Window.FindName('TestPage').IsChecked -eq $true)
@@ -59,6 +60,7 @@ function Get-DeployPrinterConnectPayload($Window,[ValidateSet('Diagnose','Apply'
 function Start-DeployPrinterConnectTask($Window,[ValidateSet('Inspect','Scan','Diagnose','Apply','RpcEnable','RpcUndo')][string]$Action,$Payload=$null) {
     $view=$Window.Tag;if($view.Job){return}
     $status=$Window.FindName('Status')
+    if($Action -eq 'Scan' -and $view.Mode -eq 'Ip'){Set-DeployNotice $status 'Thêm máy in theo IP chỉ dùng driver đã đăng ký trong Print Spooler; không quét hay cài driver từ thư mục.' 'Attention';return}
     if($Action -in 'Diagnose','Apply'){
         try{$Payload=Get-DeployPrinterConnectPayload $Window $Action}catch{Set-DeployNotice $status $_.Exception.GetBaseException().Message 'Attention';return}
     }
@@ -97,7 +99,7 @@ try{
 function Complete-DeployPrinterConnectTask($Window,$Result) {
     $view=$Window.Tag
     if($null -ne $Result.Drivers){$view.Installed=@($Result.Drivers)}
-    if($null -ne $Result.Packages){
+    if($null -ne $Result.Packages -and $view.Mode -eq 'Share'){
         $view.Packages=@($Result.Packages)
         if($view.Packages.Count){$view.Prefer=[pscustomobject]@{Name=[string]$view.Packages[0].Model;Inf=[string]$view.Packages[0].Inf}}
     }
@@ -119,9 +121,11 @@ function New-DeployPrinterConnectWindow($Owner=$null,[ValidateSet('Ip','Share')]
     $window.Tag=@{Mode=$Mode;Job=$null;Action='';Timer=$null;Installed=@();Packages=@();Prefer=$null}
     $title=if($Mode -eq 'Ip'){'Thêm máy in mạng theo IP'}else{'Kết nối máy in chia sẻ'}
     $window.Title=$title;$window.FindName('Heading').Text=$title
-    $window.FindName('Subtitle').Text=if($Mode -eq 'Ip'){'Máy in / photocopy có cổng LAN: tạo cổng Standard TCP/IP, cài driver từ kho và thêm hàng đợi cho cả máy này.'}else{'Lưu cho tài khoản Windows '+[Security.Principal.WindowsIdentity]::GetCurrent().Name+': tài khoản có mật khẩu, driver cài sẵn bằng quyền Administrator, không tắt bảo mật in.'}
+    $window.FindName('Subtitle').Text=if($Mode -eq 'Ip'){'Máy in / photocopy có cổng LAN: tạo (hoặc dùng lại) cổng Standard TCP/IP và thêm hàng đợi với driver đã đăng ký trong Print Spooler. Không cài driver ở bước này.'}else{'Lưu cho tài khoản Windows '+[Security.Principal.WindowsIdentity]::GetCurrent().Name+': tài khoản có mật khẩu, driver cài sẵn bằng quyền Administrator, không tắt bảo mật in.'}
     foreach($name in 'IpCard','ShareCard','RpcCard'){$window.FindName($name).Visibility='Collapsed'}
     if($Mode -eq 'Ip'){$window.FindName('IpCard').Visibility='Visible'}else{$window.FindName('ShareCard').Visibility='Visible';$window.FindName('RpcCard').Visibility='Visible'}
+    if($Mode -eq 'Ip'){$window.FindName('DriverHint').Text='Chọn driver đã đăng ký trong Print Spooler của máy này. Thêm máy in theo IP không cài hay cập nhật driver: nếu model chưa có trong danh sách, cài driver trước rồi mở lại.'}
+    if($Mode -eq 'Ip'){$window.FindName('PickDriverFolder').Visibility='Collapsed'}
     $window.FindName('Apply').Content=if($Mode -eq 'Ip'){'Thêm máy in'}else{'Kết nối máy in'}
     $window.FindName('Account').Text='print'
     $window.FindName('RpcEnable').IsEnabled=$false;$window.FindName('RpcUndo').IsEnabled=$false
@@ -147,6 +151,7 @@ function New-DeployPrinterConnectWindow($Owner=$null,[ValidateSet('Ip','Share')]
     $window.FindName('PickDriverFolder').Add_Click({
         param($sender,$event)
         $window=[Windows.Window]::GetWindow($sender)
+        if($window.Tag.Mode -ne 'Share'){return}
         $folder=Select-DeployPrinterDriverFolder $window
         if($folder){Start-DeployPrinterConnectTask $window 'Scan' @{Folder=[string]$folder}}
     })
