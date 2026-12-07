@@ -7,7 +7,7 @@ Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="TechMaster Deploy — Navigation Prototype" Width="1160" Height="800" MinWidth="820" MinHeight="460" WindowStartupLocation="CenterScreen" Background="#F3F6FB" FontFamily="Segoe UI" FontSize="14" Foreground="#10223F" UseLayoutRounding="True">
 <Window.Resources>
  <Style x:Key="BaseButton" TargetType="Button"><Setter Property="Padding" Value="13,9"/><Setter Property="Margin" Value="0,0,8,8"/><Setter Property="BorderThickness" Value="0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Background" Value="#214674"/><Setter Property="Foreground" Value="White"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="surface" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Opacity" Value=".84"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="surface" Property="BorderBrush" Value="#38BDF8"/><Setter TargetName="surface" Property="BorderThickness" Value="2"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
- <Style x:Key="TabButton" TargetType="Button" BasedOn="{StaticResource BaseButton}"><Setter Property="Background" Value="#E7EEF8"/><Setter Property="Foreground" Value="#183655"/><Setter Property="Margin" Value="0,0,6,0"/><Setter Property="MinHeight" Value="38"/></Style>
+ <Style x:Key="TabButton" TargetType="Button" BasedOn="{StaticResource BaseButton}"><Setter Property="Background" Value="#E7EEF8"/><Setter Property="Foreground" Value="#183655"/><Setter Property="Margin" Value="0,0,6,0"/><Setter Property="MinHeight" Value="40"/></Style>
  <Style x:Key="SideButton" TargetType="Button" BasedOn="{StaticResource BaseButton}"><Setter Property="Background" Value="Transparent"/><Setter Property="Foreground" Value="#D6E4F4"/><Setter Property="HorizontalContentAlignment" Value="Left"/><Setter Property="Margin" Value="0,2"/></Style>
  <Style x:Key="CardBorder" TargetType="Border"><Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#DFE7F1"/><Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="12"/><Setter Property="Padding" Value="14"/><Setter Property="Margin" Value="0,0,12,12"/></Style>
 </Window.Resources>
@@ -18,17 +18,21 @@ Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 <Grid Grid.Column="1" Margin="22,18,22,18"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 <StackPanel Grid.Row="0" Margin="0,0,0,12"><TextBlock x:Name="PageTitle" Text="Máy in &amp; Thiết bị" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Tab ngang theo nhóm; trạng thái được giữ trong phiên." Foreground="#526880" Margin="0,5,0,0"/><TextBlock x:Name="LayoutDiagnostics" Text="Layout diagnostics: đang đo..." Foreground="#71839A" FontSize="10" Margin="0,4,0,0" TextWrapping="Wrap"/></StackPanel>
 <DockPanel Grid.Row="1" x:Name="TabArea" Margin="0,0,0,14"><Grid DockPanel.Dock="Right">
- <ComboBox x:Name="MoreMenu" Width="116" Height="38" Margin="8,0,0,0" VerticalContentAlignment="Center" ToolTip="Chuyển nhanh tới tác vụ" AutomationProperties.Name="Thêm">
+ <!-- DESIGN.md input frame: RoundedClip border, height 40; the clip radius is 8 minus the 1 DIP stroke. -->
+ <Border x:Name="MoreFrame" Tag="RoundedClip" Width="116" Height="40" Margin="8,0,0,0" CornerRadius="8" BorderBrush="#C7D5E5" BorderThickness="1" Background="White" Visibility="{Binding Visibility, ElementName=MoreMenu}">
+ <ComboBox x:Name="MoreMenu" BorderThickness="0" VerticalContentAlignment="Center" ToolTip="Chuyển nhanh tới tác vụ" AutomationProperties.Name="Thêm">
+  <ComboBox.Clip><RectangleGeometry Rect="0,0,114,38" RadiusX="7" RadiusY="7"/></ComboBox.Clip>
   <!-- Item text is hidden by default and shown only when a ComboBoxItem ancestor resolves, so the closed box keeps only the fixed label. -->
   <ComboBox.ItemTemplate><DataTemplate><TextBlock x:Name="itemText" Text="{Binding}" Visibility="Hidden"/><DataTemplate.Triggers><DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=ComboBoxItem}}" Value="True"><Setter TargetName="itemText" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers></DataTemplate></ComboBox.ItemTemplate>
  </ComboBox>
+ </Border>
  <TextBlock x:Name="MoreLabel" Text="Thêm" IsHitTestVisible="False" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="18,0,0,0" Visibility="{Binding Visibility, ElementName=MoreMenu}"/>
 </Grid><ScrollViewer x:Name="TabScroller" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" CanContentScroll="False" PanningMode="HorizontalOnly"><StackPanel x:Name="TabButtons" Orientation="Horizontal"/></ScrollViewer></DockPanel>
 <Border Grid.Row="2"><ScrollViewer x:Name="ContentScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="ContentHost"/></ScrollViewer></Border>
 </Grid></Grid></Grid></Window>
 '@
 $window=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $xaml))
-$sideNav=$window.FindName('SideNav');$pageTitle=$window.FindName('PageTitle');$tabArea=$window.FindName('TabArea');$tabScroller=$window.FindName('TabScroller');$tabButtons=$window.FindName('TabButtons');$moreMenu=$window.FindName('MoreMenu');$contentHost=$window.FindName('ContentHost');$contentScroller=$window.FindName('ContentScroller');$layoutDiagnostics=$window.FindName('LayoutDiagnostics')
+$sideNav=$window.FindName('SideNav');$pageTitle=$window.FindName('PageTitle');$tabArea=$window.FindName('TabArea');$tabScroller=$window.FindName('TabScroller');$tabButtons=$window.FindName('TabButtons');$moreMenu=$window.FindName('MoreMenu');$moreFrame=$window.FindName('MoreFrame');$contentHost=$window.FindName('ContentHost');$contentScroller=$window.FindName('ContentScroller');$layoutDiagnostics=$window.FindName('LayoutDiagnostics')
 $groups=[ordered]@{
  'Tổng quan'=@()
  'Máy in & Thiết bị'=@('Thêm máy in IP','Máy in chia sẻ','Mặc định & A4','Dọn máy in')
@@ -72,7 +76,7 @@ function Update-OverflowMenu {
  $available=[Math]::Max(0,$tabArea.ActualWidth-8)
  $needsMore=$total -gt $available
  $moreMenu.Visibility=if($needsMore){'Visible'}else{'Collapsed'}
- if($needsMore){$available=[Math]::Max(0,$available-$moreMenu.Width-8)}
+ if($needsMore){$available=[Math]::Max(0,$available-$moreFrame.Width-8)}
  $remaining=$available;$overflow=@()
  for($i=0;$i -lt $widths.Count;$i++){if($widths[$i] -le $remaining){$remaining-=$widths[$i]}else{$overflow+=([string]$tabButtons.Children[$i].Tag)}}
  $moreMenu.Items.Clear();foreach($item in $overflow){[void]$moreMenu.Items.Add($item)}
