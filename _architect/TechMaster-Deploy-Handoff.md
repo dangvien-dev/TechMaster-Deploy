@@ -7,10 +7,11 @@
 
 - **main:** `d1259207916ce0e2fcc5bbb2ae4e1f8de72ee27f`; version 2.2.33.0. PR #60 và #61 (IA Phase 1) đã merge.
 - **Open PRs:** #59 B03 IP Printer Setup (HIGH, Draft; mock/CI only, còn thiếu Windows 11 VM và máy in IP thật). #63 Phase 2 Prototype (Issue #62, Draft).
-- **Phase 2 (LOW):** Architect review 2/2 (comment 7470195772): chưa đủ điều kiện nghiệm thu. Founder chỉ thị khắc phục hẹp F01/F02 (comment 7470586519); không mở R3. Đã sửa tại `86bddf4a427ae7cfa00378be2567128abbb97f44`. Allowlist 2 file (comment 7469600801).
+- **Phase 2 (LOW):** Architect review 2/2 (comment 7470195772): chưa đủ điều kiện nghiệm thu. Founder chỉ thị khắc phục hẹp F01/F02 (comment 7470586519); không mở R3. Đã sửa tại `d923ed0bbcad3763ace8ecba9b9366c44c4de2d0`. Allowlist 2 file (comment 7469600801).
 - **Evidence cho commit này:**
   - SOURCE_VERIFIED (STATIC_SOURCE): XML well-formed; TextBox/ComboBox/CheckBox có viền nét đứt khi disabled; `ComboBox` template có `ContentPresenter` cho `SelectionBoxItem`; không control nào được bật.
   - UNVERIFIED: WPF STA, 100%/150%, 820×460, `Test-DesignRules.ps1`. Kết quả của `c78ac7b` không còn áp dụng.
+  - EXECUTION_VERIFIED (Founder-run, `07b130b`): FAIL exit 1, `XamlParseException` (lỗi style `ComboBox`); đã sửa.
 
 ## NEXT
 
