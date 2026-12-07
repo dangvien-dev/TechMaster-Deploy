@@ -6,20 +6,21 @@
 ## Current state
 
 - **main:** `26c814f` (merge PR #63, Phase 2 Prototype); version `2.2.33.0`. CI baseline run #375 PASS.
-- **Open PRs:** chỉ #65, Phase 3 (Issue #64, MEDIUM, Draft). Allowlist 5 file theo Founder amendment A* trong Issue #64.
+- **Open PRs:** #65, Phase 3 (Issue #64, MEDIUM; allowlist 5 file theo amendment A*) và #66 (Draft, Architect brief ADR-UI-001; cũng sửa file handoff này, cần đồng bộ sau khi #65 merge).
 - **Phase 3:** đã triển khai IA phương án C trong `App/MainWindow.xml`, `App/QuickGuide.md`, `-Section` của `btnCloneHelp`.
 - **Founder đổi tên (07/12, trong chat):** trang "Cài đặt" → "Windows & Phần mềm" (dễ nhầm với cài đặt của app); thay tên nhóm 1 ghi trong Issue #64 / AC01. Tiêu đề phân khu `CÀI ĐẶT` giữ nguyên theo amendment A*.
-- **Evidence tại `3b66c08` (code `b125f57` + index):** máy thật KY-THUAT, Windows build 26200, PS 5.1.26100.9818, tree clean. 100% và 150%: PASS, FAIL=0; cửa sổ đúng 820×460 ở cả hai mức; nhãn menu không bị cắt; cross-link và hộp thoại đúng (Founder chạy, log + ảnh ở `_verification-output\PHASE3-64\` trên máy Founder). Ở 150%, cỡ 1160×800 bị màn hình giới hạn còn 1160×737.
-- **Architect review vòng 1/2** ([comment](https://github.com/dangvien-dev/TechMaster-Deploy/pull/65#issuecomment-7472016678)): AC01–AC05, AC07, AC09 PASS; không yêu cầu sửa code. AC06 REPORTED, AC08 chờ evidence.
-- **Founder quyết định AC08** ([comment](https://github.com/dangvien-dev/TechMaster-Deploy/pull/65#issuecomment-7472062697)): chấp nhận REAL_MACHINE `KY-THUAT` thay Windows VM. Chỉ đổi môi trường; ma trận kịch bản giữ nguyên.
+- **Review:** Architect vòng 1/2 ([comment](https://github.com/dangvien-dev/TechMaster-Deploy/pull/65#issuecomment-7472016678)): AC01–AC05, AC07, AC09 PASS; không yêu cầu sửa code.
+- **AC06: EXECUTION_VERIFIED PASS. AC08: EXECUTION_VERIFIED PASS** trên REAL_MACHINE `DANGVIEN` ([ghi nhận](https://github.com/dangvien-dev/TechMaster-Deploy/pull/65#issuecomment-7484218936); máy được Founder duyệt thay `KY-THUAT` tại [comment](https://github.com/dangvien-dev/TechMaster-Deploy/pull/65#issuecomment-7483979498)).
+  - Exact HEAD `34b347214fe690d3e309ffbcd1fb74f24c9e45b2`, tree clean; Windows 11 Pro build 26100, PS 5.1.26100.4768; 100% và 150%: exit 0, FAIL=0; cửa sổ đúng 820×460; 18 tác vụ đại diện PASS; 15 hạng mục trạng thái máy không đổi.
+  - **Giới hạn:** không kiểm tra thay đổi trong `TEMP` / `LOCALAPPDATA`; trang Cập nhật chỉ kiểm tra điều hướng, không chạy updater.
+- **Merge:** Founder đã phê duyệt merge PR #65 (07/12/2026).
 - **Ghi nhận:** ở 820×460, menu sidebar chỉ hiện vài mục mỗi lần (cuộn được) vì hai nút cố định ở chân.
 - **Backlog:** tên menu cũ còn trong `PrinterConnect.Core.ps1`, `PrinterConnectWindow.xml`, `Overview.UI.ps1` (ngoài allowlist). Riêng B03: `Remove-PrinterPort -Name` thiếu `-ComputerName` trả lỗi 1801 trên một máy kỹ thuật.
 
 ## NEXT
 
-1. Founder chạy block evidence AC06 + AC08 trên `KY-THUAT` ở 100% và 150% tại head của commit này; kết quả ghi ở PR #65, không commit thêm để giữ nguyên SHA.
-2. Architect kiểm tra transcript, ảnh và ma trận (vòng 2 nếu cần).
-3. Merge cần Founder phê duyệt riêng.
+1. Architect kiểm tra handoff, exact head và CI lần cuối.
+2. Hoàn tất merge PR #65 (Founder đã phê duyệt).
 
 ## Boundaries
 
