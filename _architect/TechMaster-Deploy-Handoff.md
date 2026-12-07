@@ -5,19 +5,17 @@
 
 ## Current state
 
-- **main:** `7bc31b999bb8cc7df000487438cf1ce0315a4585` (PR #65 merged); version `2.2.33.0`.
-- **Open PRs:** #66 only — Draft, prototype-only R4 Card Grid correction.
-- **Phase 3 / PR #65:** merged. AC06 and AC08 evidence and known limitations remain in the merged Phase 3 history.
-- **Card Grid finding:** product `App/MainWindow.xml` at main has no Card Grid / UniformGrid. The defect was only in `_architect/prototype/navigation-r4/Run-Prototype.ps1`: its fixed grid width lagged one resize step behind the viewport.
-- **PR #66:** base `7bc31b9`. Founder approved the prototype-only scope at `9c7958b`; correction is implemented (script at `19dbca7`; later commits are documentation only). Founder separately permitted this Handoff update. No product files changed.
-- **Evidence:** Founder-run real machine, PS 5.1, DPI 100% and 150%: old script 4 FAIL, corrected script 0 FAIL. Details and limits (no real-window screenshot at 150% or 1,013 DIP) are in the prototype `README.md`.
-- **Open:** CI result for the PR head is not confirmed. Not accepted, not merged.
+- **main:** `13bad2e125579de60e99e53c5bd958cbb299d9ce` (PR #66 merged, prototype R4 Card Grid correction); version `2.2.33.0`.
+- **Open PRs:** #68 only — Draft, Issue #67 (LOW): persistent “Thêm” label on the prototype overflow menu. Source at `e12505a`. No product files changed.
+- **Card Grid:** product `App/MainWindow.xml` has no Card Grid / UniformGrid; the work so far is prototype only.
+- **Evidence (#68):** real machine, PS 5.1 STA, DPI 125%, overflow and non-overflow widths: 96 checks, 0 FAIL; behavior state matches baseline (52/52 lines). Wheel and selection driven programmatically; DPI 100% / 150% not run.
+- **Open:** Architect review pending (max two rounds). Not accepted, not merged.
 
 ## NEXT
 
-1. Confirm CI passes on the exact PR head.
-2. Founder decides acceptance and, separately, merge of PR #66.
-3. Backlog: the prototype `More` dropdown has no visible label. Any product Card Grid feature requires a separate Founder-approved brief and new AC.
+1. Confirm CI passes on the exact PR #68 head.
+2. Architect reviews PR #68 independently; Founder decides acceptance and, separately, merge.
+3. Backlog: the prototype `README.md` still lists the missing label (outside the Issue #67 allowlist). Any product Card Grid feature requires a separate Founder-approved brief and new AC.
 
 ## Boundaries
 
