@@ -188,6 +188,18 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
         Throws {Add-DeployIpPrinter '192.168.1.60' 9100 'Ricoh' $driverModel $true $true $true $log} ('B03-AC02 a port with the same name but '+$conflict[0]+' is not overwritten') 'không ghi đè'
         Assert ((Snap) -ceq $snap -and (Since $from).Count -eq 0) ('B03-AC02/09 '+$conflict[0]+': no port, queue or optional step is touched')
     }
+    # B03-R2-F01: the native numeric RAW (1, as number, byte, text) is a RAW port and is reused like the enum text; SNMP must still be off.
+    foreach($raw in @(1,[uint16]1,[byte]1,'1','RAW')){
+        $script:ports.Add([pscustomobject]@{Name='IP_192.168.1.62';PrinterHostAddress='192.168.1.62';PortNumber=9100;Protocol=$raw;SNMPEnabled=$false}) | Out-Null
+        $script:tcp['192.168.1.62:9100']=$true;$from=$script:calls.Count
+        $r=Add-DeployIpPrinter '192.168.1.62' 9100 'Numeric RAW' $driverModel $false $false $false $log
+        Assert ($r.Kind -eq 'Success' -and $r.Message -match 'Dùng lại cổng' -and ((Mutations $from) -join '|') -ceq 'printer:Numeric RAW' -and @($script:ports | Where-Object {$_.Name -eq 'IP_192.168.1.62'}).Count -eq 1) ("B03-R2-F01 an existing port with Protocol "+$raw.GetType().Name+" '"+$raw+"' is reused as RAW")
+        $script:printers.Clear();DropPort 'IP_192.168.1.62'
+    }
+    $script:ports.Add([pscustomobject]@{Name='IP_192.168.1.62';PrinterHostAddress='192.168.1.62';PortNumber=9100;Protocol=1;SNMPEnabled=$true}) | Out-Null
+    Throws {Add-DeployIpPrinter '192.168.1.62' 9100 'Numeric RAW' $driverModel $false $false $false $log} 'B03-R2-F01 numeric RAW with SNMP on is still refused' 'SNMP bật'
+    DropPort 'IP_192.168.1.62'
+    Assert ((ConvertTo-DeployPrinterPortProtocol 1) -ceq 'RAW' -and (ConvertTo-DeployPrinterPortProtocol 2) -ceq 'LPR' -and (ConvertTo-DeployPrinterPortProtocol 'RAW') -ceq 'RAW' -and (ConvertTo-DeployPrinterPortProtocol 'LPR') -ceq 'LPR' -and (ConvertTo-DeployPrinterPortProtocol 3) -ceq '' -and (ConvertTo-DeployPrinterPortProtocol $null) -ceq '' -and (ConvertTo-DeployPrinterPortProtocol '') -ceq '' -and (ConvertTo-DeployPrinterPortProtocol 'Raw') -ceq '') 'B03-R2-F01 the protocol normalisation accepts only RAW/1 and LPR/2'
     $script:ports.Clear();[void]$script:ports.Add([pscustomobject]@{Name='IP_192.168.1.50';PrinterHostAddress='192.168.1.50';PortNumber=9100;Protocol='RAW';SNMPEnabled=$false});[void]$script:ports.Add([pscustomobject]@{Name='IP_192.168.1.55';PrinterHostAddress='192.168.1.55';PortNumber=9100;Protocol='RAW';SNMPEnabled=$false})
     # B03-F01: reuse needs RAW protocol and SNMP off, read positively; LPR, SNMP on or unreadable properties are refused untouched.
     foreach($odd in @(
@@ -195,6 +207,12 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
         @('SNMP enabled',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol='RAW';SNMPEnabled=$true},'SNMP bật'),
         @('SNMP unreadable',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol='RAW';SNMPEnabled=$null},'SNMP không đọc được'),
         @('SNMP property missing',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol='RAW'},'SNMP không đọc được'),
+        @('LPR numeric 2',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol=2;SNMPEnabled=$false},'giao thức LPR'),
+        @('LPR numeric text "2"',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol='2';SNMPEnabled=$false},'giao thức LPR'),
+        @('unknown numeric 7',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol=7;SNMPEnabled=$false},'giao thức không xác định \(7\)'),
+        @('zero',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol=0;SNMPEnabled=$false},'giao thức không xác định \(0\)'),
+        @('unknown text',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol='raw';SNMPEnabled=$false},'giao thức không xác định \(raw\)'),
+        @('protocol null',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;Protocol=$null;SNMPEnabled=$false},'giao thức không đọc được'),
         @('protocol unreadable',[pscustomobject]@{Name='IP_192.168.1.61';PrinterHostAddress='192.168.1.61';PortNumber=9100;SNMPEnabled=$false},'giao thức không đọc được')
     )){
         $script:ports.Add($odd[1]) | Out-Null

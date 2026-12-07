@@ -501,18 +501,28 @@ function Complete-DeployPrinterSetup([string]$Name,[bool]$A4,[bool]$Default,[boo
 # B03: Standard TCP/IP port + queue for a printer with its own LAN port. The driver must already be registered in
 # the Print Spooler (Get-PrinterDriver); nothing here stages, installs or updates a driver. Every check that can
 # refuse the request runs before the first port or queue is created, and nothing that already existed is changed.
+# Get-PrinterPort exposes Protocol as an enum (text RAW / LPR); the native numeric form is 1 = RAW, 2 = LPR. Both are accepted;
+# a missing, unreadable or any other value gives '' and is never treated as RAW.
+function ConvertTo-DeployPrinterPortProtocol($Value) {
+    if($null -eq $Value){return ''}
+    $text=([string]$Value).Trim()
+    if($text -ceq 'RAW' -or $text -ceq '1'){return 'RAW'}
+    if($text -ceq 'LPR' -or $text -ceq '2'){return 'LPR'}
+    return ''
+}
 function Get-DeployPrinterPortState([string]$PortName,[string]$HostAddress,[int]$Number) {
     $found=@(Get-PrinterPort -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $PortName})
     if(-not $found.Count){return [pscustomobject]@{Exists=$false;Matches=$false;Detail=''}}
     $actualHost=[string]$found[0].PrinterHostAddress
     $actualNumber=0;[void][int]::TryParse([string]$found[0].PortNumber,[ref]$actualNumber)
     # B03 creates RAW ports with SNMP off. Reuse needs a positive reading of both; anything else (LPR, SNMP on, unreadable) is refused.
-    $protocol=[string]$found[0].Protocol
+    $protocolRaw=[string]$found[0].Protocol
+    $protocol=ConvertTo-DeployPrinterPortProtocol $found[0].Protocol
     $snmpValue=$found[0].SNMPEnabled
     $snmpKnown=$snmpValue -is [bool]
     $snmpText=if($snmpKnown){if($snmpValue){'SNMP bật'}else{'SNMP tắt'}}else{'SNMP không đọc được'}
     $same=$actualHost -ieq $HostAddress -and $actualNumber -eq $Number -and $protocol -ceq 'RAW' -and $snmpKnown -and -not $snmpValue
-    [pscustomobject]@{Exists=$true;Matches=[bool]$same;Detail=('địa chỉ '+$(if($actualHost){$actualHost}else{'không đọc được'})+', cổng '+$(if($actualNumber){$actualNumber}else{'không đọc được'})+', giao thức '+$(if($protocol){$protocol}else{'không đọc được'})+', '+$snmpText)}
+    [pscustomobject]@{Exists=$true;Matches=[bool]$same;Detail=('địa chỉ '+$(if($actualHost){$actualHost}else{'không đọc được'})+', cổng '+$(if($actualNumber){$actualNumber}else{'không đọc được'})+', giao thức '+$(if($protocol){$protocol}elseif($protocolRaw){'không xác định ('+$protocolRaw+')'}else{'không đọc được'})+', '+$snmpText)}
 }
 # A log that cannot be written must never stop a port or queue step or its rollback: the failure is collected and reported instead.
 function Write-DeployPrinterLogSafe([string]$LogPath,[string]$Event,$Data,$Warnings) {
