@@ -3,7 +3,7 @@
 ## Bắt đầu
 - Khung thông báo xanh lam là thông tin / đang xử lý; vàng là bước cần kiểm tra tiếp; xanh lá là thao tác đã được xác nhận; đỏ là lỗi. Với UltraViewer, đã reset vẫn cần mở UltraViewer và bấm Kiểm tra ID mới để xác nhận.
 - Giữ nguyên cả thư mục TechMaster-Deploy, mở TechMaster Deploy.exe và chấp nhận yêu cầu quản trị.
-- Menu bên trái chia theo chức năng: Tổng quan; CÀI ĐẶT (Cài đặt, Bản quyền & Biên bản); CẤU HÌNH (Máy in & Thiết bị, Mạng & Chia sẻ, Cấu hình Windows); TRIỂN KHAI (Clone & Triển khai); HỖ TRỢ (Chẩn đoán & Sửa lỗi, Cập nhật, Hướng dẫn & Hỗ trợ). Nút Làm mới đọc lại trạng thái Windows / Office.
+- Menu bên trái chia theo chức năng: Tổng quan; CÀI ĐẶT (Windows & Phần mềm, Bản quyền & Biên bản); CẤU HÌNH (Máy in & Thiết bị, Mạng & Chia sẻ, Cấu hình Windows); TRIỂN KHAI (Clone & Triển khai); HỖ TRỢ (Chẩn đoán & Sửa lỗi, Cập nhật, Hướng dẫn & Hỗ trợ). Nút Làm mới đọc lại trạng thái Windows / Office.
 - Làm lô máy: chuẩn bị máy gốc và Sysprep ở Clone & Triển khai → Trên máy gốc; với từng máy đã clone, dùng Clone & Triển khai → Sau khi clone rồi các mục Cấu hình Windows / Máy in & Thiết bị khi cần.
 
 ## Tổng quan
@@ -11,10 +11,10 @@
 - Đọc lại để cập nhật thông tin; Sao chép thông tin để dán vào phiếu / tin nhắn khi báo giá, bàn giao. Các ô Làm nhanh mở thẳng nhóm chức năng tương ứng.
 - Chạy TechMaster trên máy khác (không cần USB): xem mục Chạy TechMaster trên máy khác.
 
-## Cài đặt
+## Windows & Phần mềm
 - Trang tải Microsoft mở nơi tải ISO chính thức. Chọn ISO để công cụ kiểm tra và mở Windows Setup.
 - Tạo USB Windows mở Media Creation Tool để bạn chọn USB. Dữ liệu trên USB được chọn sẽ bị xoá.
-- Paint trên Microsoft Store: trong tab Cài đặt, bấm để mở trang Paint chính thức rồi chọn Get / Cài đặt trong Store. Nếu Store đã bị gỡ hoặc chặn bởi chính sách, cần khôi phục Store / dùng bản Windows đầy đủ trước; app không tự báo đã cài.
+- Paint trên Microsoft Store: trong tab Windows & Phần mềm, bấm để mở trang Paint chính thức rồi chọn Get / Cài đặt trong Store. Nếu Store đã bị gỡ hoặc chặn bởi chính sách, cần khôi phục Store / dùng bản Windows đầy đủ trước; app không tự báo đã cài.
 - Dọn Windows.old… kiểm tra thư mục trên ổ cài Windows rồi mở Disk Cleanup với quyền quản trị. Chọn Clean up system files / Dọn tệp hệ thống → Previous Windows installation(s); kiểm tra các mục khác như Downloads trước khi xoá. Chỉ dọn sau khi đã giữ dữ liệu cần thiết; xoá sẽ bỏ khả năng quay lại bản Windows cũ. Đóng công cụ để app kiểm tra Windows.old còn hay đã mất. Nếu công cụ không liệt kê bản cài trước, Windows chưa nhận diện thư mục theo mục dọn này.
 - Chọn đúng sản phẩm, ngôn ngữ và 32 / 64-bit. Có thể bỏ trống key để nhập sau trong Word.
 - Tải về kho một lần rồi dùng Cài từ kho cho các máy khác, hoặc chọn Cài trực tiếp khi có mạng.
