@@ -8,15 +8,15 @@
 ## Finding — source verified
 
 - `App/MainWindow.xml` at baseline `7bc31b9` contains no `UniformGrid`, `CardGrid` or Card Grid implementation. It uses existing `WrapPanel` content layouts. Therefore the reported two-column clipping is not present in the current product Main Window source.
-- The two-column implementation exists in the standalone R4 prototype: `_architect/prototype/navigation-r4/Run-Prototype.ps1`, function `Update-CardGridLayout` and `Show-Content`.
+- The two-column implementation exists in the standalone R4 prototype archive: `_architect/prototype/navigation-r4/Navigation-Prototype-R4.zip`, specifically `Run-Prototype.ps1` functions `Update-CardGridLayout` and `Show-Content`.
 - R4 selects two columns with a hard-coded `$available -ge 500` breakpoint, then assigns `$script:cardGrid.Width = $available`. The 539-DIP screenshot therefore selects two columns. Founder screenshots show clipped cards at both 539 DIP and 1,013 DIP.
 - The diagnostics line reports `ContentScroller.ViewportWidth` and the assigned grid width; it does not measure the final arranged right edge of each card. Thus it can display a plausible width while failing to prove that all cards fit. The screenshot is REPORTED runtime evidence; the code path and absence of product Card Grid are SOURCE_VERIFIED. Do not claim a fully proven WPF layout root cause beyond these facts.
 
 ## Scope lock — prototype only
 
 **Allowlist:**
-1. `_architect/prototype/navigation-r4/Run-Prototype.ps1`
-2. `_architect/prototype/navigation-r4/README.md`
+1. `_architect/prototype/navigation-r4/Navigation-Prototype-R4.zip` — standalone prototype source/artifact; Lead may replace it with the corrected R4 archive.
+2. `_architect/prototype/navigation-r4/README.md` — prototype runbook and evidence status.
 
 **Explicitly excluded:**
 - All product files, including `App/MainWindow.xml`, `App/Wpf.Runtime.ps1`, `App/Test-Wpf.ps1`, `App/Test-DesignRules.ps1` and `update-source.json`.
@@ -46,4 +46,4 @@ R4 remains a standalone navigation/overflow prototype. Its 8-item Diagnostics gr
 - Stop if the correction requires any path outside the two-file allowlist, shared runtime changes, or product integration. Ask Founder for a separate feature brief instead.
 - Do not describe this item as a product defect or a product Card Grid feature.
 
-**Lead handoff:** If Founder approves, correct the prototype's width measurement, breakpoint and diagnostics only within this isolated folder. Report exact source SHA and Windows runtime evidence. No product integration is authorized.
+**Lead handoff:** If Founder approves, correct the prototype's width measurement, breakpoint and diagnostics only within this isolated folder. Report exact artifact SHA and Windows runtime evidence. No product integration is authorized.
