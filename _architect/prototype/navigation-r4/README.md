@@ -64,4 +64,11 @@ Limits:
 
 - The 539 to 1,013 DIP cases resize the window content, not the window; at 1,013 DIP the content is wider than the window, so they prove geometry, not on-screen appearance. The harness screenshots are distorted and are not evidence.
 - No real-window screenshot at 150% DPI or at 1,013 DIP.
-- `More`, tab mouse-wheel scrolling and the mock task buttons have no recorded result.
+
+Founder manual checks on the same script at 100% DPI (555-DIP viewport):
+
+- `More` appears when tabs overflow; choosing the overflowed item selects that tab, scrolls it into view and updates the content. Screenshot, REPORTED.
+- A mock task button shows the "not connected" dialog only. Screenshot, REPORTED.
+- Horizontal mouse-wheel scrolling on the tab strip works. Founder report, REPORTED.
+
+Backlog (existing R4 behavior, not changed here): the `More` dropdown has no visible label.
