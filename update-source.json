@@ -290,8 +290,8 @@
                   {
                       "path":  "App/MainWindow.xml",
                       "mode":  "100644",
-                      "size":  49902,
-                      "sha":  "e3dd278d61d6e7d5001bc7885e7c0f432f1e4ae7"
+                      "size":  49952,
+                      "sha":  "7381735afff6d213bc254a625a59b411d4e7fe67"
                   },
                   {
                       "path":  "App/Network.Launch.ps1",
@@ -362,8 +362,8 @@
                   {
                       "path":  "App/QuickGuide.md",
                       "mode":  "100644",
-                      "size":  28022,
-                      "sha":  "94ac59e946cde80570f4431b75130886ac45b798"
+                      "size":  28055,
+                      "sha":  "aae63486d27119388f6a82411b5c3f90aaa57ae4"
                   },
                   {
                       "path":  "App/Repair-Update.ps1",
