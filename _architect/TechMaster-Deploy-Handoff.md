@@ -5,16 +5,17 @@
 
 ## Current state
 
-- **main:** 4d052aec9b7a7a0f4c6a4cc9f5bcc15fa2fcc6a7; version 2.2.33.0. Governance PR #60 is merged.
-- **Open PRs:** #59 B03 IP Printer Setup (HIGH, Draft); mock/CI evidence only. Windows 11 VM and real IP-printer validation remain outstanding with Founder. #61 Main Window menu audit và IA Phase 1 (documentation only): Founder duyệt merge ngày 07/12/2026; sau khi merge chỉ còn #59 mở.
-- **Closed:** Issue #56 B01 timing-test stability follow-up is completed; it is not NEXT.
-- **Founder-prioritized work:** Tái cấu trúc cửa sổ chính. PR #61 ghi nhận kiểm kê nguồn và định hướng IA Phase 1; chỉ thay đổi tài liệu, không sửa XAML hoặc hành vi sản phẩm.
-- **Founder decision on PR #61:** Chấp nhận định hướng IA; UltraViewer Diagnostic thuộc Chẩn đoán & Sửa lỗi, UltraViewer Reset thuộc Clone & Triển khai. Founder đã phê duyệt Phase 2 — Prototype (Issue #62) ngày 07/12/2026.
+- **main before B03 merge:** `4d052aec9b7a7a0f4c6a4cc9f5bcc15fa2fcc6a7`; version `2.2.33.0`. Governance PR #60 and IA documentation PR #61 are merged.
+- **Open work:** PR #59 B03 IP Printer Setup (HIGH), Founder accepted and authorized merge on 07/12/2026; merge is being completed with this handoff update.
+- **B03 scope (AC01–AC09):** create Standard TCP/IP RAW port + printer queue using a driver already registered in Print Spooler; no driver install/staging (B05), LAN scan, SMB/RPC, Registry/Firewall or Worker Runspace changes. Preflight before mutation, read-back from Spooler, rollback only resources created by this invocation and only when safe.
+- **B03 review:** Round 1 addressed F01/F02/F03. Founder authorized one narrow Round 3 for Protocol F01; normalization accepts RAW/1 and LPR/2, rejects unknown/unreadable values; SNMP must be readable and disabled. No further review rounds.
+- **B03 evidence on exact head `b70afccef0107eeca5a9ebf664ce3d6f0f8826ef`:** Windows WPF validation run `47734128435` PASS; Founder-run Windows PowerShell 5.1 transcript on KY-THUAT: PrinterConnect 305, WPF 55, Encoding 150/150 PASS; real printer `192.168.1.201`: reused matching RAW/SNMP-off port, created and read back temporary queue, physically printed test page (Founder confirmed), rerun was idempotent, original queue preserved and temporary queue cleaned up. Transcript: `_verification-output/B03-real-printer/real-printer-20261207-100427.txt`.
+- **Known separate backlog (not a B03 blocker):** on one technical PC, `Remove-PrinterPort -Name` without `-ComputerName` returned error 1801; B03 safe-stops and preserves the port rather than force-deleting. Track separately; no scope expansion.
 
 ## NEXT
 
-- Architect review prototype Issue #62 (nhánh `claude/menu-ia-phase2-prototype-62`, commit `64a708a`, chưa mở PR); Founder quyết định nghiệm thu.
-- Preserve B03's outstanding Windows VM/real-printer validation and existing PR scope; do not merge without separate Founder approval.
+- Architect review the Phase 2 — Prototype for main-window IA, Issue #62, branch `claude/menu-ia-phase2-prototype-62`, reported commit `64a708a`; inspect current GitHub state before review. Founder decides acceptance.
+- Record the B03 merge commit SHA in the next relevant work-PR handoff update; do not create a standalone reconciliation PR.
 
 ## Boundaries
 
