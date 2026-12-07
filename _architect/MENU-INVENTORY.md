@@ -77,11 +77,12 @@ Action IDs below are exact XAML x:Name values. Descriptions summarize visible UI
 ### Clone hàng loạt — tabClone
 - Preflight và Sysprep; mở Reinstall; xử lý trùng danh tính máy sau khi clone; đặt lại UltraViewer ID; kiểm tra Desktop và lối tắt chụp ảnh màn hình.
 - UltraViewer Reset tiếp tục thuộc nhóm Clone & Triển khai; UltraViewer Diagnostic được Founder quyết định chuyển sang nhóm Chẩn đoán & Sửa lỗi.
-- IDs: btnSysprepCheck, btnSysprep, btnReinstall, btnCloneHelp, btnCloneFix, btnUltraReset, btnDesktopPreflight.
+- IDs tại baseline nguồn: btnSysprepCheck, btnSysprep, btnReinstall, btnCloneHelp, btnCloneFix, btnUltraReset, btnUltraDiagnostic, btnDesktopPreflight.
 
 ### Chẩn đoán & sửa lỗi — tabDiagnostics
-- Fix Driver launcher và hướng dẫn; chẩn đoán ứng dụng/antivirus; các thao tác sửa lỗi; kết quả chẩn đoán gần nhất; UltraViewer Diagnostic.
-- IDs: btnDriverFix, btnDriverGuide, btnAvDiagnostic, btnAvRepair, btnAvLastResult, btnUltraDiagnostic.
+- Fix Driver launcher và hướng dẫn; chẩn đoán ứng dụng/antivirus; các thao tác sửa lỗi; kết quả chẩn đoán gần nhất.
+- Theo IA đích đã được Founder xác nhận, UltraViewer Diagnostic (ID: btnUltraDiagnostic, hiện còn nằm trong tabClone ở baseline nguồn) sẽ được chuyển vào nhóm Chẩn đoán & Sửa lỗi ở giai đoạn giao diện được phê duyệt.
+- IDs tại baseline nguồn: btnDriverFix, btnDriverGuide, btnAvDiagnostic, btnAvRepair, btnAvLastResult.
 
 ### Cập nhật — tabUpdate
 - Check/install update; install from local file; update history; rollback to previous version; change log.
@@ -102,7 +103,7 @@ Action IDs below are exact XAML x:Name values. Descriptions summarize visible UI
 | TechMaster LAN launch appears on Home and LAN | btnOverviewNetworkRun, btnNetworkRun | One canonical workflow under Mạng & Chia sẻ; Home may retain shortcut |
 | Update appears in header, Home and Update page | headerUpdate, goUpdate, checkUpdate | One canonical Update page; header action can remain global |
 | Fix Driver is general-purpose | btnDriverFix under Diagnostics | Keep under Chẩn đoán & Sửa lỗi, not printer-only |
-| UltraViewer Diagnostic hiện có ID trong trang Clone ở baseline nguồn | btnUltraDiagnostic | Theo quyết định Founder tại PR #61, vị trí IA đích là Chẩn đoán & Sửa lỗi; UltraViewer Reset vẫn ở Clone & Triển khai |
+| UltraViewer Diagnostic hiện nằm trong tabClone ở baseline nguồn | btnUltraDiagnostic | Giữ nguyên sự thật của kiểm kê nguồn; theo quyết định Founder tại PR #61, vị trí IA đích là Chẩn đoán & Sửa lỗi. UltraViewer Reset vẫn ở Clone & Triển khai |
 | Date/number formatting exists | btnFormat | No evidence of a full Date & Time/time-zone manager |
 | Shared-folder/SMB connection exists | btnLanConnect | No evidence of a NAS-specific connector |
 | Printer cleanup exists | btnPrinterCleanup | Do not label as general device cleanup |
