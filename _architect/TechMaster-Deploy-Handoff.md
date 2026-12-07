@@ -13,8 +13,7 @@
 
 ## NEXT
 
-- Architect hoàn tất cập nhật và tự kiểm tra ba tài liệu trong PR #61 theo quyết định Founder; giữ nguyên phạm vi tài liệu.
-- Chờ Founder xem lại bản cập nhật và quyết định riêng việc có mở Phase 2 — Prototype hay không.
+- Founder xem lại ba tài liệu đã cập nhật trong PR #61 và quyết định riêng việc có mở Phase 2 — Prototype hay không.
 - Preserve B03's outstanding Windows VM/real-printer validation and existing PR scope; do not merge without separate Founder approval.
 
 ## Boundaries
