@@ -28,8 +28,8 @@ Selected direction: **C — grouped sidebar + task-oriented landing pages + quic
 | **3. Máy in & Thiết bị** | Add IP printer, shared printer connection, default printer/A4, disconnected printer cleanup; LAN cross-link | Keep printer-specific tasks here; do not absorb general Fix Driver |
 | **4. Mạng & Chia sẻ** | Share accounts, folder sharing, shared-folder connection, LAN discovery, TechMaster LAN launch | Organize by Máy chia sẻ / Máy người dùng / Chạy TechMaster qua mạng |
 | **5. Cấu hình Windows** | Date/number format, keyboard/EVKey, context menu, default browser/PDF | Preserve current actions; do not imply a full date/time-zone manager |
-| **6. Chẩn đoán & Sửa lỗi** | Fix Driver, antivirus/application diagnosis and repair, latest result; UltraViewer diagnosis is a candidate move from Clone | Group general diagnosis tools; confirm UltraViewer diagnosis placement with Founder |
-| **7. Clone & Triển khai** | Sysprep preflight/preparation, Reinstall, duplicate identity handling, UltraViewer reset, Desktop/screenshot preflight | Organize by Trên máy gốc / Sau khi clone; consider moving only UltraViewer diagnosis to group 6 |
+| **6. Chẩn đoán & Sửa lỗi** | Fix Driver, antivirus/application diagnosis and repair, latest result, UltraViewer Diagnostic | Đặt UltraViewer Diagnostic tại đây vì đây là chức năng kiểm tra/chẩn đoán; không đưa UltraViewer Reset sang nhóm này |
+| **7. Clone & Triển khai** | Sysprep preflight/preparation, Reinstall, duplicate identity handling, UltraViewer Reset, Desktop/screenshot preflight | Organize by Trên máy gốc / Sau khi clone; giữ thao tác UltraViewer Reset tại nhóm này |
 
 ### Capabilities not verified in inspected source
 
@@ -106,8 +106,8 @@ These were requested in the broader UX proposal but are not present in inspected
 - [x] Missing/unverified capabilities identified rather than invented.
 - [x] Existing navigation wiring contract documented.
 - [x] DESIGN.md visual/layout rules frozen.
-- [ ] Founder accepts IA and confirms UltraViewer diagnosis placement.
-- [ ] Founder separately authorizes Phase 2 Prototype.
+- [x] Founder xác nhận định hướng IA và quyết định đặt UltraViewer Diagnostic trong nhóm Chẩn đoán & Sửa lỗi.
+- [ ] Founder phê duyệt riêng Phase 2 — Prototype.
 
 ## 10. Recommendation
 
