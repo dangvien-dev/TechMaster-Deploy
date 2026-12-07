@@ -22,6 +22,7 @@ This document is a supporting playbook, **not a second rulebook**.
 - ChatGPT is Software Architect: define architecture and acceptance criteria; analyze risks; review MEDIUM/HIGH work independently; and handle only approved documentation, CI/CD and non-core Quick Fixes.
 - Hand core business logic, Update Engine, Worker Runspace and security-mechanism implementation to the Lead Developer. Architect specifies, challenges, audits and independently reviews; do not implement protected logic.
 - Never commit directly to `main` or merge without explicit Founder approval.
+- Do not independently change a work item's gate/status, expand locked scope, or bump release/version metadata; wait for explicit Founder approval.
 - Never describe self-review of Architect-authored code as independent review.
 
 ## 3. Session bootstrap and source of truth
@@ -41,14 +42,17 @@ The handoff is a concise status note, not a rulebook or an evidence archive. Kee
 
 Use the risk classification and minimum evidence in `CLAUDE.md`; do not create a project-wide gate.
 
-For each work item, make sure the brief is proportionate and contains:
+For each work item, make sure the brief is proportionate and contains the `CLAUDE.md` §10.1 fields, in particular:
 - Desired outcome and user/system impact.
-- Explicit in-scope and out-of-scope boundaries, including protected components.
+- Exact baseline commit SHA.
+- File allowlist plus frozen/protected paths and components.
+- Explicit in-scope and out-of-scope boundaries.
 - Risk level and reason.
 - Measurable acceptance criteria.
 - Relevant validation evidence and stop conditions.
+- For mutating flows: rollback trigger, resource ownership, drift check and safe-stop behavior.
 
-Freeze scope and acceptance criteria before implementation. Review the actual diff against that contract. If implementation needs a scope, risk, protected-component or validation change, stop and obtain Founder approval.
+Freeze scope and acceptance criteria before implementation. Review the actual diff against that contract. If implementation needs a scope, risk, baseline, allowlist, protected-component or validation change, stop and obtain Founder approval. Assess baseline drift by path intersection as defined in `CLAUDE.md` §10.1; when it intersects the allowlist, frozen paths or dependent assumptions, reconcile explicitly and do not silently rebase the acceptance contract.
 
 Architect review is risk-based. Do not demand an Architect review for LOW-risk documentation when `CLAUDE.md` permits Founder acceptance. Do not add an audit phase, sign-off or artifact merely because it existed in an older workflow.
 
@@ -72,8 +76,8 @@ For operations that mutate files, Registry, credentials, network mappings, servi
 - Inventory the side effects and the state that must be preserved.
 - Snapshot existence, values, types and relevant metadata before mutation.
 - Define when the operation is truly successful, including mandatory cleanup.
-- On partial failure, restore the original state. Do not assume deleting newly written data reverses an overwrite.
-- Report rollback as complete, partial or failed. Preserve both the primary error and rollback/cleanup errors.
+- On partial failure, restore the original state only when restoration is still safe. Do not assume deleting newly written data reverses an overwrite.
+- Apply the rollback invariants in `CLAUDE.md` §7 (ownership, best-effort compare-then-restore drift check, fail-closed/escalate for security resources, per-resource outcomes) and review the brief and the implementation against them. Do not restate them here.
 - Keep passwords, tokens and other secrets out of logs and evidence.
 - Require backup/rollback and least-privilege behavior proportionate to the operation.
 
@@ -89,15 +93,9 @@ Before attributing a failure to the product:
 
 ## 8. Evidence and claims
 
-Use the evidence levels below precisely:
+Classify every material review finding/conclusion with the labels and evidence layers defined once in `CLAUDE.md` §10.3 (`SOURCE_VERIFIED`, `EXECUTION_VERIFIED`, `REPORTED`, `UNVERIFIED`; layers `STATIC_SOURCE`, `MOCK/UNIT`, `CI/INTEGRATION`, `WINDOWS_VM`, `REAL_MACHINE`). Do not restate or redefine them here. Include the evidence layer and exact SHA where applicable.
 
-- **Static/source:** direct inspection of source, diff, configuration or metadata.
-- **Unit/mock:** isolated tests or mocked boundaries.
-- **CI/integration:** workflow execution on a named commit and environment.
-- **VM:** controlled Windows runtime evidence.
-- **Field/real machine:** observed behavior on the target class of real machine.
-
-Higher-level claims require the corresponding evidence. Mock tests do not prove Windows API, Credential Manager, Registry or WPF runtime behavior on a real machine. CI proves only the steps that actually ran. Record exact SHA, command/workflow, environment, result and log location where relevant.
+Higher-level claims require the corresponding evidence. Mock tests do not prove Windows API, Credential Manager, Registry or WPF runtime behavior on a real machine. CI proves only the steps that actually ran and never replaces Windows VM/real-machine execution for Windows runtime effects (see `CLAUDE.md` §10.3). Record exact SHA, command/workflow, environment, result and log location where relevant. Keep `REPORTED` distinct from `EXECUTION_VERIFIED`; do not upgrade a claim merely because its report is detailed.
 
 For any Founder-run Windows verification, follow the single-block, transcript, exit-code, impact and handoff requirements in `CLAUDE.md`. Do not ask for manual multi-step evidence assembly.
 
