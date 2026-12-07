@@ -32,7 +32,7 @@ Current behavior:
 - Two columns only when `ContentScroller.ActualWidth - VerticalScrollBarWidth >= 2 * (320 + 12)` = 664 DIP (320 DIP minimum card, 12 DIP card margin). With the vertical scrollbar visible this equals the viewport width.
 - Diagnostics are measured after layout: viewport, arranged grid width, scale, columns, maximum card right edge, `OK` / `TRÀN`.
 
-Suspected cause of the clipping: `ViewportWidth` was read before the vertical scrollbar appeared, leaving a stale fixed width. This is source analysis, not yet confirmed at runtime.
+Confirmed cause: the `SizeChanged` handler read `ViewportWidth` one resize step late, so the fixed grid `Width` kept the previous viewport (for example grid 878 DIP in a 539-DIP viewport). Clipping did not reproduce on group navigation alone.
 
 This issue belongs to the prototype only. No product feature is approved.
 
@@ -47,4 +47,21 @@ This issue belongs to the prototype only. No product feature is approved.
 
 ## Evidence status
 
-Founder screenshots are REPORTED runtime evidence. The correction is SOURCE_VERIFIED only. Windows runtime behavior remains unverified until Founder supplies a run on the exact source revision.
+Founder-run on a real machine, Windows PowerShell 5.1.26100.4768, script source from `19dbca75b6e0fde4aa9fb9e3b75d145a2baca6d7`. This revision changes only this README.
+
+EXECUTION_VERIFIED (REAL_MACHINE), logs in `_verification-output/PR66-cardgrid/`:
+
+| Run | DPI | `9c7958b` | `19dbca7` |
+|---|---|---|---|
+| `run-20261207-213243.log` | 150% | 4 FAIL | 0 FAIL |
+| `run-20261207-213609.log` | 100% | 4 FAIL | 0 FAIL |
+
+Covered: viewport 539, 662, 666 and 1,013 DIP, live resize both ways, card right edges, group navigation and per-group tab memory.
+
+Founder screenshots of the real window at 100%: 538 DIP / 1 column and 772 DIP / 2 columns, no clipping.
+
+Limits:
+
+- The 539 to 1,013 DIP cases resize the window content, not the window; at 1,013 DIP the content is wider than the window, so they prove geometry, not on-screen appearance. The harness screenshots are distorted and are not evidence.
+- No real-window screenshot at 150% DPI or at 1,013 DIP.
+- `More`, tab mouse-wheel scrolling and the mock task buttons have no recorded result.
