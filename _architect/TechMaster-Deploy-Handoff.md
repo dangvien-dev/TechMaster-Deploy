@@ -5,19 +5,20 @@
 
 ## Current state
 
-- **main:** `d5a8260` (merge của PR #59 B03); version `2.2.33.0`. PR #60 và #61 đã merge.
-- **Open PRs:** chỉ #63 Phase 2 Prototype (Issue #62, LOW, Draft).
-- **B03 (đã merge):** AC01–AC09; Founder nghiệm thu. Evidence trên `b70afcc`: CI run `47734128435` PASS; Founder-run KY-THUAT và máy in thật `192.168.1.201` PASS (`_verification-output/B03-real-printer/real-printer-20261207-100427.txt`).
-- **Backlog riêng (không chặn B03):** trên một máy kỹ thuật, `Remove-PrinterPort -Name` thiếu `-ComputerName` trả lỗi 1801; B03 safe-stop và giữ port.
-- **Phase 2:** Architect review 2/2 (comment 7470195772) chưa đạt; Founder chỉ thị khắc phục hẹp F01/F02 (comment 7470586519), không mở R3. Allowlist 2 file. Prototype cuối tại `d923ed0`.
-- **Evidence F01/F02 tại `62651e2` (cùng prototype):**
-  - EXECUTION_VERIFIED (REAL_MACHINE, Founder-run, KY-THUAT, PS 5.1.26100.9818): 150% (`20261207-102202`) và 100% (`20261207-102308`) exit 0; XAML load OK; 57 ảnh mỗi lượt gồm 820×460; 46 lượt kiểm dấu chưa nối; `Test-DesignRules.ps1` 2432 assertion PASS trên bản sao tạm.
-  - CI trên exact head: xem PR #63. CI không kiểm tra `_architect/prototype/`.
-  - Giới hạn: `RadioButton` không thuộc F01 nên chưa có dấu riêng; viền đứt ô tìm kiếm trên nền tối khó thấy hơn (có nhãn "chưa nối").
+- **main:** `26c814f` (merge PR #63, Phase 2 Prototype); version `2.2.33.0`. CI baseline run #375 PASS.
+- **Open PRs:** chỉ #65, Phase 3 (Issue #64, MEDIUM, Draft). Allowlist 5 file theo Founder amendment A* trong Issue #64.
+- **Phase 3:** đã triển khai IA phương án C trong `App/MainWindow.xml`, `App/QuickGuide.md`, `-Section` của `btnCloneHelp`.
+- **Evidence tại `ee4f55b`:**
+  - CI run #376 (`47745575911`): FAIL đúng một bước `Build-UpdateIndex.ps1 -Check` (index chưa tái sinh); các bước trước đó PASS, gồm `Test-Wpf`, `Test-Info`, `Test-InfoEntryPoints`, `Test-DesignRules`, `Test-LogoPreview`.
+  - STATIC_SOURCE: 70 `Bind-Click` giữ nguyên; `x:Name` chỉ bỏ `tabWindows`, thêm `tabSupport`.
+- **Chưa xong:** `update-source.json` (cloud không có PowerShell; Founder tái sinh trên Windows PowerShell 5.1); AC06 (100% / 150%, 820×460) và AC08 (Windows VM) chưa kiểm chứng.
+- **Backlog:** tên menu cũ còn trong `PrinterConnect.Core.ps1`, `PrinterConnectWindow.xml`, `Overview.UI.ps1` (ngoài allowlist). Riêng B03: `Remove-PrinterPort -Name` thiếu `-ComputerName` trả lỗi 1801 trên một máy kỹ thuật.
 
 ## NEXT
 
-- Founder đính kèm 2 `.zip` vào PR #63 và quyết định nghiệm thu / thu hẹp / dừng; merge cần phê duyệt riêng.
+1. Founder chạy block tái sinh `update-source.json`; xác nhận CI PASS trên head mới.
+2. Kiểm tra AC06 / AC08 trên Windows VM.
+3. Architect review (tối đa 2 vòng). Merge cần Founder phê duyệt riêng.
 
 ## Boundaries
 
