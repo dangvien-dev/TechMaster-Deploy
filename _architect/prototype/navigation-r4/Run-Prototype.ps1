@@ -16,7 +16,7 @@ Add-Type -AssemblyName PresentationFramework,PresentationCore,WindowsBase
 <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="205"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <Border Grid.Column="0" Background="#142B46" Padding="12"><DockPanel><TextBlock DockPanel.Dock="Top" Text="DANH MỤC" Foreground="#7F9AB8" FontSize="11" FontWeight="SemiBold" Margin="8,8,0,12"/><StackPanel x:Name="SideNav"/></DockPanel></Border>
 <Grid Grid.Column="1" Margin="22,18,22,18"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-<StackPanel Grid.Row="0" Margin="0,0,0,12"><TextBlock x:Name="PageTitle" Text="Máy in &amp; Thiết bị" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Tab ngang theo nhóm; trạng thái được giữ trong phiên." Foreground="#526880" Margin="0,5,0,0"/><TextBlock x:Name="LayoutDiagnostics" Text="Layout diagnostics: đang đo..." Foreground="#71839A" FontSize="10" Margin="0,4,0,0"/></StackPanel>
+<StackPanel Grid.Row="0" Margin="0,0,0,12"><TextBlock x:Name="PageTitle" Text="Máy in &amp; Thiết bị" FontSize="24" FontWeight="SemiBold"/><TextBlock Text="Tab ngang theo nhóm; trạng thái được giữ trong phiên." Foreground="#526880" Margin="0,5,0,0"/><TextBlock x:Name="LayoutDiagnostics" Text="Layout diagnostics: đang đo..." Foreground="#71839A" FontSize="10" Margin="0,4,0,0" TextWrapping="Wrap"/></StackPanel>
 <DockPanel Grid.Row="1" x:Name="TabArea" Margin="0,0,0,14"><ComboBox x:Name="MoreMenu" DockPanel.Dock="Right" Width="116" Height="38" Margin="8,0,0,0" VerticalContentAlignment="Center" ToolTip="Chuyển nhanh tới tác vụ"/><ScrollViewer x:Name="TabScroller" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" CanContentScroll="False" PanningMode="HorizontalOnly"><StackPanel x:Name="TabButtons" Orientation="Horizontal"/></ScrollViewer></DockPanel>
 <Border Grid.Row="2"><ScrollViewer x:Name="ContentScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="ContentHost"/></ScrollViewer></Border>
 </Grid></Grid></Grid></Window>
@@ -34,23 +34,27 @@ $groups=[ordered]@{
 $script:activeGroup='Máy in & Thiết bị';$script:activeTab=$null;$script:lastTabByGroup=@{}
 function New-Text([string]$s,[double]$size=14,[string]$color='#10223F',[bool]$bold=$false){$t=New-Object Windows.Controls.TextBlock;$t.Text=$s;$t.FontSize=$size;$t.Foreground=$color;$t.TextWrapping='Wrap';if($bold){$t.FontWeight='SemiBold'};return $t}
 function New-Card([string]$title,[string]$desc){$b=New-Object Windows.Controls.Border;$b.Style=$window.Resources['CardBorder'];$b.MinWidth=0;$p=New-Object Windows.Controls.StackPanel;[void]$p.Children.Add((New-Text $title 16 '#10223F' $true));$d=New-Text $desc 12 '#526880';$d.Margin='0,5,0,10';[void]$p.Children.Add($d);$a=New-Object Windows.Controls.Button;$a.Content='Mở tác vụ';$a.Style=$window.Resources['BaseButton'];$a.HorizontalAlignment='Left';$a.Tag=$title;$a.Add_Click({param($sender,$eventArgs);[System.Windows.MessageBox]::Show("Prototype: '$($sender.Tag)' chưa kết nối chức năng thật.","TechMaster Deploy")|Out-Null});[void]$p.Children.Add($a);$b.Child=$p;return $b}
+$script:minCardWidth=320;$script:cardGap=12
+function Write-LayoutDiagnostics {
+ $source=[Windows.PresentationSource]::FromVisual($window)
+ $scale=if($source){[Math]::Round($source.CompositionTarget.TransformToDevice.M11,2)}else{1.0}
+ $viewport=$contentScroller.ViewportWidth
+ if(!$script:cardGrid){$layoutDiagnostics.Text=("Layout: viewport {0:N0} DIP | scale {1}x | columns —" -f $viewport,$scale);return}
+ $right=0.0
+ foreach($card in $script:cardGrid.Children){$edge=$card.TranslatePoint([Windows.Point]::new($card.ActualWidth,0),$contentScroller).X;if($edge -gt $right){$right=$edge}}
+ $fit=if($right -le $viewport+1){'OK'}else{'TRÀN'}
+ $layoutDiagnostics.Text=("Layout: viewport {0:N0} DIP | grid {1:N0} DIP | scale {2}x | columns {3} | mép phải {4:N0} DIP | {5}" -f $viewport,$script:cardGrid.ActualWidth,$scale,$script:cardGrid.Columns,$right,$fit)
+}
 function Update-CardGridLayout {
- if($script:cardGrid -and $contentScroller.ViewportWidth -gt 0){
-  $available=[Math]::Max(260,$contentScroller.ViewportWidth)
-  # 500 DIP supports two columns on the Founder-provided scaled screenshot.
-  $columns=if($available -ge 500){2}else{1}
-  $script:cardGrid.Columns=$columns
-  $script:cardGrid.Width=$available
-  $script:cardGrid.InvalidateMeasure()
-  $script:cardGrid.InvalidateArrange()
-  $dpi=$window.PresentationSource.CompositionTarget.TransformToDevice
-  $scale=if($dpi){[Math]::Round($dpi.M11,2)}else{1.0}
-  $layoutDiagnostics.Text=("Layout: viewport {0:N0} DIP | grid {1:N0} DIP | scale {2}x | columns {3}" -f $available,$script:cardGrid.Width,$scale,$columns)
- } else {
-  $dpi=$window.PresentationSource.CompositionTarget.TransformToDevice
-  $scale=if($dpi){[Math]::Round($dpi.M11,2)}else{1.0}
-  $layoutDiagnostics.Text=("Layout: viewport {0:N0} DIP | scale {1}x | columns —" -f $contentScroller.ViewportWidth,$scale)
+ if($script:cardGrid -and $contentScroller.ActualWidth -gt 0){
+  # ScrollViewer width does not depend on its content; ViewportWidth can lag one layout pass behind.
+  # The grid has no fixed Width, so it always stretches to the current viewport.
+  $usable=$contentScroller.ActualWidth-[Windows.SystemParameters]::VerticalScrollBarWidth
+  $columns=if($usable -ge 2*($script:minCardWidth+$script:cardGap)){2}else{1}
+  if($script:cardGrid.Columns -ne $columns){$script:cardGrid.Columns=$columns}
  }
+ # Background priority runs after layout, so the diagnostics measure what is on screen.
+ $window.Dispatcher.BeginInvoke([action]{Write-LayoutDiagnostics},[Windows.Threading.DispatcherPriority]::Background)|Out-Null
 }
 function Update-OverflowMenu {
  if($script:activeGroup -notin @('Máy in & Thiết bị','Mạng & Chia sẻ','Cấu hình Windows')){return}
@@ -94,6 +98,7 @@ $tabScroller.Add_PreviewMouseWheel({param($sender,$eventArgs);if($eventArgs.Delt
 $tabScroller.Add_SizeChanged({param($sender,$eventArgs);Update-OverflowMenu})
 $tabArea.Add_SizeChanged({param($sender,$eventArgs);Update-OverflowMenu})
 $contentScroller.Add_SizeChanged({param($sender,$eventArgs);Update-CardGridLayout})
+$contentScroller.Add_ScrollChanged({param($sender,$eventArgs);Update-CardGridLayout})
 $window.Add_SizeChanged({param($sender,$eventArgs);Update-OverflowMenu;Update-CardGridLayout})
 Select-Group $script:activeGroup
 $window.Add_ContentRendered({Update-CardGridLayout;Update-OverflowMenu})

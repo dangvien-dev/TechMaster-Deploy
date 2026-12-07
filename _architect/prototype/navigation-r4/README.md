@@ -22,13 +22,19 @@ No Administrator required. No modules, network access, Registry writes or system
 - Diagnostics group has eight mock tasks rendered in a Card Grid.
 - Overview and Update groups have no tab strip.
 
-## R4 issue — recorded for correction
+## R4 Card Grid correction
 
-R4 currently chooses two columns whenever the reported content width is at least 500 DIP. At 539 DIP it therefore chooses two columns. Founder screenshots show card clipping at both 539 DIP and 1,013 DIP.
+Previous behavior (revision `9c7958b`): two columns from a hard-coded 500-DIP breakpoint, a fixed grid `Width` copied from `ViewportWidth`, and diagnostics that echoed that assigned width. Founder screenshots reported clipping at 539 DIP and 1,013 DIP.
 
-The diagnostic line reports viewport width and assigned grid width; it does not verify the final arranged right edge of each card. A displayed width is not proof that all cards fit.
+Current behavior:
 
-This issue belongs to the prototype implementation only. Product `App/MainWindow.xml` at baseline `7bc31b999bb8cc7df000487438cf1ce0315a4585` has no Card Grid / UniformGrid implementation. No product feature is approved.
+- The grid has no fixed `Width`; it stretches to the viewport.
+- Two columns only when `ContentScroller.ActualWidth - VerticalScrollBarWidth >= 2 * (320 + 12)` = 664 DIP (320 DIP minimum card, 12 DIP card margin). With the vertical scrollbar visible this equals the viewport width.
+- Diagnostics are measured after layout: viewport, arranged grid width, scale, columns, maximum card right edge, `OK` / `TRÀN`.
+
+Suspected cause of the clipping: `ViewportWidth` was read before the vertical scrollbar appeared, leaving a stale fixed width. This is source analysis, not yet confirmed at runtime.
+
+This issue belongs to the prototype only. No product feature is approved.
 
 ## Manual validation after correction
 
@@ -41,4 +47,4 @@ This issue belongs to the prototype implementation only. Product `App/MainWindow
 
 ## Evidence status
 
-Founder screenshots are REPORTED runtime evidence. Source inspection confirms the 500-DIP breakpoint and diagnostics limitation. Windows runtime behavior after correction remains unverified until Founder supplies a new run on the exact source revision.
+Founder screenshots are REPORTED runtime evidence. The correction is SOURCE_VERIFIED only. Windows runtime behavior remains unverified until Founder supplies a run on the exact source revision.
