@@ -115,7 +115,7 @@ Bind-Click 'headerUpdate' { if($script:updateProcess){Show-DeployUpdater}else{Se
 Bind-Click 'btnSysprepCheck' { Start-Tool (Join-Path $DirClone 'Fix-SysprepErrors.bat') 'Kiểm tra lỗi Sysprep' }
 Bind-Click 'btnSysprep' { if (Confirm-Box "Chuẩn bị máy gốc và chạy Sysprep?`nCuối quy trình máy sẽ tự tắt; clone ổ trước khi bật lại." 'Sysprep') { Start-Tool (Join-Path $DirClone 'Run-Sysprep.bat') 'Chuẩn bị + Sysprep' } }
 Bind-Click 'btnReinstall' { Open-DeployFolder (Join-Path $DirClone 'Reinstall') }
-Bind-Click 'btnCloneHelp' { Show-DeployQuickGuide $Root $form -Section 'Clone hàng loạt' }
+Bind-Click 'btnCloneHelp' { Show-DeployQuickGuide $Root $form -Section 'Clone & Triển khai' }
 Bind-Click 'btnCloneFix' { Start-Tool (Join-Path $DirClone 'Fix-CloneDuplicate.bat') 'Xử lý trùng lặp' }
 Bind-Click 'btnFormat' { Start-Tool (Join-Path $DirClone 'Fix-DinhDang.bat') 'Chỉnh ngày / số' }
 Bind-Click 'btnDefaults' {Show-DeployDefaults $form 'Printer'}

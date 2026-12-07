@@ -290,8 +290,8 @@
                   {
                       "path":  "App/MainWindow.xml",
                       "mode":  "100644",
-                      "size":  48332,
-                      "sha":  "e56879a6d44dfb0462e119f7687e78d399cf8461"
+                      "size":  49952,
+                      "sha":  "7381735afff6d213bc254a625a59b411d4e7fe67"
                   },
                   {
                       "path":  "App/Network.Launch.ps1",
@@ -362,8 +362,8 @@
                   {
                       "path":  "App/QuickGuide.md",
                       "mode":  "100644",
-                      "size":  27600,
-                      "sha":  "6deeb34ffed10fc65f358bcfcbdf68e5dcccc7e2"
+                      "size":  28055,
+                      "sha":  "aae63486d27119388f6a82411b5c3f90aaa57ae4"
                   },
                   {
                       "path":  "App/Repair-Update.ps1",
@@ -410,8 +410,8 @@
                   {
                       "path":  "App/TechMaster-Deploy.ps1",
                       "mode":  "100644",
-                      "size":  31511,
-                      "sha":  "d7cc22535b0db6a0e9c6fa8bbe03b551ea70dab2"
+                      "size":  31513,
+                      "sha":  "a1a53d985069c3f36cd1693a10f5b76ab89d7399"
                   },
                   {
                       "path":  "App/TechMaster-Icon.svg",
