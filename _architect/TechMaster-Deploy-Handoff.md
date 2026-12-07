@@ -5,15 +5,18 @@
 
 ## Current state
 
-- **main:** 4d052aec9b7a7a0f4c6a4cc9f5bcc15fa2fcc6a7; version 2.2.33.0. Governance PR #60 is merged.
-- **Open PRs:** #59 B03 IP Printer Setup (HIGH, Draft); mock/CI evidence only. Windows 11 VM and real IP-printer validation remain outstanding with Founder. #61 Main Window menu audit và IA Phase 1 (documentation only): Founder duyệt merge ngày 07/12/2026; sau khi merge chỉ còn #59 mở.
-- **Closed:** Issue #56 B01 timing-test stability follow-up is completed; it is not NEXT.
-- **Founder-prioritized work:** Tái cấu trúc cửa sổ chính. PR #61 ghi nhận kiểm kê nguồn và định hướng IA Phase 1; chỉ thay đổi tài liệu, không sửa XAML hoặc hành vi sản phẩm.
-- **Founder decision on PR #61:** Chấp nhận định hướng IA; UltraViewer Diagnostic thuộc Chẩn đoán & Sửa lỗi, UltraViewer Reset thuộc Clone & Triển khai. Founder đã phê duyệt Phase 2 — Prototype (Issue #62) ngày 07/12/2026.
+- **main:** `d1259207916ce0e2fcc5bbb2ae4e1f8de72ee27f`; version 2.2.33.0. PR #60 và #61 (IA Phase 1) đã merge.
+- **Open PRs:** #59 B03 IP Printer Setup (HIGH, Draft; mock/CI only, còn thiếu Windows 11 VM và máy in IP thật). Phase 2 Prototype (Issue #62, Draft).
+- **Phase 2 (LOW):** đã sửa M1–M3 của review vòng 1 tại `2bda95a2e3ad7f72c9f36665d659a4af582628ee`; chờ review vòng 2. Founder duyệt allowlist 2 file (prototype + handoff), comment 7469600801.
+- **Evidence cho commit prototype mới:**
+  - SOURCE_VERIFIED (STATIC_SOURCE): XML well-formed; 12/12 ô nhập nằm trực tiếp trong `RoundedClip`; contrast chữ control chưa nối tính từ mã màu ≥ 4.9:1.
+  - UNVERIFIED: WPF load/layout, ảnh 100%/150%, 820×460, `Test-DesignRules.ps1` trên bản sao tạm. Chưa có CI result trên commit này được ghi nhận.
+  - Kết quả Windows của `64a708a` (Issue #62, comment 7468918701) không còn áp dụng cho commit mới.
 
 ## NEXT
 
-- Architect review prototype Issue #62 (nhánh `claude/menu-ia-phase2-prototype-62`, commit `64a708a`, chưa mở PR); Founder quyết định nghiệm thu.
+- Founder chạy block kiểm chứng Windows tại máy 100% và 150%, đính kèm log + ảnh vào PR.
+- Architect review vòng 2 trên đúng head; sau đó Founder quyết định nghiệm thu / merge.
 - Preserve B03's outstanding Windows VM/real-printer validation and existing PR scope; do not merge without separate Founder approval.
 
 ## Boundaries
