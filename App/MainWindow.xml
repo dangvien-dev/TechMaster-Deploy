@@ -33,8 +33,8 @@
 <ListBoxItem Tag="tabDiagnostics" Content="Chẩn đoán &amp; Sửa lỗi"/>
 <ListBoxItem Content="TRIỂN KHAI" Style="{StaticResource NavGroup}"/>
 <ListBoxItem Tag="tabClone" Content="Clone &amp; Triển khai"/>
-<ListBoxItem Content="HỖ TRỢ" Style="{StaticResource NavGroup}"/>
 <ListBoxItem Tag="tabUpdate" Content="Cập nhật"/>
+<ListBoxItem Content="HỖ TRỢ" Style="{StaticResource NavGroup}"/>
 <ListBoxItem Tag="tabSupport" Content="Hướng dẫn &amp; Hỗ trợ"/>
 </ListBox></Grid></Border><TabControl x:Name="tabs" Grid.Column="1" BorderThickness="0" Background="Transparent" Padding="0"><TabControl.Template><ControlTemplate TargetType="TabControl"><ContentPresenter ContentSource="SelectedContent"/></ControlTemplate></TabControl.Template>
 <TabItem x:Name="tabOverview" Header="Tổng quan"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="26,24"><TextBlock Text="Tổng quan" FontSize="25" FontWeight="SemiBold" Margin="0,0,0,4"/><TextBlock Text="Thông tin máy đang chạy app và lối vào nhanh các nhóm chức năng." Foreground="#526880" Margin="0,0,0,20"/>

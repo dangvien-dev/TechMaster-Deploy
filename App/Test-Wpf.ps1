@@ -49,8 +49,12 @@ $customizeNavIndex = $navSequence.IndexOf('tabCustomize')
 $deployNavIndex = $navSequence.IndexOf('TRIỂN KHAI')
 $supportNavIndex = $navSequence.IndexOf('HỖ TRỢ')
 $supportNavItemIndex = $navSequence.IndexOf('tabSupport')
+$cloneNavIndex = $navSequence.IndexOf('tabClone')
+$updateNavIndex = $navSequence.IndexOf('tabUpdate')
 Assert ($diagIndex -eq ($customizeNavIndex + 1) -and $diagIndex -lt $deployNavIndex) 'Diagnostics immediately follows Cấu hình Windows and precedes TRIỂN KHAI in Navigation'
 Assert ($diagIndex -lt $supportNavIndex -or $diagIndex -gt $supportNavItemIndex) 'Diagnostics is not placed inside the HỖ TRỢ group in Navigation'
+Assert ($updateNavIndex -eq ($cloneNavIndex + 1) -and $updateNavIndex -lt $supportNavIndex) 'Update is placed outside HỖ TRỢ, between Clone & Triển khai and HỖ TRỢ in Navigation'
+Assert ($supportNavItemIndex -eq ($supportNavIndex + 1) -and $supportNavItemIndex -eq ($navSequence.Count - 1)) 'HỖ TRỢ contains only tabSupport'
 $tabSequence = @($pageTabs.Items | ForEach-Object { $_.Name })
 $diagTabIndex = $tabSequence.IndexOf('tabDiagnostics')
 $customizeTabIndex = $tabSequence.IndexOf('tabCustomize')
