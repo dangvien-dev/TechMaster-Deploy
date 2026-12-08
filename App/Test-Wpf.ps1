@@ -42,7 +42,10 @@ Assert ($main -is [Windows.Window]) 'Main shell is a native WPF Window'
 $navigation = $main.FindName('Navigation'); $pageTabs = $main.FindName('tabs')
 $pages = @($navigation.Items | Where-Object { [string]$_.Tag }); $groups = @($navigation.Items | Where-Object { -not [string]$_.Tag })
 Assert ($pages.Count -eq 10 -and $groups.Count -eq 4 -and $pageTabs.Items.Count -eq 10) 'Tổng quan plus nine pages in four menu groups'
-Assert ((@($groups | ForEach-Object { [string]$_.Content }) -join '|') -ceq 'CÀI ĐẶT|CẤU HÌNH|TRIỂN KHAI|HỖ TRỢ') 'Menu groups follow the functional order'
+Assert ((@($groups | ForEach-Object { [string]$_.Content }) -join '|') -ceq 'CÀI ĐẶT|HỆ THỐNG & THIẾT BỊ|TRIỂN KHAI|HỖ TRỢ') 'Menu groups follow the functional order'
+$navSequence = @($navigation.Items | ForEach-Object { if ([string]$_.Tag) { [string]$_.Tag } else { [string]$_.Content } })
+$diagIndex = $navSequence.IndexOf('tabDiagnostics')
+Assert ($diagIndex -gt $navSequence.IndexOf('tabCustomize') -and $diagIndex -lt $navSequence.IndexOf('TRIỂN KHAI')) 'Diagnostics is an independent item between Cấu hình Windows and TRIỂN KHAI'
 Assert ($pageTabs.SelectedItem.Name -ceq 'tabOverview' -and $navigation.SelectedItem.Tag -ceq 'tabOverview') 'The app opens on Tổng quan'
 Assert (@($groups | Where-Object { $_.IsEnabled -or $_.Focusable }).Count -eq 0) 'Group headings cannot be focused or chosen'
 Assert ((@($pageTabs.Items | ForEach-Object { $_.Name }) -join ',') -ceq (@($pages | ForEach-Object { $_.Tag }) -join ',')) 'Pages are in the same order as the menu'
