@@ -290,8 +290,8 @@
                   {
                       "path":  "App/MainWindow.xml",
                       "mode":  "100644",
-                      "size":  49952,
-                      "sha":  "7381735afff6d213bc254a625a59b411d4e7fe67"
+                      "size":  49972,
+                      "sha":  "d6437d3724850d68dfc27749afe1be27aabcb01b"
                   },
                   {
                       "path":  "App/Network.Launch.ps1",
@@ -638,8 +638,8 @@
                   {
                       "path":  "App/Test-Wpf.ps1",
                       "mode":  "100644",
-                      "size":  25837,
-                      "sha":  "824645693e5192fca25c8f83fe8fb9cf80521ea2"
+                      "size":  27443,
+                      "sha":  "6a2ec03af5d22b4c0f57d5e52011bb9fee31bf61"
                   },
                   {
                       "path":  "App/Test-WpfRuntime.ps1",
