@@ -45,7 +45,17 @@ Assert ($pages.Count -eq 10 -and $groups.Count -eq 4 -and $pageTabs.Items.Count 
 Assert ((@($groups | ForEach-Object { [string]$_.Content }) -join '|') -ceq 'CÀI ĐẶT|HỆ THỐNG & THIẾT BỊ|TRIỂN KHAI|HỖ TRỢ') 'Menu groups follow the functional order'
 $navSequence = @($navigation.Items | ForEach-Object { if ([string]$_.Tag) { [string]$_.Tag } else { [string]$_.Content } })
 $diagIndex = $navSequence.IndexOf('tabDiagnostics')
-Assert ($diagIndex -gt $navSequence.IndexOf('tabCustomize') -and $diagIndex -lt $navSequence.IndexOf('TRIỂN KHAI')) 'Diagnostics is an independent item between Cấu hình Windows and TRIỂN KHAI'
+$customizeNavIndex = $navSequence.IndexOf('tabCustomize')
+$deployNavIndex = $navSequence.IndexOf('TRIỂN KHAI')
+$supportNavIndex = $navSequence.IndexOf('HỖ TRỢ')
+$supportNavItemIndex = $navSequence.IndexOf('tabSupport')
+Assert ($diagIndex -eq ($customizeNavIndex + 1) -and $diagIndex -lt $deployNavIndex) 'Diagnostics immediately follows Cấu hình Windows and precedes TRIỂN KHAI in Navigation'
+Assert ($diagIndex -lt $supportNavIndex -or $diagIndex -gt $supportNavItemIndex) 'Diagnostics is not placed inside the HỖ TRỢ group in Navigation'
+$tabSequence = @($pageTabs.Items | ForEach-Object { $_.Name })
+$diagTabIndex = $tabSequence.IndexOf('tabDiagnostics')
+$customizeTabIndex = $tabSequence.IndexOf('tabCustomize')
+$cloneTabIndex = $tabSequence.IndexOf('tabClone')
+Assert ($diagTabIndex -eq ($customizeTabIndex + 1) -and $diagTabIndex -lt $cloneTabIndex) 'Diagnostics immediately follows Cấu hình Windows and precedes Clone & Triển khai in TabControl'
 Assert ($pageTabs.SelectedItem.Name -ceq 'tabOverview' -and $navigation.SelectedItem.Tag -ceq 'tabOverview') 'The app opens on Tổng quan'
 Assert (@($groups | Where-Object { $_.IsEnabled -or $_.Focusable }).Count -eq 0) 'Group headings cannot be focused or chosen'
 Assert ((@($pageTabs.Items | ForEach-Object { $_.Name }) -join ',') -ceq (@($pages | ForEach-Object { $_.Tag }) -join ',')) 'Pages are in the same order as the menu'
