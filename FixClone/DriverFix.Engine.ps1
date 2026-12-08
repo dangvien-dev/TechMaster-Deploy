@@ -77,15 +77,19 @@ function Invoke-DriverFixRescan($Session) {
     Start-Sleep -Seconds 3
     Update-DriverFixSession $Session
 }
-function Get-DriverFixInfFiles([string]$Directory,[switch]$RejectReparse) {
+function Get-DriverFixInfFiles([string]$Directory,[switch]$RejectReparse,[int]$MaxFiles=2000) {
     $root=Get-Item -LiteralPath $Directory -ErrorAction Stop
     if(-not $root.PSIsContainer -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Chọn thư mục thật chứa driver, không dùng junction / symlink.'}
-    $queue=New-Object Collections.Queue;$queue.Enqueue($root.FullName)
+    $queue=New-Object Collections.Queue;$queue.Enqueue($root.FullName);$count=0
     while($queue.Count){
         $dir=$queue.Dequeue()
         foreach($item in Get-ChildItem -LiteralPath $dir -Force -ErrorAction Stop){
             if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){if($RejectReparse){throw 'Thư mục cài chứa junction / symlink. Chọn thư mục driver thật để xác định đủ phạm vi /subdirs.'};continue}
-            if($item.PSIsContainer){$queue.Enqueue($item.FullName)}elseif($item.Extension -ieq '.inf'){$item}
+            if($item.PSIsContainer){$queue.Enqueue($item.FullName)}elseif($item.Extension -ieq '.inf'){
+                $count++
+                if($count -gt $MaxFiles){throw ('Thư mục có hơn '+$MaxFiles+' tệp .inf. Chọn thư mục driver hẹp hơn.')}
+                $item
+            }
         }
     }
 }
@@ -112,7 +116,12 @@ function Get-DriverFixInfCandidate($Device,[object[]]$Index,$Profile,$Attempted)
             (-not $step -or -not $step.recommendedVersion -or $_.Version -like $step.recommendedVersion) -and
             (-not $Attempted.ContainsKey(($Device.InstanceId+'|'+$_.Path+'|'+$_.Hash)))
         }|Sort-Object @{Expression={[version]$_.Version};Descending=$true},Path)
-        if($found.Count){return $found[0]}
+        if($found.Count -eq 1){return $found[0]}
+        if($found.Count -gt 1){
+            if([version]$found[0].Version -gt [version]$found[1].Version){return $found[0]}
+            # Ambiguous candidates at the same highest version: never auto-install.
+            return $null
+        }
     };return $null
 }
 function Invoke-DriverFixAddPackage($Session,[string]$InfPath,[string]$DeviceId='',[string]$ExpectedHash='',[switch]$Subdirs) {
@@ -120,7 +129,9 @@ function Invoke-DriverFixAddPackage($Session,[string]$InfPath,[string]$DeviceId=
     if($ExpectedHash -and (Get-FileHash -LiteralPath $InfPath -Algorithm SHA256).Hash -cne $ExpectedHash){throw 'INF đã thay đổi sau khi đối chiếu. Quét kho lại trước khi cài.'}
     $arguments=@('/add-driver',$InfPath);if($Subdirs){$arguments+='/subdirs'};$arguments+='/install'
     $result=Invoke-DriverFixNative $Session pnputil $arguments
-    Add-DriverFixAction $Session ([pscustomobject]@{Kind='Install';DeviceId=$DeviceId;Source=$InfPath;Hash=$ExpectedHash;ExitCode=$result.ExitCode;Success=$result.Success;RebootRequired=$result.RebootRequired;Message='Kết quả pnputil; trạng thái thiết bị được xác nhận bằng quét sau cài.'})
+    $states=if($result.Success){@('Staged','Applied')}else{@()}
+    if($result.Success){Write-DriverFixLog $Session 'driver-state' @{deviceId=$DeviceId;source=$InfPath;hash=$ExpectedHash;exitCode=$result.ExitCode;rebootRequired=$result.RebootRequired;states=$states}}
+    Add-DriverFixAction $Session ([pscustomobject]@{Kind='Install';DeviceId=$DeviceId;Source=$InfPath;Hash=$ExpectedHash;ExitCode=$result.ExitCode;Success=$result.Success;RebootRequired=$result.RebootRequired;States=$states;Message='Kết quả pnputil; trạng thái thiết bị được xác nhận bằng quét sau cài.'})
     return $result
 }
 function Invoke-DriverFixInstallSource($Session,[string]$Source) {
@@ -149,8 +160,12 @@ function Invoke-DriverFixInstallSource($Session,[string]$Source) {
             }
         }
         if(Test-DriverFixCancelled $Session){return [pscustomobject]@{Native=$null;Delta=$null;Rounds=0;Attempts=0;Cancelled=$true}}
+        foreach($inf in $index){
+            if((Get-FileHash -LiteralPath $inf.Path -Algorithm SHA256).Hash -cne $inf.Hash){throw 'Gói INF đã thay đổi sau khi băm SHA-256. Chọn và quét lại nguồn cài đặt.'}
+        }
         $result=Invoke-DriverFixAddPackage $Session (Join-Path $directory '*.inf') -Subdirs
         $delta=Invoke-DriverFixRescan $Session
+        foreach($resolved in @($delta.Resolved)){Write-DriverFixLog $Session 'driver-state' @{deviceId=$resolved.InstanceId;source=$Source;states=@('Verified')}}
         return [pscustomobject]@{Native=$result;Delta=$delta;Rounds=1;Attempts=1;Cancelled=(Test-DriverFixCancelled $Session)}
     }finally{
         if($temp -and (Test-Path -LiteralPath $temp)){Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue}
@@ -176,6 +191,7 @@ function Invoke-DriverFixRepository($Session,[string]$Directory,[ValidateRange(1
         }
         if(-not $added){break}
         $null=Invoke-DriverFixRescan $Session
+        foreach($resolved in @($Session.LastDelta.Resolved)){Write-DriverFixLog $Session 'driver-state' @{deviceId=$resolved.InstanceId;source=$Directory;states=@('Verified')}}
     }
     [pscustomobject]@{Rounds=[Math]::Min($round,$MaxRounds);Attempts=$count;Cancelled=(Test-DriverFixCancelled $Session);Delta=(Compare-DriverFixSnapshot $Session.Before $Session.Current)}
 }

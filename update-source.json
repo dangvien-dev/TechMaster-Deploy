@@ -344,26 +344,26 @@
                   {
                       "path":  "App/PrinterConnect.Core.ps1",
                       "mode":  "100644",
-                      "size":  55955,
-                      "sha":  "34e9060bbba7ef0e366a6480a7faa4c2f6dd5d78"
+                      "size":  62326,
+                      "sha":  "5051147e47e1279babc1c971c9e237a2d6c03845"
                   },
                   {
                       "path":  "App/PrinterConnect.UI.ps1",
                       "mode":  "100644",
-                      "size":  12489,
-                      "sha":  "7cecb0c6f3d75f282da8539f94054e651003aaf1"
+                      "size":  13198,
+                      "sha":  "37a8e1bb9f7c330faad8eb05fea2cda374468185"
                   },
                   {
                       "path":  "App/PrinterConnectWindow.xml",
                       "mode":  "100644",
-                      "size":  9071,
-                      "sha":  "9e6091395c311b9e050dfe809eaa11e15b04345d"
+                      "size":  9249,
+                      "sha":  "1998afc395be0dcc91244158b8d1dfce1f020e85"
                   },
                   {
                       "path":  "App/QuickGuide.md",
                       "mode":  "100644",
-                      "size":  28071,
-                      "sha":  "f87a8d900c0cbc495c13a0c4dcfc45a0edb09571"
+                      "size":  28189,
+                      "sha":  "2b59d53a07ea2b6d919b44dccfe5bdf02ccceb09"
                   },
                   {
                       "path":  "App/Repair-Update.ps1",
@@ -548,14 +548,14 @@
                   {
                       "path":  "App/Test-PrinterConnect.ps1",
                       "mode":  "100644",
-                      "size":  67353,
-                      "sha":  "4c50b12bfea17120074d56eb9798868954854c4b"
+                      "size":  71984,
+                      "sha":  "cc29cb1021ed23baab927c4a4c1ed5a7ed3647cb"
                   },
                   {
                       "path":  "App/Test-PrinterConnectWpf.ps1",
                       "mode":  "100644",
-                      "size":  15984,
-                      "sha":  "8bf2e61851ed6a7ea0232d6cd4c4fadd345b212f"
+                      "size":  16818,
+                      "sha":  "44b9189d64ce54f0d0ce3ce0ccc0e233a569610d"
                   },
                   {
                       "path":  "App/Test-PublicUpdate.ps1",
@@ -764,14 +764,14 @@
                   {
                       "path":  "FixClone/DriverFix.Engine.ps1",
                       "mode":  "100644",
-                      "size":  19473,
-                      "sha":  "b6f1398a2a090d621adb04529343f013c7acfe98"
+                      "size":  20799,
+                      "sha":  "17722b700a3410acb704dc43fdabb107873cb543"
                   },
                   {
                       "path":  "FixClone/DriverFix.md",
                       "mode":  "100644",
-                      "size":  16157,
-                      "sha":  "0267bdab889a17db8c345daa0c9faf452619b760"
+                      "size":  16467,
+                      "sha":  "abb5439d5c8b9fd34c27764cc2d2028ffa865b9b"
                   },
                   {
                       "path":  "FixClone/DriverFix.Profiles.ps1",
@@ -932,8 +932,8 @@
                   {
                       "path":  "FixClone/Test-DriverFix.ps1",
                       "mode":  "100644",
-                      "size":  26181,
-                      "sha":  "4be7a75c8900148675a65074735d793f2d03f4a6"
+                      "size":  27087,
+                      "sha":  "da85a726954d4481ee7b9b4e4b7b3143e6f79d4a"
                   },
                   {
                       "path":  "FixClone/Test-DriverFixInventory.ps1",

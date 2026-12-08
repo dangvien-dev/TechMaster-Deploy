@@ -226,5 +226,14 @@ try{
     Assert ($second -ne $htmlPath -and (Test-Path -LiteralPath $htmlPath)) 'Repeated exports preserve earlier reports'
     $payloads=@(& git -C (Split-Path -Parent $PSScriptRoot) ls-files '*.cab' '*.inf' '*.sys' '*.cat')
     Assert ($payloads.Count -eq 0) 'No redistributable driver payload is tracked'
+    # B05-AC03/AC04: ambiguous INF candidates and 2000-file limit
+    $ambigIndex=@(
+        [pscustomobject]@{Path='a.inf';Text='[X]`nD=I,PCI\VEN_8086&DEV_1234';Version='1.0.0.0';Hash='h1'},
+        [pscustomobject]@{Path='b.inf';Text='[X]`nD=I,PCI\VEN_8086&DEV_1234';Version='1.0.0.0';Hash='h2'}
+    )
+    Assert ($null -eq (Get-DriverFixInfCandidate (Device 'ambig' @('PCI\VEN_8086&DEV_1234')) $ambigIndex $null @{})) 'B05-AC04 ambiguous equal-version INF candidates refuse automatic install'
+    $compatOnly=Device 'compat' @();$compatOnly | Add-Member -NotePropertyName CompatibleIds -NotePropertyValue @('PCI\VEN_8086&DEV_1234')
+    Assert ($null -eq (Get-DriverFixInfCandidate $compatOnly @($ambigIndex[0]) $null @{})) 'B05-AC04 compatible ID alone never triggers automatic install'
+    Throws {Get-DriverFixInfFiles $chain -MaxFiles 0} 'B05-AC03 MaxFiles limit refuses oversized INF tree' 'hơn 0'
     Write-Host "PASS: $checks Fix Driver assertions. All installation, disable, WMI and native operations were simulated."
 }finally{if(Test-Path -LiteralPath $root){Remove-Item -LiteralPath $root -Recurse -Force}}

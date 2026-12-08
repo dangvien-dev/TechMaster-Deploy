@@ -84,14 +84,15 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     $script:ports=New-Object Collections.ArrayList;$script:printers=New-Object Collections.ArrayList
     $script:pnpExit=0;$script:remoteDriver='';$script:logon=0;$script:cleanup=0;$script:creds=@{};$script:connectFailure=$null
     $script:rpc=[pscustomobject]@{Present=$false;Value=$null;Kind=''};$script:build=22631;$script:rpcBackup=Join-Path $temp 'rpc-backup.json';$script:spoolerRestarts=0;$script:spoolerFail=$false
+    $script:spoolerState='Running';$script:addDriverFail='';$script:skipRegisterDriver=$false
     function Test-DeployPrinterAdmin {$script:admin}
     function Test-DeployTcpPort([string]$HostName,[int]$Port,[int]$TimeoutMs=1500){$key=$HostName+':'+$Port;if($script:tcp.ContainsKey($key)){$script:tcp[$key]}else{$false}}
     function Test-DeployPing([string]$HostName){$script:ping}
-    function Get-DeploySpoolerState {'Running'}
+    function Get-DeploySpoolerState {$script:spoolerState}
     function Get-PrinterDriver {@($script:drivers | ForEach-Object {[pscustomobject]@{Name=$_;PrinterEnvironment='Windows x64'}})}
     function Get-DeployPrinterArchitecture {'amd64'}
     function Invoke-DeployPnputil([string[]]$Arguments){[void]$script:calls.Add('pnputil:'+($Arguments -join ' '));[pscustomobject]@{ExitCode=$script:pnpExit;Output='ok'}}
-    function Add-PrinterDriver([string]$Name){[void]$script:calls.Add('driver:'+$Name);[void]$script:drivers.Add($Name)}
+    function Add-PrinterDriver([string]$Name){[void]$script:calls.Add('driver:'+$Name);if($script:addDriverFail){throw $script:addDriverFail};if(-not $script:skipRegisterDriver){[void]$script:drivers.Add($Name)}}
     function Get-PrinterPort {@($script:ports)}
     function Add-PrinterPort([string]$Name,[string]$PrinterHostAddress,[int]$PortNumber){[void]$script:calls.Add('port:'+$Name+':'+$PortNumber);if($script:addPortFail){throw $script:addPortFail};[void]$script:ports.Add([pscustomobject]@{Name=$Name;PrinterHostAddress=$PrinterHostAddress;PortNumber=$PortNumber;Protocol='RAW';SNMPEnabled=$false})}
     function Remove-PrinterPort([string]$Name){[void]$script:calls.Add('unport:'+$Name);if($script:removePortFail){throw $script:removePortFail};DropPort $Name}
@@ -574,5 +575,48 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     Assert ($r.Kind -eq 'Success' -and @($r.Packages).Count -eq 3) 'The worker scans a driver folder'
     $r=Invoke-DeployPrinterConnectAction 'Inspect' $null $log
     Assert (@($r.Drivers) -contains 'Microsoft Print To PDF' -and $r.Rpc.Build -eq 22631) 'Inspect returns installed drivers and the RPC state'
+
+    # ---------- B05 Driver Detection & Installation (failure-injection) ----------
+    Assert (@(Get-DeployPrinterInfModels ($inf -replace 'ClassGuid=\{4D36E979[^}]+\}','ClassGuid={4d36e972-e325-11ce-bfc1-08002be10318}') 'amd64').Count -eq 0) 'B05-AC02 mismatched Class=Printer with non-printer ClassGuid is rejected'
+    $utf8NoBomPath=Join-Path $temp 'utf8-nobom.inf'
+    [IO.File]::WriteAllBytes($utf8NoBomPath,[Text.UTF8Encoding]::new($false).GetBytes(($inf -replace 'Canon LBP2900; Series','Máy in Tiếng Việt')))
+    Assert (@(Get-DeployPrinterInfModels (Read-DeployInfText $utf8NoBomPath) 'amd64' | Where-Object {$_.Model -ceq 'Máy in Tiếng Việt'}).Count -eq 1) 'B05-AC02 UTF-8 without BOM INF is decoded accurately'
+    $utf16BePath=Join-Path $temp 'utf16be-nobom.inf'
+    [IO.File]::WriteAllBytes($utf16BePath,[Text.Encoding]::BigEndianUnicode.GetBytes($inf))
+    Assert (@(Get-DeployPrinterInfModels (Read-DeployInfText $utf16BePath) 'amd64').Count -eq 3) 'B05-AC02 UTF-16 BE without BOM INF is decoded accurately'
+
+    $badScanDir=Join-Path $temp 'BadScan'
+    New-Item -ItemType Directory $badScanDir -Force | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $badScanDir 'locked.inf'),[byte[]]@(0x41,0x42))
+    $lockStream=[IO.File]::Open((Join-Path $badScanDir 'locked.inf'),'Open','ReadWrite','None')
+    try{
+        $scanDiag=Get-DeployPrinterDriverPackages $badScanDir 'amd64' -IncludeDiagnostics
+        Assert ($scanDiag.Incomplete -and $scanDiag.UnreadableInfs.Count -eq 1 -and $scanDiag.Packages.Count -eq 0) 'B05-AC03 unreadable INF is recorded in diagnostics'
+        $scanRes=Invoke-DeployPrinterConnectAction 'Scan' @{Folder=$badScanDir} $log
+        Assert ($scanRes.Kind -eq 'Attention' -and $scanRes.Incomplete -and $scanRes.Message -match 'Quét chưa đầy đủ' -and $scanRes.Message -notmatch 'Không có driver máy in') 'B05-AC03 incomplete scan never reports no driver found'
+    }finally{$lockStream.Dispose()}
+
+    $esfInf=Join-Path $kho 'Toshiba\x64\esf6u.inf'
+    $script:drivers.Remove('TOSHIBA e-STUDIO2010AC PCL6')
+    $script:admin=$false
+    Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} 'B05-AC05 driver install refuses non-admin' 'Administrator'
+    $script:admin=$true;$script:spoolerState='Stopped'
+    Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} 'B05-AC06 driver install fails closed when Print Spooler is stopped' 'Print Spooler'
+    $script:spoolerState='Running'
+    Throws {Install-DeployPrinterDriver 'TOSHIBA x86 Only' $esfInf $log} 'B05-AC05 wrong architecture model is refused' 'không có model'
+    $script:pnpExit=5;$before=$script:calls.Count
+    Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} 'B05-AC05 pnputil failure fails closed' 'pnputil mã 5'
+    Assert (@(Since $before | Where-Object {$_ -like 'driver:*'}).Count -eq 0) 'B05-AC05 failed pnputil never calls Add-PrinterDriver'
+    $script:pnpExit=0;$script:addDriverFail='Spooler registration rejected';$before=$script:calls.Count
+    Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} 'B05-AC06 Add-PrinterDriver failure retains staged package without rollback' 'giữ nguyên'
+    Assert (@(Since $before | Where-Object {$_ -like 'pnputil:*'}).Count -eq 1 -and $source -notmatch 'pnputil.*delete-driver') 'B05-AC06 no automatic pnputil /delete-driver rollback'
+    $script:addDriverFail='';$script:skipRegisterDriver=$true
+    Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} 'B05-AC06 readback failure is caught and does not report ready' 'chưa xác nhận'
+    $script:skipRegisterDriver=$false;$script:pnpExit=3010
+    $r3010=Invoke-DeployPrinterConnectAction 'InstallDriver' @{Driver='TOSHIBA e-STUDIO2010AC PCL6';Inf=$esfInf} $log
+    Assert ($r3010.Kind -eq 'Attention' -and $r3010.Ready -and $r3010.RebootRequired -and $r3010.InstalledModel -ceq 'TOSHIBA e-STUDIO2010AC PCL6' -and @($r3010.Drivers) -contains 'TOSHIBA e-STUDIO2010AC PCL6' -and $r3010.Message -match '3010') 'B05-AC06/AC07 InstallDriver records 3010 reboot-required without restarting and refreshes Drivers'
+    $script:pnpExit=0
+    $rIdem=Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log
+    Assert (-not $rIdem.Installed -and $rIdem.Ready -and $rIdem.State -eq 'Verified') 'B05-AC06 installing an already-registered driver is idempotent'
     Write-Host "PASS: $checks network printer assertions; input, Win32 codes 0x11b / 0x709 / 0xbcb, INF models, TCP/IP add, shared connection with saved password, driver from folder, RPC mode with backup / undo, diagnosis."
 }finally{if(Test-Path $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}
