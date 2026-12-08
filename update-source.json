@@ -362,8 +362,8 @@
                   {
                       "path":  "App/QuickGuide.md",
                       "mode":  "100644",
-                      "size":  28055,
-                      "sha":  "aae63486d27119388f6a82411b5c3f90aaa57ae4"
+                      "size":  28071,
+                      "sha":  "f87a8d900c0cbc495c13a0c4dcfc45a0edb09571"
                   },
                   {
                       "path":  "App/Repair-Update.ps1",

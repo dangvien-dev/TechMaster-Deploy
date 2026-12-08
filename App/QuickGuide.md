@@ -3,7 +3,7 @@
 ## Bắt đầu
 - Khung thông báo xanh lam là thông tin / đang xử lý; vàng là bước cần kiểm tra tiếp; xanh lá là thao tác đã được xác nhận; đỏ là lỗi. Với UltraViewer, đã reset vẫn cần mở UltraViewer và bấm Kiểm tra ID mới để xác nhận.
 - Giữ nguyên cả thư mục TechMaster-Deploy, mở TechMaster Deploy.exe và chấp nhận yêu cầu quản trị.
-- Menu bên trái chia theo chức năng: Tổng quan; CÀI ĐẶT (Windows & Phần mềm, Bản quyền & Biên bản); CẤU HÌNH (Máy in & Thiết bị, Mạng & Chia sẻ, Cấu hình Windows); TRIỂN KHAI (Clone & Triển khai); HỖ TRỢ (Chẩn đoán & Sửa lỗi, Cập nhật, Hướng dẫn & Hỗ trợ). Nút Làm mới đọc lại trạng thái Windows / Office.
+- Menu bên trái chia theo chức năng: Tổng quan; CÀI ĐẶT (Windows & Phần mềm, Bản quyền & Biên bản); HỆ THỐNG & THIẾT BỊ (Máy in & Thiết bị, Mạng & Chia sẻ, Cấu hình Windows, Chẩn đoán & Sửa lỗi); TRIỂN KHAI (Clone & Triển khai); Cập nhật; HỖ TRỢ (Hướng dẫn & Hỗ trợ). Nút Làm mới đọc lại trạng thái Windows / Office.
 - Làm lô máy: chuẩn bị máy gốc và Sysprep ở Clone & Triển khai → Trên máy gốc; với từng máy đã clone, dùng Clone & Triển khai → Sau khi clone rồi các mục Cấu hình Windows / Máy in & Thiết bị khi cần.
 
 ## Tổng quan
@@ -75,18 +75,6 @@
 - Menu truyền thống: nút Kiểu Windows 10 chỉ lưu cấu hình rồi yêu cầu khởi động lại Explorer để kiểm tra. Từ mốc build 26200.9974, Windows có thể bỏ qua key; cùng build vẫn có thể khác vì triển khai tính năng theo đợt. App vẫn ghi key và chỉ báo đã lưu cấu hình, không khẳng định menu đã đổi. Nếu chưa đổi, giữ Shift + chuột phải để mở menu đầy đủ; nếu Customize menu có Arrange primary actions inline thì bật thủ công. App chưa tự áp registry của toggle này. Khôi phục Windows 11 gỡ tuỳ chỉnh đã lưu.
 - Trình duyệt / PDF mặc định: bấm Trình duyệt / PDF mặc định… (cửa sổ riêng, chỉ có trình duyệt và PDF), chọn ứng dụng đã cài → Chọn làm mặc định → xác nhận Set default trong Cài đặt Windows (PDF chọn .pdf) → quay lại Kiểm tra lại. Với trình duyệt, app kiểm tra cả HTTP và HTTPS. Windows 10 / bản cũ có thể mở trang chung; tìm ứng dụng trong Ứng dụng mặc định. Nếu thiếu app trong danh sách, cài app rồi kiểm tra lại; không tự cài thêm trình duyệt hoặc trình đọc PDF.
 
-## Clone & Triển khai
-- Cài phần mềm, đặt font, khổ giấy và lề Word theo nhu cầu rồi đóng các ứng dụng Office.
-- Bấm Chuẩn bị và Sysprep. Kiểm tra Screen Snipping / Always và sao lưu, dọn icon Word / Excel trùng.
-- Chọn dọn key cài đặt chung Windows để kiểm tra key Pro …3V66T chưa kích hoạt, có đối chiếu key từ hệ thống. Windows đang kích hoạt, key khác và trường hợp không xác minh được đều được giữ. Nếu Sysprep lỗi, key chung có thể được khôi phục theo biên nhận.
-- Giữ lựa chọn dọn key Grace / Trial nếu cần; key Retail và thiết lập Word được giữ. Xem danh sách trước khi tự chọn thêm key cần xoá.
-- Chuẩn bị UltraViewer 6.6.133 sẽ ngắt kết nối ở bước cuối; thao tác tại máy hoặc dùng kênh hỗ trợ khác. Nếu Sysprep lỗi, công cụ khôi phục định danh máy gốc.
-- Sau khi Sysprep tắt máy, dùng USB để clone ổ. Không bật lại máy gốc trước khi tạo ảnh.
-- Ảnh được chuẩn bị bằng công cụ mới sẽ tự chạy xử lý lần đăng nhập đầu. Có thể mở Xử lý trùng lặp để xem và chọn lại các thao tác khi cần.
-- Reset ID UltraViewer có sao lưu. Chỉ reset khi cần, sau đó mở UltraViewer và Kiểm tra ID mới; thao tác này ngắt kết nối hỗ trợ.
-- Lịch sử reset UltraViewer tự đọc lại khi mở cửa sổ, kể cả bản sao lưu từ phiên bản cũ trên đúng máy. Xem thời gian reset / kiểm tra / khôi phục và đường dẫn sao lưu; không reset lại chỉ vì đã đóng app. Lịch sử nằm trong `%ProgramData%\TechMaster Deploy\UltraViewer Backups`, cùng bản sao lưu có giới hạn quyền truy cập. Sao chép app sang máy khác không mang theo lịch sử này.
-- Kiểm tra Desktop và phím chụp để giữ một icon Word / Excel dùng chung và chọn Screen Snipping cho Windows + Shift + S.
-
 ## Chẩn đoán & Sửa lỗi
 - Dùng khi khách báo sự cố, trên bất kỳ máy nào; không phải bước bắt buộc sau khi clone. Tab gồm Fix Driver (thiết bị thiếu / lỗi driver), Chẩn đoán báo virus và Chẩn đoán UltraViewer.
 - Chẩn đoán báo virus mặc định chạy nhẹ (chỉ .exe); tích Quét sâu khi máy rảnh. Nếu Defender đang quét, app hỏi trước; nên để lượt quét xong rồi mới chẩn đoán.
@@ -105,6 +93,18 @@
 - Chỉnh nguồn là bước tuỳ chọn: chọn từng mục, xem và xác nhận. Chỉ thay power scheme nguồn AC; USB/HID dùng WMI nếu hỗ trợ. Lỗi hoặc trường hợp không hỗ trợ được ghi rõ, không tính là thành công.
 - Xuất báo cáo HTML để xem thông tin máy, trước / sau, lệnh đã chạy và các thiết bị còn lỗi kèm link. Dữ liệu nằm trong %LOCALAPPDATA%\TechMaster Deploy\DriverFix. Profile JSON nằm ở Profiles; sửa / thêm rồi mở lại module để nạp.
 - Test trên máy lỗi: ghi nhận danh sách trước, cài một gói đúng ID, kiểm tra Device Manager và thiết bị con sau quét, xuất báo cáo, kiểm tra âm thanh / USB và khởi động lại chủ động nếu pnputil yêu cầu. Hướng dẫn đầy đủ ở FixClone/DriverFix.md.
+
+## Clone & Triển khai
+- Cài phần mềm, đặt font, khổ giấy và lề Word theo nhu cầu rồi đóng các ứng dụng Office.
+- Bấm Chuẩn bị và Sysprep. Kiểm tra Screen Snipping / Always và sao lưu, dọn icon Word / Excel trùng.
+- Chọn dọn key cài đặt chung Windows để kiểm tra key Pro …3V66T chưa kích hoạt, có đối chiếu key từ hệ thống. Windows đang kích hoạt, key khác và trường hợp không xác minh được đều được giữ. Nếu Sysprep lỗi, key chung có thể được khôi phục theo biên nhận.
+- Giữ lựa chọn dọn key Grace / Trial nếu cần; key Retail và thiết lập Word được giữ. Xem danh sách trước khi tự chọn thêm key cần xoá.
+- Chuẩn bị UltraViewer 6.6.133 sẽ ngắt kết nối ở bước cuối; thao tác tại máy hoặc dùng kênh hỗ trợ khác. Nếu Sysprep lỗi, công cụ khôi phục định danh máy gốc.
+- Sau khi Sysprep tắt máy, dùng USB để clone ổ. Không bật lại máy gốc trước khi tạo ảnh.
+- Ảnh được chuẩn bị bằng công cụ mới sẽ tự chạy xử lý lần đăng nhập đầu. Có thể mở Xử lý trùng lặp để xem và chọn lại các thao tác khi cần.
+- Reset ID UltraViewer có sao lưu. Chỉ reset khi cần, sau đó mở UltraViewer và Kiểm tra ID mới; thao tác này ngắt kết nối hỗ trợ.
+- Lịch sử reset UltraViewer tự đọc lại khi mở cửa sổ, kể cả bản sao lưu từ phiên bản cũ trên đúng máy. Xem thời gian reset / kiểm tra / khôi phục và đường dẫn sao lưu; không reset lại chỉ vì đã đóng app. Lịch sử nằm trong `%ProgramData%\TechMaster Deploy\UltraViewer Backups`, cùng bản sao lưu có giới hạn quyền truy cập. Sao chép app sang máy khác không mang theo lịch sử này.
+- Kiểm tra Desktop và phím chụp để giữ một icon Word / Excel dùng chung và chọn Screen Snipping cho Windows + Shift + S.
 
 ## Cập nhật / khôi phục
 - Chấm đỏ trên nút Cập nhật báo có bản mới. App đọc số phiên bản trong nền khi mở và định kỳ, không tự tải hoặc chen thông báo. Nếu mạng lỗi sẽ thử lại sau 1 phút; bấm Làm mới để yêu cầu kiểm tra ngay.
