@@ -5,17 +5,15 @@
 
 ## Current state
 
-- **main baseline:** `13bad2e125579de60e99e53c5bd958cbb299d9ce`; version `2.2.33.0`.
-- **Open PR:** #68 only — Issue #67 (LOW), prototype-only persistent “Thêm” label. No product files changed.
+- **main baseline:** `d0841408fbab7df6bb752cf52183d010c1e508b4` (PR #68 merged); version `2.2.33.0`.
+- **Open PR (#71 — Issue #69, LOW):** `feat/issue-69-diagnostics-nav` — approved 4-file allowlist (`App/MainWindow.xml`, `App/Test-Wpf.ps1`, `update-source.json`, `App/QuickGuide.md`). Đổi heading `CẤU HÌNH` → `HỆ THỐNG & THIẾT BỊ`, đưa `Chẩn đoán & Sửa lỗi` (`tabDiagnostics`) lên sau `Cấu hình Windows`, đưa `Cập nhật` (`tabUpdate`) ra khỏi nhóm `HỖ TRỢ` (đặt sau `tabClone`, trước `HỖ TRỢ` để `HỖ TRỢ` chỉ còn `tabSupport`) trong `App/MainWindow.xml`; cập nhật assertion trong `App/Test-Wpf.ps1`; đồng bộ mô tả và thứ tự mục trong `App/QuickGuide.md` để khớp `App/Test-Info.ps1`; đồng bộ `update-source.json` bằng `App/Build-UpdateIndex.ps1`. No version change.
+- **Validation:** Đã chạy `App/Build-UpdateIndex.ps1` (`exit 0`, 199 tệp), `App/Build-UpdateIndex.ps1 -Check` (`exit 0`), `App/Test-Info.ps1` (`PASS: 26 documentation assertions`) và `App/Test-Wpf.ps1` (`PASS: 414 native WPF assertions`) trên exact final HEAD.
 - **Card Grid:** product `App/MainWindow.xml` has no Card Grid / UniformGrid; work remains a standalone prototype.
-- **Evidence (#68):** Founder-run real machine, Windows PowerShell 5.1.26100.4768 / STA / DPI 125%; final tested prototype source `813a7c6`: 127 checks, 0 FAIL; behavior parity 52/52 lines. Closed/open screenshots supplied. Wheel and selection were programmatic; DPI 100% / 150% not run; 640 DIP is below prototype MinWidth 820.
-- **Review / decision:** Architect rounds 1 and 2 complete; no remaining technical blocker. Current PR head adds only Handoff after the tested prototype source. Founder authorized merge on 08/12/2026; merge execution pending. No version change.
 
 ## NEXT
 
-1. Merge PR #68 using the authorized exact head, then verify the merge commit and post-merge CI on `main`.
-2. Record the resulting merged-main SHA in the next relevant work PR; do not create a standalone reconciliation PR.
-3. Backlog: prototype `README.md` still lists the missing label (outside Issue #67 allowlist). Any product Card Grid feature requires a separate Founder-approved brief and new AC.
+1. Chờ CI `Windows WPF validation` trên exact final HEAD của PR #71 hoàn tất xanh.
+2. Architect review lại PR #71. Không merge khi chưa có phê duyệt của Founder.
 
 ## Boundaries
 
