@@ -90,7 +90,7 @@ function Get-DeployPrinterEnvironment([string]$Architecture) {
 }
 function Get-DeployInstalledPrinterDrivers {
     $environment=Get-DeployPrinterEnvironment (Get-DeployPrinterArchitecture)
-    @(Get-PrinterDriver -ErrorAction Stop | Where-Object {-not [string]$_.PrinterEnvironment -or [string]$_.PrinterEnvironment -eq $environment} | ForEach-Object {[string]$_.Name} | Sort-Object -Unique)
+    @(Get-PrinterDriver -ErrorAction Stop | Where-Object {[string]$_.PrinterEnvironment -eq $environment} | ForEach-Object {[string]$_.Name} | Sort-Object -Unique)
 }
 function Get-DeployRemotePrinterDriver([string]$Server,[string]$Share) {
     $found=@(Get-Printer -ComputerName $Server -ErrorAction Stop | Where-Object {[string]$_.ShareName -ieq $Share -or [string]$_.Name -ieq $Share})
@@ -262,8 +262,34 @@ function Read-DeployInfText([string]$Path) {
     }
     return [Text.Encoding]::Default.GetString($bytes)
 }
+function Get-DeployPrinterOsVersion {
+    $os=Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+    $version=[version][string]$os.Version
+    [pscustomobject]@{Major=$version.Major;Minor=$version.Minor;Build=$version.Build;ProductType=[int]$os.ProductType;SuiteMask=[int]$os.SuiteMask}
+}
+# nt[arch][.[major][.[minor][.[producttype][.[suitemask][.build]]]]]. Returns the rank of a decoration that applies to
+# this Windows, or $null. The build number only limits the exact major.minor it names.
+function Get-DeployInfDecorationRank([string]$Decoration,[string]$Architecture,$Os) {
+    $parts=$Decoration.Split('.')
+    if($parts.Count -gt 6){return $null}
+    $kind=$parts[0].ToLowerInvariant()
+    if($kind -ne 'nt' -and $kind -ne ('nt'+$Architecture)){return $null}
+    $n=@(0,0,0,0,0)
+    for($i=1;$i -lt $parts.Count;$i++){
+        $text=$parts[$i].Trim()
+        if(-not $text){continue}
+        try{$n[$i-1]=if($text -match '^(?i)0x[0-9a-f]+$'){[Convert]::ToInt32($text,16)}else{[int]::Parse($text)}}catch{return $null}
+    }
+    $major,$minor,$product,$suite,$build=$n
+    if($major -gt $Os.Major -or ($major -eq $Os.Major -and $minor -gt $Os.Minor)){return $null}
+    if($major -eq $Os.Major -and $minor -eq $Os.Minor -and $build -gt $Os.Build){return $null}
+    if($product -and $product -ne $Os.ProductType){return $null}
+    if($suite -and ($Os.SuiteMask -band $suite) -ne $suite){return $null}
+    # Closest match first: processor, OS version, build, then product type and suite.
+    '{0}.{1:D6}.{2:D6}.{3:D10}.{4}.{5}' -f [int]($kind -ne 'nt'),$major,$minor,$build,[int][bool]$product,[int][bool]$suite
+}
 # Printer models an INF installs for this processor: the names Add-PrinterDriver / a print server use.
-function Get-DeployPrinterInfModels([string]$Text,[string]$Architecture='') {
+function Get-DeployPrinterInfModels([string]$Text,[string]$Architecture='',$Os=$null) {
     if(-not $Architecture){$Architecture=Get-DeployPrinterArchitecture}
     $sections=@{};$current=''
     foreach($raw in ($Text -split '\r?\n')){
@@ -295,7 +321,7 @@ function Get-DeployPrinterInfModels([string]$Text,[string]$Architecture='') {
             if($pair.Count -eq 2){$strings[$pair[0].Trim().ToLowerInvariant()]=(Resolve-DeployInfString $pair[1] @{})}
         }
     }
-    $decorations=@('','nt',('nt'+$Architecture))
+    if(-not $Os){$Os=Get-DeployPrinterOsVersion}
     $models=New-Object Collections.ArrayList;$seen=@{}
     foreach($line in $sections['manufacturer']){
         $pair=$line.Split('=',2)
@@ -306,9 +332,11 @@ function Get-DeployPrinterInfModels([string]$Text,[string]$Architecture='') {
         if(-not $base){continue}
         $names=@()
         if($parts.Count -eq 1){$names=@($base)}
+        # Windows uses at most one decorated Models section per Manufacturer line.
+        $bestRank=''
         foreach($decoration in @($parts | Select-Object -Skip 1)){
-            $kind=($decoration.Split('.')[0]).ToLowerInvariant()
-            if($decorations -contains $kind){$names+=($base+'.'+$decoration.ToLowerInvariant())}
+            $rank=Get-DeployInfDecorationRank $decoration $Architecture $Os
+            if($rank -and [string]::CompareOrdinal($rank,$bestRank) -gt 0){$bestRank=$rank;$names=@($base+'.'+$decoration.ToLowerInvariant())}
         }
         foreach($name in $names){
             if(-not $sections.ContainsKey($name)){continue}
@@ -331,10 +359,12 @@ function Get-DeployPrinterDriverPackages([string]$Folder,[string]$Architecture='
     $unreadablePaths=New-Object Collections.ArrayList
     $unreadableInfs=New-Object Collections.ArrayList
     $skippedReparse=New-Object Collections.ArrayList
+    # Read once: a failure here stops the scan instead of marking every INF unreadable.
+    $os=Get-DeployPrinterOsVersion
     if(-not $root.PSIsContainer){
         if($root.Extension -ine '.inf'){throw 'Chọn thư mục thật chứa driver đã giải nén hoặc file .inf.'}
         try{
-            $models=@(Get-DeployPrinterInfModels ((Read-DeployInfText $root.FullName)) $Architecture)
+            $models=@(Get-DeployPrinterInfModels ((Read-DeployInfText $root.FullName)) $Architecture $os)
             foreach($model in $models){[void]$packages.Add([pscustomobject]@{Model=$model.Model;Manufacturer=$model.Manufacturer;Inf=$root.FullName})}
         }catch{[void]$unreadableInfs.Add($root.FullName)}
     }else{
@@ -352,7 +382,7 @@ function Get-DeployPrinterDriverPackages([string]$Folder,[string]$Architecture='
                 $count++
                 if($count -gt $MaxFiles){throw ('Thư mục có hơn '+$MaxFiles+' file .inf. Chọn thư mục driver của đúng model máy in.')}
                 $models=@()
-                try{$models=@(Get-DeployPrinterInfModels ((Read-DeployInfText $item.FullName)) $Architecture)}
+                try{$models=@(Get-DeployPrinterInfModels ((Read-DeployInfText $item.FullName)) $Architecture $os)}
                 catch{[void]$unreadableInfs.Add($item.FullName);continue}
                 foreach($model in $models){[void]$packages.Add([pscustomobject]@{Model=$model.Model;Manufacturer=$model.Manufacturer;Inf=$item.FullName})}
             }
@@ -401,8 +431,7 @@ function Install-DeployPrinterDriver([string]$Model,[string]$InfPath,[string]$Lo
     }
     Write-DeployWindowsToolsLog $LogPath 'driver-registered' @{Model=$Model;Inf=$InfPath;Hash=$hash;State='Registered';RebootRequired=$rebootRequired}
     $environment=Get-DeployPrinterEnvironment (Get-DeployPrinterArchitecture)
-    $verified=@(Get-PrinterDriver -ErrorAction Stop | Where-Object {[string]$_.Name -ceq $Model -and (-not [string]$_.PrinterEnvironment -or [string]$_.PrinterEnvironment -eq $environment)})
-    if(-not $verified.Count){
+    if(@(Get-DeployInstalledPrinterDrivers) -cnotcontains $Model){
         Write-DeployWindowsToolsLog $LogPath 'driver-verify-failed' @{Model=$Model;Inf=$InfPath;Hash=$hash;State='Registered';RebootRequired=$rebootRequired}
         throw ('Windows chưa xác nhận driver '+$Model+' ('+$environment+') đã cài trong Print Spooler. Driver đã đăng ký được giữ nguyên (không tự xoá).')
     }
