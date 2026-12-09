@@ -5,19 +5,18 @@
 
 ## Current state
 
-- **main baseline:** `91aa0a7ecada25a63405e3fe2ea24f0a86bccef6` (PR #71 merged); version `2.2.33.0`.
-- **B05 — Driver Detection & Installation (Issue #72, HIGH):** PR #73, branch `feat/b05-driver-detection-install`; approved baseline `13bad2e125579de60e99e53c5bd958cbb299d9ce`. Implementation reviewed at code SHA `8ea2d1986890bfb137b3cf4b908a32125dbd73b8`; version unchanged.
-- **Founder decision — ACCEPT WITH LIMITATIONS (09/12/2026):** Founder accepts the B05 work and reported test steps with the limitations below. This records work-item acceptance only; PR #73 remains open and merge requires separate explicit Founder approval.
-- **Architect review R2/2:** R1-01 (AC09), R1-02 (AC02), R1-03 (AC06) considered resolved in source/tests. No R3. R2-01 is explicitly accepted as a known limitation: `App/PrinterConnect.Core.ps1` still treats PnPUtil exit 259 as success and proceeds to `Staged` / `Add-PrinterDriver`; test injection for 259 is absent. AC06 is therefore accepted with this exception, not a full pass.
-- **Evidence:** CI run [48194195599](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/48194195599) — `wpf` PASS, `sync-index` skipped. Laptop Windows PowerShell 5.1 read-only checks at exact code SHA — `EXECUTION_VERIFIED / REAL_MACHINE`. VM driver install + Fix Driver R1-01 and technician machine Toshiba IP install/print — `REPORTED` from Lead/Founder comment; full transcripts remain on the machines and were not attached for independent Architect inspection.
-- **Known validation limits / side effects:** R1-01 has VM evidence, not a physical USB Code 28 device; R1-02 real-machine evidence is INF read/parse only, with OS-decoration selection covered by tests. Technician machine's default printer changed to the new queue; restoration is not evidenced. Three out-of-allowlist backlog items remain untouched: stale CAB/folder confirmation wording, missing log reason for ambiguous INF skip, and USB missing-driver device classification on Windows build 26200.
-- **Scope/version:** no version bump; no main commit; no merge.
+- **main baseline:** `77e92158b2df77dc9add0ea97b6c250b79d69aa8` (generated `update-source.json` after PR #73); version `2.2.33.0`.
+- **B05 — Driver Detection & Installation (Issue #72, HIGH):** PR #73 merged to `main` as `f2ec210d524abbc9a3d89cfdb069d92456661672` with explicit Founder merge approval. Founder accepted B05 **with limitations** at Architect review R2/2 (reviewed code SHA `8ea2d1986890bfb137b3cf4b908a32125dbd73b8`). Known limitations: B05-R2-01 (PnPUtil exit 259 treated as staged), R1-01 evidenced on a VM only, R1-02 real-machine evidence is INF read/parse only, VM and technician-machine runs classified `REPORTED`, technician machine's default printer changed. Issue #72 is still open.
+- **Current work — B05-R2-01 (Issue #74):** branch `fix/b05-r2-01-pnputil-259` from `77e9215`. `Install-DeployPrinterDriver` treats only PnPUtil exit 0 and 3010 as staged; 259 and other codes fail closed before `Add-PrinterDriver`. Failure-injection tests cover 259, 1 and 5 (no `driver-staged` / `driver-registered` / `driver-installed`, no `Add-PrinterDriver`, no driver/port/queue change); 0 and 3010 regression tests unchanged. Index regenerated with `App/Build-UpdateIndex.ps1`.
+- **Validation plan (Founder direction on #74):** Windows WPF CI on the exact PR head; `App/Build-UpdateIndex.ps1 -Check`; Windows 11 VM re-run of the B05 driver-install scenario (exit 0 path) with the exact-SHA transcript attached to the PR. Physical IP printer test is not required for this item.
+- **Backlog (Issue #75, not scoped):** stale CAB/folder confirmation wording in Fix Driver, missing log reason for ambiguous INF skip, USB missing-driver devices reported as Code 0 on Windows build 26200.
+- **Scope/version:** no version bump; no main commit.
 
 ## NEXT
 
-1. Await separate explicit Founder decision to merge PR #73; do not merge based on acceptance alone.
-2. If merged, close Issue #72 and update the main handoff through the same PR.
-3. Track R2-01 and the three out-of-scope backlog items separately if Founder prioritizes them; do not reopen B05 review or start R3.
+1. Windows WPF CI green on the exact PR head for Issue #74; Founder runs the VM block and attaches the transcript.
+2. Architect review of the Issue #74 PR; Founder acceptance and separate merge approval.
+3. Founder: close Issue #72 and choose the next work item (candidates: #75 backlog, #70 SmartScreen UX).
 
 ## Boundaries
 

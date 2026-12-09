@@ -610,6 +610,18 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     $script:pnpExit=5;$before=$script:calls.Count
     Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} 'B05-AC05 pnputil failure fails closed' 'pnputil mã 5'
     Assert (@(Since $before | Where-Object {$_ -like 'driver:*'}).Count -eq 0) 'B05-AC05 failed pnputil never calls Add-PrinterDriver'
+    # ---------- B05-R2-01 (#74): only exit 0 and 3010 mean the package was staged ----------
+    function Get-LogEvents([int]$From){@(Get-Content -LiteralPath $log -Encoding UTF8 -ErrorAction SilentlyContinue | Select-Object -Skip $From | Where-Object {$_} | ForEach-Object {($_ | ConvertFrom-Json)})}
+    foreach($code in 259,1,5){
+        $script:pnpExit=$code;$before=$script:calls.Count;$snap=Snap
+        $lines=@(Get-Content -LiteralPath $log -Encoding UTF8 -ErrorAction SilentlyContinue).Count
+        Throws {Invoke-DeployPrinterConnectAction 'InstallDriver' @{Driver='TOSHIBA e-STUDIO2010AC PCL6';Inf=$esfInf} $log} ('B05-R2-01 pnputil exit '+$code+' fails closed and names the code') ('pnputil mã '+$code)
+        $events=@(Get-LogEvents $lines)
+        $names=@($events | ForEach-Object {[string]$_.Event})
+        Assert (@($events | Where-Object {$_.Event -eq 'driver-pnputil' -and [int]$_.Data.ExitCode -eq $code}).Count -eq 1) ('B05-R2-01 pnputil exit '+$code+' is still logged with its exit code')
+        Assert (-not ($names | Where-Object {$_ -in 'driver-staged','driver-registered','driver-installed'})) ('B05-R2-01 pnputil exit '+$code+' records no Staged, Registered or Verified state: '+($names -join ','))
+        Assert (@(Since $before | Where-Object {$_ -like 'driver:*'}).Count -eq 0 -and (Snap) -ceq $snap) ('B05-R2-01 pnputil exit '+$code+' never calls Add-PrinterDriver and leaves drivers, ports and queues unchanged')
+    }
     $script:pnpExit=0;$script:addDriverFail='Spooler registration rejected';$before=$script:calls.Count
     Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} 'B05-AC06 Add-PrinterDriver failure retains staged package without rollback' 'giữ nguyên'
     Assert (@(Since $before | Where-Object {$_ -like 'pnputil:*'}).Count -eq 1 -and $source -notmatch 'pnputil.*delete-driver') 'B05-AC06 no automatic pnputil /delete-driver rollback'

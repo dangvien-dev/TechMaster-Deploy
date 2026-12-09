@@ -419,7 +419,8 @@ function Install-DeployPrinterDriver([string]$Model,[string]$InfPath,[string]$Lo
     if((Get-FileHash -LiteralPath $InfPath -Algorithm SHA256).Hash -cne $hash){throw 'File .inf đã thay đổi sau khi kiểm tra SHA-256. Quét lại thư mục driver trước khi cài.'}
     $result=Invoke-DeployPnputil @('/add-driver',$InfPath)
     Write-DeployWindowsToolsLog $LogPath 'driver-pnputil' @{Model=$Model;Inf=$InfPath;Hash=$hash;ExitCode=$result.ExitCode;Output=$result.Output}
-    if($result.ExitCode -notin 0,259,3010){throw ('Windows chưa nhận gói driver (pnputil mã '+$result.ExitCode+'). Driver cần có chữ ký số hợp lệ và đúng kiến trúc; tải lại bộ driver của hãng. Xem nhật ký.')}
+    # Only 0 and 3010 mean the package was staged. 259 is ERROR_NO_MORE_ITEMS, not success (B05-R2-01).
+    if($result.ExitCode -notin 0,3010){throw ('Windows chưa nhận gói driver (pnputil mã '+$result.ExitCode+'). Driver cần có chữ ký số hợp lệ và đúng kiến trúc; tải lại bộ driver của hãng. Xem nhật ký.')}
     $rebootRequired=($result.ExitCode -eq 3010)
     Write-DeployWindowsToolsLog $LogPath 'driver-staged' @{Model=$Model;Inf=$InfPath;Hash=$hash;State='Staged';ExitCode=$result.ExitCode;RebootRequired=$rebootRequired}
     try{
