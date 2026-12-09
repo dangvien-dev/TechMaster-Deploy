@@ -5,20 +5,18 @@
 
 ## Current state
 
-- **main baseline:** `91aa0a7ecada25a63405e3fe2ea24f0a86bccef6` (PR #71 merged); version `2.2.33.0`.
-- **B05 — Driver Detection & Installation (Issue #72, HIGH):** PR #73, branch `feat/b05-driver-detection-install`; approved baseline `13bad2e125579de60e99e53c5bd958cbb299d9ce`. Implementation reviewed at code SHA `8ea2d1986890bfb137b3cf4b908a32125dbd73b8`; version unchanged.
-- **Founder decision — ACCEPT WITH LIMITATIONS (09/12/2026):** Founder accepts the B05 work and reported test steps with the limitations below. This records work-item acceptance only; PR #73 remains open and merge requires separate explicit Founder approval.
-- **Architect review R2/2:** R1-01 (AC09), R1-02 (AC02), R1-03 (AC06) considered resolved in source/tests. No R3. R2-01 is explicitly accepted as a known limitation: `App/PrinterConnect.Core.ps1` still treats PnPUtil exit 259 as success and proceeds to `Staged` / `Add-PrinterDriver`; test injection for 259 is absent. AC06 is therefore accepted with this exception, not a full pass.
-- **Evidence:** CI run [48194195599](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/48194195599) — `wpf` PASS, `sync-index` skipped. Laptop Windows PowerShell 5.1 read-only checks at exact code SHA — `EXECUTION_VERIFIED / REAL_MACHINE`. VM driver install + Fix Driver R1-01 and technician machine Toshiba IP install/print — `REPORTED` from Lead/Founder comment; full transcripts remain on the machines and were not attached for independent Architect inspection.
-- **Known validation limits / side effects:** R1-01 has VM evidence, not a physical USB Code 28 device; R1-02 real-machine evidence is INF read/parse only, with OS-decoration selection covered by tests. Technician machine's default printer changed to the new queue; restoration is not evidenced. Three out-of-allowlist backlog items remain untouched: stale CAB/folder confirmation wording, missing log reason for ambiguous INF skip, and USB missing-driver device classification on Windows build 26200.
-- **Scope/version:** no version bump; no main commit; no merge.
+- **Pre-merge main baseline:** `77e92158b2df77dc9add0ea97b6c250b79d69aa8`; version `2.2.33.0`.
+- **B05 — Driver Detection & Installation (Issue #72, HIGH):** PR #73 merged as `f2ec210d524abbc9a3d89cfdb069d92456661672`. Founder accepted B05 with limitations at Architect review R2/2. Retained limitations: R1-01 VM-only evidence; R1-02 real-machine evidence covers INF read/parse only; prior VM/technician runs remain REPORTED; technician-machine default printer changed. Issue #72 remains open for its accepted limitations.
+- **B05-R2-01 (Issue #74, HIGH):** PR #76 head `ec1678240a878f71e0183f91446ab200c34b02b7`. Only PnPUtil exit 0/3010 stages; 259 and other codes fail closed before `Add-PrinterDriver`. Failure-injection covers 259/1/5 with forbidden side effects asserted; 0/3010 regressions retained. Index regenerated. Exact-head WPF CI run [48331895900](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/48331895900) passed; `Build-UpdateIndex.ps1 -Check` passed. Founder-run Windows VM transcript, app events and summary are attached at [comment #7555827284](https://github.com/dangvien-dev/TechMaster-Deploy/pull/76#issuecomment-7555827284): exact SHA, clean tree, Windows PowerShell 5.1, elevated VirtualBox VM, exit 0; successful install/read-back and idempotent second run. Architect technical disposition: ACCEPT; Review 1's missing-VM-evidence finding was withdrawn because the transcript predated that review.
+- **Backlog (Issue #75, not scoped):** Fix Driver confirmation wording, ambiguous-INF skip logging, and USB missing-driver classification on Windows build 26200.
+- **Scope/version:** no product version bump. Founder explicitly authorized merge of PR #76 on 09/12/2026; merge execution is the immediate NEXT.
 
 ## NEXT
 
-1. Await separate explicit Founder decision to merge PR #73; do not merge based on acceptance alone.
-2. If merged, close Issue #72 and update the main handoff through the same PR.
-3. Track R2-01 and the three out-of-scope backlog items separately if Founder prioritizes them; do not reopen B05 review or start R3.
+1. Merge PR #76 at the verified head above; it closes Issue #74.
+2. Open B04 — Shared Printer as a separate HIGH-risk Work Item, using the post-merge `main` SHA as its baseline. Roadmap scope is Founder-approved by `FOUNDER-DECISION-LAN-01` / B00.7: shared-printer connection, SMB/RPC distinction, authentication, server-driver handling and Toshiba failure diagnosis. Keep B03 IP setup separate; B05 driver installation separate; B06 Registry/RPC mutation and rollback separate; B07 Worker lifecycle separate. Freeze exact file allowlist, AC, validation and stop conditions in the B04 brief before implementation.
+3. Lead Developer implements B04 only after the Work Item brief is frozen; Architect reviews independently (maximum two rounds). Do not block independent mock/CI/VM work on physical IP-printer availability; report any real-device gap honestly.
 
 ## Boundaries
 
-Founder owns priority, scope/risk, acceptance and merge. Claude Code is Lead Developer / Primary Executor. ChatGPT is Architect for approved architecture, reviews and documentation. Maximum two open PRs; handoff stays within one page and is updated in the relevant work PR. No direct commit to main; no merge without explicit Founder approval. Preserve DESIGN.md and Windows security invariants.
+Founder owns priority, scope/risk, acceptance and merge. Claude Code is Lead Developer / Primary Executor. ChatGPT is Architect for approved architecture, reviews and documentation. Maximum two open PRs; update this handoff in the relevant work PR. No direct commit to `main`; no merge without explicit Founder approval. Preserve DESIGN.md and Windows security invariants.
