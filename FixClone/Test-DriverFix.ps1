@@ -158,10 +158,14 @@ try{
     [IO.File]::AppendAllText($candidate.Path,"`n; changed")
     Throws {Invoke-DriverFixAddPackage $session $candidate.Path 'test' $candidate.Hash} 'An INF changed after matching is never installed'
     Assert ($script:nativeCalls.Count -eq 0) 'Hash mismatch executes no native command'
+    $manualRepo=Join-Path $root 'manual source';New-Item -ItemType Directory -Path (Join-Path $manualRepo 'sub') -Force|Out-Null
+    [IO.File]::WriteAllText((Join-Path $manualRepo 'sub\match.inf'),"[Version]`nDriverVer=01/01/2024,1.0.0.0`nX=I,ACPI\INTC1055")
+    [IO.File]::WriteAllText((Join-Path $manualRepo 'unmatched.inf'),"[Version]`nDriverVer=01/01/2026,9.0.0.0`nX=I,PCI\VEN_1111&DEV_2222")
     $script:mode='reboot'
-    $manual=Invoke-DriverFixInstallSource $session $repo
+    $manual=Invoke-DriverFixInstallSource $session $manualRepo
     Assert ($manual.Native.RebootRequired -and $session.Actions[-1].RebootRequired) 'pnputil 3010 is recorded as reboot-required, with no reboot command'
-    Assert ($script:nativeCalls[0].Arguments[0] -eq '/add-driver' -and $script:nativeCalls[0].Arguments[1] -eq (Join-Path $repo '*.inf') -and '/subdirs' -in $script:nativeCalls[0].Arguments) 'Folder install passes wildcard and subdirs as arguments, not shell text'
+    $adds=@($script:nativeCalls|Where-Object {$_.Arguments[0] -eq '/add-driver'})
+    Assert ($adds.Count -eq 1 -and $adds[0].Arguments[1] -ceq (Join-Path (Join-Path $manualRepo 'sub') 'match.inf') -and $adds[0].Arguments.Count -eq 3 -and $adds[0].Arguments[2] -eq '/install') 'B05-R1-01 folder install stages only the Hardware-ID-matched INF: no wildcard, no /subdirs, unmatched INF never reaches pnputil'
     Assert ($session.Current.Problems.Count -eq 1 -and (Compare-DriverFixSnapshot $session.Before $session.Current).Resolved.Count -eq 0) 'Native success never falsely clears unresolved devices'
     $script:mode='normal'
     $cab=Join-Path $root 'downloaded driver.cab';[IO.File]::WriteAllText($cab,'test fixture, not a real CAB')
@@ -170,8 +174,27 @@ try{
     Assert ($expandCall.Arguments[0] -ceq '-F:*' -and $expandCall.Arguments[1] -ceq $cab) 'CAB expands with separate safe arguments'
     Assert (-not (Test-Path -LiteralPath $expandCall.Arguments[2])) 'Owned temporary extraction directory is removed after installation'
     Assert ([IO.File]::ReadAllText($session.LogPath) -match 'cab-source' -and [IO.File]::ReadAllText($session.LogPath) -match 'inf-manifest') 'CAB hash and extracted INF manifest logged'
-    $script:mode='failed';Throws {Invoke-DriverFixInstallSource $session $repo} 'Failed hardware rescan is surfaced after a failed install'
+    $script:mode='failed';Throws {Invoke-DriverFixInstallSource $session $manualRepo} 'Failed hardware rescan is surfaced after a failed install'
     Assert (-not $session.Actions[-1].Success) 'A nonzero native exit is retained as failure'
+    # B05-R1-01: nothing without a unique Hardware ID match reaches pnputil.
+    $script:mode='normal';$kept=$session.Current
+    $unmatchedOnly=Join-Path $root 'unmatched only';New-Item -ItemType Directory -Path $unmatchedOnly|Out-Null
+    Copy-Item -LiteralPath (Join-Path $manualRepo 'unmatched.inf') -Destination $unmatchedOnly
+    $ambiguous=Join-Path $root 'ambiguous source';New-Item -ItemType Directory -Path $ambiguous|Out-Null
+    foreach($name in 'a.inf','b.inf'){Copy-Item -LiteralPath (Join-Path $manualRepo 'sub\match.inf') -Destination (Join-Path $ambiguous $name)}
+    $compatDevice=Device 'compat-manual' @('ACPI\NOMATCH');$compatDevice|Add-Member -NotePropertyName CompatibleIds -NotePropertyValue @('ACPI\INTC1055')
+    $refused=@(
+        @('unmatched INF',$unmatchedOnly,(Device 'one' @('ACPI\INTC1055'))),
+        @('Compatible ID only',$manualRepo,$compatDevice),
+        @('ambiguous INFs',$ambiguous,(Device 'one' @('ACPI\INTC1055'))),
+        @('CAB without a match',$cab,$compatDevice)
+    )
+    foreach($case in $refused){
+        $session.Current=Snapshot @($case[2]);$count=@($script:nativeCalls|Where-Object {$_.Arguments[0] -eq '/add-driver'}).Count
+        Throws {Invoke-DriverFixInstallSource $session $case[1]} ('B05-R1-01 '+$case[0]+' is reported, not silently successful')
+        Assert (@($script:nativeCalls|Where-Object {$_.Arguments[0] -eq '/add-driver'}).Count -eq $count) ('B05-R1-01 '+$case[0]+' never reaches pnputil')
+    }
+    $session.Current=$kept
     $script:mode='normal';$script:fixture=Snapshot @((Device 'generic-parent' @('ACPI\CHAIN0001')))
     $machine.Manufacturer='Generic OEM';$machine.Model='Any board';$machine.Bios='1.0'
     $generic=New-DriverFixSession (Join-Path $root 'GenericHome')
@@ -182,6 +205,11 @@ try{
     $result=Invoke-DriverFixRepository $generic $chain
     Assert ($result.Rounds -eq 4 -and $result.Attempts -eq 4 -and $script:stage -eq 4) 'Generic OEM works through parent/child chain and never exceeds four rounds'
     Assert ($generic.Current.Problems[0].InstanceId -eq 'child4') 'Child exposed on last round stays visible for further work'
+    $script:mode='chain';$script:stage=0;$script:fixture=Snapshot @((Device 'manual-parent' @('ACPI\CHAIN0001')))
+    $manualChain=New-DriverFixSession (Join-Path $root 'ManualChainHome')
+    $result=Invoke-DriverFixInstallSource $manualChain $chain
+    Assert ($result.Rounds -eq 4 -and $result.Attempts -eq 4) 'B05-R1-01 manual source follows parent/child devices for at most four rounds'
+    $script:fixture=$generic.Current
     $script:mode='normal';$static=New-DriverFixSession (Join-Path $root 'StaticHome')
     $result=Invoke-DriverFixRepository $static $chain
     Assert ($result.Attempts -eq 1) 'Same device/INF/hash is not repeatedly installed without progress'
@@ -226,5 +254,14 @@ try{
     Assert ($second -ne $htmlPath -and (Test-Path -LiteralPath $htmlPath)) 'Repeated exports preserve earlier reports'
     $payloads=@(& git -C (Split-Path -Parent $PSScriptRoot) ls-files '*.cab' '*.inf' '*.sys' '*.cat')
     Assert ($payloads.Count -eq 0) 'No redistributable driver payload is tracked'
+    # B05-AC03/AC04: ambiguous INF candidates and 2000-file limit
+    $ambigIndex=@(
+        [pscustomobject]@{Path='a.inf';Text='[X]`nD=I,PCI\VEN_8086&DEV_1234';Version='1.0.0.0';Hash='h1'},
+        [pscustomobject]@{Path='b.inf';Text='[X]`nD=I,PCI\VEN_8086&DEV_1234';Version='1.0.0.0';Hash='h2'}
+    )
+    Assert ($null -eq (Get-DriverFixInfCandidate (Device 'ambig' @('PCI\VEN_8086&DEV_1234')) $ambigIndex $null @{})) 'B05-AC04 ambiguous equal-version INF candidates refuse automatic install'
+    $compatOnly=Device 'compat' @();$compatOnly | Add-Member -NotePropertyName CompatibleIds -NotePropertyValue @('PCI\VEN_8086&DEV_1234')
+    Assert ($null -eq (Get-DriverFixInfCandidate $compatOnly @($ambigIndex[0]) $null @{})) 'B05-AC04 compatible ID alone never triggers automatic install'
+    Throws {Get-DriverFixInfFiles $chain -MaxFiles 0} 'B05-AC03 MaxFiles limit refuses oversized INF tree' 'hơn 0'
     Write-Host "PASS: $checks Fix Driver assertions. All installation, disable, WMI and native operations were simulated."
 }finally{if(Test-Path -LiteralPath $root){Remove-Item -LiteralPath $root -Recurse -Force}}

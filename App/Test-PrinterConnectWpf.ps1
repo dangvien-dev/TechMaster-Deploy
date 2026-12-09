@@ -61,8 +61,8 @@ try{
         foreach($scale in 1.0,1.5){
             $size=[Windows.Size]::new((1024/$scale),(768/$scale))
             $view.Content.Measure($size);$view.Content.Arrange([Windows.Rect]::new($size));$view.UpdateLayout()
-            $visible=if($mode -eq 'Ip'){@('Address','PortNumber','PrinterName','Driver')}else{@('SharePath','Account','Password','Driver','PickDriverFolder','RpcEnable','RpcUndo')}
-            $hidden=if($mode -eq 'Ip'){@('SharePath','RpcEnable','PickDriverFolder')}else{@('Address','SetA4')}
+            $visible=if($mode -eq 'Ip'){@('Address','PortNumber','PrinterName','Driver','PickDriverFolder','InstallDriver')}else{@('SharePath','Account','Password','Driver','PickDriverFolder','RpcEnable','RpcUndo')}
+            $hidden=if($mode -eq 'Ip'){@('SharePath','RpcEnable')}else{@('Address','SetA4','InstallDriver')}
             Assert (@($visible | Where-Object {$view.FindName($_).ActualHeight -le 0}).Count -eq 0 -and @($hidden | Where-Object {$view.FindName($_).ActualHeight -gt 0}).Count -eq 0) "$mode lays out its own fields and none of the others at $scale"
             Assert ($view.FindName('Diagnose').ActualHeight -gt 0 -and $view.FindName('Apply').ActualHeight -gt 0 -and $view.FindName('Close').ActualWidth -gt 0) "Footer actions are laid out at $scale"
             Assert ($view.FindName('Address').Parent.CornerRadius.TopLeft -gt 0 -and $view.FindName('Driver').Parent.CornerRadius.TopLeft -gt 0) 'Inputs use the rounded shared controls'
@@ -83,19 +83,25 @@ try{
     $payload=$script:captured.Args[2]
     Assert ($script:captured.Args[1] -ceq 'Apply' -and $payload.Name -ceq 'Microsoft Print To PDF (192.168.1.50)' -and $payload.Driver -ceq 'Microsoft Print To PDF' -and $payload.Inf -ceq '' -and $payload.A4 -and -not $payload.Default -and -not $payload.TestPage) 'Apply names the queue after model and IP when the name is empty; A4 is on by default'
     Reset-Job $ip
-    # B03-F03: IP mode offers no driver folder, never scans one and lists only drivers registered in the spooler.
+    # B05 AC07: IP mode exposes folder/INF selection and a separate explicit "Cài driver" action; "Thêm máy in" still requires a registered driver.
     $script:folder='D:\KhoDriver\Toshiba'
-    Assert ($ip.FindName('PickDriverFolder').Visibility -eq 'Collapsed' -and $share.FindName('PickDriverFolder').Visibility -eq 'Visible') 'B03-F03 the folder button is hidden in IP mode and kept for the shared-printer flow'
+    Assert ($ip.FindName('PickDriverFolder').Visibility -eq 'Visible' -and $ip.FindName('InstallDriver').Visibility -eq 'Visible' -and $share.FindName('PickDriverFolder').Visibility -eq 'Visible' -and $share.FindName('InstallDriver').Visibility -eq 'Collapsed') 'B05-AC07 IP mode exposes PickDriverFolder and InstallDriver; Share mode hides InstallDriver'
     Click $ip 'PickDriverFolder'
-    Assert ($null -eq $script:captured) 'B03-F03 clicking the folder button in IP mode starts no scan'
-    Start-DeployPrinterConnectTask $ip 'Scan' @{Folder='D:\KhoDriver\Toshiba'}
-    Assert ($null -eq $script:captured -and -not $ip.Tag.Job -and $ip.FindName('Status').Text -match 'chỉ dùng driver đã đăng ký') 'B03-F03 a Scan request in IP mode is refused with a notice and starts no work'
+    Assert ($ip.Tag.Job -and $script:captured.Args[1] -ceq 'Scan' -and $script:captured.Args[2].Folder -ceq 'D:\KhoDriver\Toshiba') 'B05-AC07 clicking PickDriverFolder in IP mode starts Scan'
+    Reset-Job $ip
     $ip.Tag.Action='Scan'
     Complete-DeployPrinterConnectTask $ip ([pscustomobject]@{Message='Tìm thấy 1 model';Kind='Success';Packages=@([pscustomobject]@{Model='TOSHIBA e-STUDIO2010AC PCL6';Manufacturer='Toshiba';Inf='D:\KhoDriver\Toshiba\esf6u.inf'});Log=''})
     $names=@($ip.FindName('Driver').ItemsSource | ForEach-Object {$_.Name})
-    Assert ($names.Count -eq 2 -and $names -notcontains 'TOSHIBA e-STUDIO2010AC PCL6' -and @($ip.FindName('Driver').ItemsSource | Where-Object {$_.Inf}).Count -eq 0) 'B03-F03 IP mode lists only drivers registered in the spooler even if packages arrive'
-    Assert ($ip.FindName('Subtitle').Text -match 'đã đăng ký trong Print Spooler' -and $ip.FindName('DriverHint').Text -match 'không cài hay cập nhật driver' -and $ip.FindName('Subtitle').Text -notmatch 'cài driver từ kho') 'B03-F03 IP notices tell the user to pick a registered driver'
-    $ip.FindName('Driver').SelectedItem=@($ip.FindName('Driver').ItemsSource)[1]
+    Assert ($names -contains 'TOSHIBA e-STUDIO2010AC PCL6' -and $ip.FindName('Driver').SelectedItem.Inf -ceq 'D:\KhoDriver\Toshiba\esf6u.inf') 'B05-AC07 IP mode lists scanned package models alongside registered drivers'
+    Click $ip 'Apply'
+    Assert ($null -eq $script:captured -and $ip.FindName('Status').Text -match 'Cài driver trước') 'B05-AC07 Thêm máy in refuses an uninstalled folder package until Cài driver succeeds'
+    Click $ip 'InstallDriver'
+    Assert ($ip.Tag.Job -and $script:captured.Args[1] -ceq 'InstallDriver' -and $script:captured.Args[2].Driver -ceq 'TOSHIBA e-STUDIO2010AC PCL6' -and $script:captured.Args[2].Inf -ceq 'D:\KhoDriver\Toshiba\esf6u.inf') 'B05-AC07 Cài driver sends explicit InstallDriver payload'
+    Reset-Job $ip
+    $ip.Tag.Action='InstallDriver'
+    Complete-DeployPrinterConnectTask $ip ([pscustomobject]@{Message='✓ Đã cài';Kind='Success';Drivers=@('Microsoft Print To PDF','TOSHIBA Universal Printer 2','TOSHIBA e-STUDIO2010AC PCL6');InstalledModel='TOSHIBA e-STUDIO2010AC PCL6';Ready=$true;RebootRequired=$false;Log=''})
+    Assert ($ip.FindName('Driver').SelectedItem.Name -ceq 'TOSHIBA e-STUDIO2010AC PCL6' -and $ip.FindName('Driver').SelectedItem.Inf -ceq '') 'B05-AC07 after InstallDriver verification the registered driver is selected'
+    $ip.FindName('Driver').SelectedItem=@($ip.FindName('Driver').ItemsSource | Where-Object {$_.Name -ceq 'TOSHIBA Universal Printer 2' -and -not $_.Inf})[0]
     $ip.FindName('PrinterName').Text='Photocopy tầng 2';$ip.FindName('SetDefault').IsChecked=$true;$ip.FindName('TestPage').IsChecked=$true;$ip.FindName('SetA4').IsChecked=$false
     Click $ip 'Apply'
     $payload=$script:captured.Args[2]

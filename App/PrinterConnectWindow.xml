@@ -37,9 +37,10 @@
   <Border x:Name="DriverCard" Style="{StaticResource Card}"><StackPanel>
    <TextBlock Text="Driver" Style="{StaticResource Heading}"/>
    <TextBlock x:Name="DriverHint" Text="Chọn driver đã cài trên máy, hoặc chọn thư mục driver đã giải nén của hãng (kho USB / NAS): app cài bằng quyền Administrator, chỉ nhận driver có chữ ký." Style="{StaticResource Label}" Margin="0,0,0,10"/>
-   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="8"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <Border Tag="RoundedClip" CornerRadius="8" BorderBrush="#C7D5E5" BorderThickness="1" Background="White"><ComboBox x:Name="Driver" BorderThickness="0" DisplayMemberPath="Label"/></Border>
     <Button x:Name="PickDriverFolder" Grid.Column="2" Content="Chọn thư mục driver…" Background="#E7EEF8" Foreground="#183655"/>
+    <Button x:Name="InstallDriver" Grid.Column="4" Content="Cài driver" Background="#E7EEF8" Foreground="#183655"/>
    </Grid>
   </StackPanel></Border>
   <Border x:Name="RpcCard" Style="{StaticResource Card}"><StackPanel>

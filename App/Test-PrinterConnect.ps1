@@ -3,6 +3,9 @@ $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'PrinterConnect.Core.ps1')
 # B2-04: the real interactive-user guard, kept before the mocks below replace it, to prove the shared-printer flow honours it.
 $realConnectGuard=${function:Assert-DeployConnectUser}
+# B05-R1-02: the INF OS decorations are resolved against a fixed Windows, not the machine running the tests.
+$script:os=[pscustomobject]@{Major=10;Minor=0;Build=22631;ProductType=1;SuiteMask=256}
+function Get-DeployPrinterOsVersion {$script:os}
 $checks=0
 function Assert($c,$m){if(-not $c){throw "FAIL: $m"};$script:checks++}
 function Throws([scriptblock]$action,$m,$pattern=''){$failed=$false;$text='';try{& $action | Out-Null}catch{$failed=$true;$text=$_.Exception.GetBaseException().Message};Assert ($failed -and (-not $pattern -or $text -match $pattern)) "$m ($text)"}
@@ -84,14 +87,15 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     $script:ports=New-Object Collections.ArrayList;$script:printers=New-Object Collections.ArrayList
     $script:pnpExit=0;$script:remoteDriver='';$script:logon=0;$script:cleanup=0;$script:creds=@{};$script:connectFailure=$null
     $script:rpc=[pscustomobject]@{Present=$false;Value=$null;Kind=''};$script:build=22631;$script:rpcBackup=Join-Path $temp 'rpc-backup.json';$script:spoolerRestarts=0;$script:spoolerFail=$false
+    $script:spoolerState='Running';$script:addDriverFail='';$script:skipRegisterDriver=$false
     function Test-DeployPrinterAdmin {$script:admin}
     function Test-DeployTcpPort([string]$HostName,[int]$Port,[int]$TimeoutMs=1500){$key=$HostName+':'+$Port;if($script:tcp.ContainsKey($key)){$script:tcp[$key]}else{$false}}
     function Test-DeployPing([string]$HostName){$script:ping}
-    function Get-DeploySpoolerState {'Running'}
+    function Get-DeploySpoolerState {$script:spoolerState}
     function Get-PrinterDriver {@($script:drivers | ForEach-Object {[pscustomobject]@{Name=$_;PrinterEnvironment='Windows x64'}})}
     function Get-DeployPrinterArchitecture {'amd64'}
     function Invoke-DeployPnputil([string[]]$Arguments){[void]$script:calls.Add('pnputil:'+($Arguments -join ' '));[pscustomobject]@{ExitCode=$script:pnpExit;Output='ok'}}
-    function Add-PrinterDriver([string]$Name){[void]$script:calls.Add('driver:'+$Name);[void]$script:drivers.Add($Name)}
+    function Add-PrinterDriver([string]$Name){[void]$script:calls.Add('driver:'+$Name);if($script:addDriverFail){throw $script:addDriverFail};if(-not $script:skipRegisterDriver){[void]$script:drivers.Add($Name)}}
     function Get-PrinterPort {@($script:ports)}
     function Add-PrinterPort([string]$Name,[string]$PrinterHostAddress,[int]$PortNumber){[void]$script:calls.Add('port:'+$Name+':'+$PortNumber);if($script:addPortFail){throw $script:addPortFail};[void]$script:ports.Add([pscustomobject]@{Name=$Name;PrinterHostAddress=$PrinterHostAddress;PortNumber=$PortNumber;Protocol='RAW';SNMPEnabled=$false})}
     function Remove-PrinterPort([string]$Name){[void]$script:calls.Add('unport:'+$Name);if($script:removePortFail){throw $script:removePortFail};DropPort $Name}
@@ -574,5 +578,112 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     Assert ($r.Kind -eq 'Success' -and @($r.Packages).Count -eq 3) 'The worker scans a driver folder'
     $r=Invoke-DeployPrinterConnectAction 'Inspect' $null $log
     Assert (@($r.Drivers) -contains 'Microsoft Print To PDF' -and $r.Rpc.Build -eq 22631) 'Inspect returns installed drivers and the RPC state'
+
+    # ---------- B05 Driver Detection & Installation (failure-injection) ----------
+    Assert (@(Get-DeployPrinterInfModels ($inf -replace 'ClassGuid=\{4D36E979[^}]+\}','ClassGuid={4d36e972-e325-11ce-bfc1-08002be10318}') 'amd64').Count -eq 0) 'B05-AC02 mismatched Class=Printer with non-printer ClassGuid is rejected'
+    $utf8NoBomPath=Join-Path $temp 'utf8-nobom.inf'
+    [IO.File]::WriteAllBytes($utf8NoBomPath,[Text.UTF8Encoding]::new($false).GetBytes(($inf -replace 'Canon LBP2900; Series','Máy in Tiếng Việt')))
+    Assert (@(Get-DeployPrinterInfModels (Read-DeployInfText $utf8NoBomPath) 'amd64' | Where-Object {$_.Model -ceq 'Máy in Tiếng Việt'}).Count -eq 1) 'B05-AC02 UTF-8 without BOM INF is decoded accurately'
+    $utf16BePath=Join-Path $temp 'utf16be-nobom.inf'
+    [IO.File]::WriteAllBytes($utf16BePath,[Text.Encoding]::BigEndianUnicode.GetBytes($inf))
+    Assert (@(Get-DeployPrinterInfModels (Read-DeployInfText $utf16BePath) 'amd64').Count -eq 3) 'B05-AC02 UTF-16 BE without BOM INF is decoded accurately'
+
+    $badScanDir=Join-Path $temp 'BadScan'
+    New-Item -ItemType Directory $badScanDir -Force | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $badScanDir 'locked.inf'),[byte[]]@(0x41,0x42))
+    $lockStream=[IO.File]::Open((Join-Path $badScanDir 'locked.inf'),'Open','ReadWrite','None')
+    try{
+        $scanDiag=Get-DeployPrinterDriverPackages $badScanDir 'amd64' -IncludeDiagnostics
+        Assert ($scanDiag.Incomplete -and $scanDiag.UnreadableInfs.Count -eq 1 -and $scanDiag.Packages.Count -eq 0) 'B05-AC03 unreadable INF is recorded in diagnostics'
+        $scanRes=Invoke-DeployPrinterConnectAction 'Scan' @{Folder=$badScanDir} $log
+        Assert ($scanRes.Kind -eq 'Attention' -and $scanRes.Incomplete -and $scanRes.Message -match 'Quét chưa đầy đủ' -and $scanRes.Message -notmatch 'Không có driver máy in') 'B05-AC03 incomplete scan never reports no driver found'
+    }finally{$lockStream.Dispose()}
+
+    $esfInf=Join-Path $kho 'Toshiba\x64\esf6u.inf'
+    $script:drivers.Remove('TOSHIBA e-STUDIO2010AC PCL6')
+    $script:admin=$false
+    Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} 'B05-AC05 driver install refuses non-admin' 'Administrator'
+    $script:admin=$true;$script:spoolerState='Stopped'
+    Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} 'B05-AC06 driver install fails closed when Print Spooler is stopped' 'Print Spooler'
+    $script:spoolerState='Running'
+    Throws {Install-DeployPrinterDriver 'TOSHIBA x86 Only' $esfInf $log} 'B05-AC05 wrong architecture model is refused' 'không có model'
+    $script:pnpExit=5;$before=$script:calls.Count
+    Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} 'B05-AC05 pnputil failure fails closed' 'pnputil mã 5'
+    Assert (@(Since $before | Where-Object {$_ -like 'driver:*'}).Count -eq 0) 'B05-AC05 failed pnputil never calls Add-PrinterDriver'
+    $script:pnpExit=0;$script:addDriverFail='Spooler registration rejected';$before=$script:calls.Count
+    Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} 'B05-AC06 Add-PrinterDriver failure retains staged package without rollback' 'giữ nguyên'
+    Assert (@(Since $before | Where-Object {$_ -like 'pnputil:*'}).Count -eq 1 -and $source -notmatch 'pnputil.*delete-driver') 'B05-AC06 no automatic pnputil /delete-driver rollback'
+    $script:addDriverFail='';$script:skipRegisterDriver=$true
+    Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} 'B05-AC06 readback failure is caught and does not report ready' 'chưa xác nhận'
+    $script:skipRegisterDriver=$false;$script:pnpExit=3010
+    $r3010=Invoke-DeployPrinterConnectAction 'InstallDriver' @{Driver='TOSHIBA e-STUDIO2010AC PCL6';Inf=$esfInf} $log
+    Assert ($r3010.Kind -eq 'Attention' -and $r3010.Ready -and $r3010.RebootRequired -and $r3010.InstalledModel -ceq 'TOSHIBA e-STUDIO2010AC PCL6' -and @($r3010.Drivers) -contains 'TOSHIBA e-STUDIO2010AC PCL6' -and $r3010.Message -match '3010') 'B05-AC06/AC07 InstallDriver records 3010 reboot-required without restarting and refreshes Drivers'
+    $script:pnpExit=0
+    $rIdem=Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log
+    Assert (-not $rIdem.Installed -and $rIdem.Ready -and $rIdem.State -eq 'Verified') 'B05-AC06 installing an already-registered driver is idempotent'
+
+    # ---------- B05-R1-02: one Models section per Manufacturer line, chosen by the Windows version ----------
+    $osInf=@'
+[Version]
+Class=Printer
+[Manufacturer]
+"ACME"=ACME,NTamd64.10.0,NTamd64.10.0...22000,NTamd64.10.0...26100,NTamd64.11.0
+"SKU"=SKU,NTamd64.10.0,NTamd64.10.0.3
+"SUITE"=SUITE,NTamd64.10.0..0x80
+"OLD"=OLD,NTamd64.6.3...99999
+"BAD"=BAD,NTamd64.abc
+[ACME.NTamd64.10.0]
+"ACME Win10"=A
+[ACME.NTamd64.10.0...22000]
+"ACME 22000"=A
+[ACME.NTamd64.10.0...26100]
+"ACME 26100"=A
+[ACME.NTamd64.11.0]
+"ACME Future"=A
+[SKU.NTamd64.10.0]
+"SKU Any"=A
+[SKU.NTamd64.10.0.3]
+"SKU Server"=A
+[SUITE.NTamd64.10.0..0x80]
+"SUITE Datacenter"=A
+[OLD.NTamd64.6.3...99999]
+"OLD 6.3"=A
+[BAD.NTamd64.abc]
+"BAD Model"=A
+'@
+    $cases=@(
+        @(10,0,19045,1,256,'ACME Win10|OLD 6.3|SKU Any'),
+        @(10,0,22631,1,256,'ACME 22000|OLD 6.3|SKU Any'),
+        @(10,0,26100,3,128,'ACME 26100|OLD 6.3|SKU Server|SUITE Datacenter'),
+        @(11,0,100,1,128,'ACME Future|OLD 6.3|SKU Any|SUITE Datacenter'),
+        @(6,1,7601,1,256,'')
+    )
+    foreach($case in $cases){
+        $os=[pscustomobject]@{Major=$case[0];Minor=$case[1];Build=$case[2];ProductType=$case[3];SuiteMask=$case[4]}
+        $expected=$case[5]
+        $got=@(Get-DeployPrinterInfModels $osInf 'amd64' $os).Model -join '|'
+        Assert ($got -ceq $expected) ('B05-R1-02 Windows '+$os.Major+'.'+$os.Minor+'.'+$os.Build+' type '+$os.ProductType+' lists ['+$expected+'], got ['+$got+']')
+    }
+    $osPath=Join-Path $temp 'os.inf';[IO.File]::WriteAllText($osPath,$osInf)
+    $before=$script:calls.Count
+    Throws {Install-DeployPrinterDriver 'ACME 26100' $osPath $log} 'B05-R1-02 a model for another Windows build is not installed' 'không có model'
+    Assert ((Since $before).Count -eq 0) 'B05-R1-02 the refusal runs no pnputil or Add-PrinterDriver'
+
+    # ---------- B05-R1-03: only the exact PrinterEnvironment counts as registered ----------
+    $script:driverEnv=''
+    function Get-PrinterDriver {@($script:drivers | ForEach-Object {[pscustomobject]@{Name=$_;PrinterEnvironment=$script:driverEnv}})}
+    foreach($wrong in '','Windows NT x86'){
+        $script:driverEnv=$wrong;$label=$(if($wrong){$wrong}else{'(empty)'})
+        Assert (@(Get-DeployInstalledPrinterDrivers).Count -eq 0) ('B05-R1-03 PrinterEnvironment '+$label+' is not listed as installed')
+        $before=$script:calls.Count
+        Throws {Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log} ('B05-R1-03 PrinterEnvironment '+$label+' skips neither the install nor the readback') 'chưa xác nhận'
+        Assert (@(Since $before | Where-Object {$_ -like 'pnputil:*'}).Count -eq 1) ('B05-R1-03 PrinterEnvironment '+$label+' is not taken by the already-installed fast path')
+        $snap=Snap;$before=$script:calls.Count
+        Throws {Add-DeployIpPrinter '192.168.1.50' 9100 'Env check' $driverModel $false $false $false $log} ('B05-R1-03 PrinterEnvironment '+$label+' cannot back an IP queue') 'chưa đăng ký trong Print Spooler'
+        Assert ((Snap) -ceq $snap -and (Since $before).Count -eq 0) ('B05-R1-03 PrinterEnvironment '+$label+' creates no port or queue')
+    }
+    $script:driverEnv='Windows x64'
+    $exact=Install-DeployPrinterDriver 'TOSHIBA e-STUDIO2010AC PCL6' $esfInf $log
+    Assert ($exact.Ready -and $exact.State -eq 'Verified' -and @(Get-DeployInstalledPrinterDrivers) -ccontains 'TOSHIBA e-STUDIO2010AC PCL6') 'B05-R1-03 the exact PrinterEnvironment is accepted'
     Write-Host "PASS: $checks network printer assertions; input, Win32 codes 0x11b / 0x709 / 0xbcb, INF models, TCP/IP add, shared connection with saved password, driver from folder, RPC mode with backup / undo, diagnosis."
 }finally{if(Test-Path $temp){Remove-Item -LiteralPath $temp -Recurse -Force}}

@@ -90,7 +90,7 @@ function Get-DeployPrinterEnvironment([string]$Architecture) {
 }
 function Get-DeployInstalledPrinterDrivers {
     $environment=Get-DeployPrinterEnvironment (Get-DeployPrinterArchitecture)
-    @(Get-PrinterDriver -ErrorAction Stop | Where-Object {-not [string]$_.PrinterEnvironment -or [string]$_.PrinterEnvironment -eq $environment} | ForEach-Object {[string]$_.Name} | Sort-Object -Unique)
+    @(Get-PrinterDriver -ErrorAction Stop | Where-Object {[string]$_.PrinterEnvironment -eq $environment} | ForEach-Object {[string]$_.Name} | Sort-Object -Unique)
 }
 function Get-DeployRemotePrinterDriver([string]$Server,[string]$Share) {
     $found=@(Get-Printer -ComputerName $Server -ErrorAction Stop | Where-Object {[string]$_.ShareName -ieq $Share -or [string]$_.Name -ieq $Share})
@@ -247,17 +247,49 @@ function Resolve-DeployInfString([string]$Value,$Strings) {
     if($text.Length -ge 2 -and $text.StartsWith('"') -and $text.EndsWith('"')){$text=$text.Substring(1,$text.Length-2)}
     return $text.Replace('""','"').Trim()
 }
-# INF files are ANSI or UTF-16 (often with, sometimes without a byte-order mark); UTF-8 needs a BOM.
+# INF files are ANSI, UTF-8 (with or without BOM), or UTF-16 LE/BE (with or without BOM).
 function Read-DeployInfText([string]$Path) {
     [byte[]]$bytes=[IO.File]::ReadAllBytes($Path)
     if($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF){return [Text.Encoding]::UTF8.GetString($bytes,3,$bytes.Length-3)}
     if($bytes.Length -ge 2 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE){return [Text.Encoding]::Unicode.GetString($bytes,2,$bytes.Length-2)}
     if($bytes.Length -ge 2 -and $bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF){return [Text.Encoding]::BigEndianUnicode.GetString($bytes,2,$bytes.Length-2)}
-    if($bytes.Length -ge 4 -and $bytes[1] -eq 0 -and $bytes[3] -eq 0){return [Text.Encoding]::Unicode.GetString($bytes)}
+    if($bytes.Length -ge 4 -and $bytes[1] -eq 0 -and $bytes[3] -eq 0 -and ($bytes[0] -ne 0 -or $bytes[2] -ne 0)){return [Text.Encoding]::Unicode.GetString($bytes)}
+    if($bytes.Length -ge 4 -and $bytes[0] -eq 0 -and $bytes[2] -eq 0 -and ($bytes[1] -ne 0 -or $bytes[3] -ne 0)){return [Text.Encoding]::BigEndianUnicode.GetString($bytes)}
+    foreach($b in $bytes){
+        if($b -ge 0x80){
+            try{return [Text.UTF8Encoding]::new($false,$true).GetString($bytes)}catch{break}
+        }
+    }
     return [Text.Encoding]::Default.GetString($bytes)
 }
+function Get-DeployPrinterOsVersion {
+    $os=Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+    $version=[version][string]$os.Version
+    [pscustomobject]@{Major=$version.Major;Minor=$version.Minor;Build=$version.Build;ProductType=[int]$os.ProductType;SuiteMask=[int]$os.SuiteMask}
+}
+# nt[arch][.[major][.[minor][.[producttype][.[suitemask][.build]]]]]. Returns the rank of a decoration that applies to
+# this Windows, or $null. The build number only limits the exact major.minor it names.
+function Get-DeployInfDecorationRank([string]$Decoration,[string]$Architecture,$Os) {
+    $parts=$Decoration.Split('.')
+    if($parts.Count -gt 6){return $null}
+    $kind=$parts[0].ToLowerInvariant()
+    if($kind -ne 'nt' -and $kind -ne ('nt'+$Architecture)){return $null}
+    $n=@(0,0,0,0,0)
+    for($i=1;$i -lt $parts.Count;$i++){
+        $text=$parts[$i].Trim()
+        if(-not $text){continue}
+        try{$n[$i-1]=if($text -match '^(?i)0x[0-9a-f]+$'){[Convert]::ToInt32($text,16)}else{[int]::Parse($text)}}catch{return $null}
+    }
+    $major,$minor,$product,$suite,$build=$n
+    if($major -gt $Os.Major -or ($major -eq $Os.Major -and $minor -gt $Os.Minor)){return $null}
+    if($major -eq $Os.Major -and $minor -eq $Os.Minor -and $build -gt $Os.Build){return $null}
+    if($product -and $product -ne $Os.ProductType){return $null}
+    if($suite -and ($Os.SuiteMask -band $suite) -ne $suite){return $null}
+    # Closest match first: processor, OS version, build, then product type and suite.
+    '{0}.{1:D6}.{2:D6}.{3:D10}.{4}.{5}' -f [int]($kind -ne 'nt'),$major,$minor,$build,[int][bool]$product,[int][bool]$suite
+}
 # Printer models an INF installs for this processor: the names Add-PrinterDriver / a print server use.
-function Get-DeployPrinterInfModels([string]$Text,[string]$Architecture='') {
+function Get-DeployPrinterInfModels([string]$Text,[string]$Architecture='',$Os=$null) {
     if(-not $Architecture){$Architecture=Get-DeployPrinterArchitecture}
     $sections=@{};$current=''
     foreach($raw in ($Text -split '\r?\n')){
@@ -268,12 +300,20 @@ function Get-DeployPrinterInfModels([string]$Text,[string]$Architecture='') {
         if($current){[void]$sections[$current].Add($line)}
     }
     if(-not $sections.ContainsKey('version') -or -not $sections.ContainsKey('manufacturer')){return @()}
-    $isPrinter=$false
+    $hasClass=$false;$classOk=$false;$hasGuid=$false;$guidOk=$false
     foreach($line in $sections['version']){
-        if($line -match '^(?i)Class\s*=\s*"?Printer"?\s*$'){$isPrinter=$true}
-        if($line -match '^(?i)ClassGuid\s*=\s*(\{[^}]+\})' -and $Matches[1].ToLowerInvariant() -eq $script:DeployPrinterClassGuid){$isPrinter=$true}
+        if($line -match '^(?i)Class\s*=\s*(.+)$'){
+            $hasClass=$true
+            $val=$Matches[1].Trim().Trim('"').Trim()
+            if($val -ieq 'Printer'){$classOk=$true}
+        }
+        if($line -match '^(?i)ClassGuid\s*=\s*(.+)$'){
+            $hasGuid=$true
+            $val=$Matches[1].Trim().Trim('"').Trim().ToLowerInvariant()
+            if($val -eq $script:DeployPrinterClassGuid){$guidOk=$true}
+        }
     }
-    if(-not $isPrinter){return @()}
+    if(-not ($classOk -or $guidOk) -or ($hasClass -and -not $classOk) -or ($hasGuid -and -not $guidOk)){return @()}
     $strings=@{}
     if($sections.ContainsKey('strings')){
         foreach($line in $sections['strings']){
@@ -281,7 +321,7 @@ function Get-DeployPrinterInfModels([string]$Text,[string]$Architecture='') {
             if($pair.Count -eq 2){$strings[$pair[0].Trim().ToLowerInvariant()]=(Resolve-DeployInfString $pair[1] @{})}
         }
     }
-    $decorations=@('','nt',('nt'+$Architecture))
+    if(-not $Os){$Os=Get-DeployPrinterOsVersion}
     $models=New-Object Collections.ArrayList;$seen=@{}
     foreach($line in $sections['manufacturer']){
         $pair=$line.Split('=',2)
@@ -292,9 +332,11 @@ function Get-DeployPrinterInfModels([string]$Text,[string]$Architecture='') {
         if(-not $base){continue}
         $names=@()
         if($parts.Count -eq 1){$names=@($base)}
+        # Windows uses at most one decorated Models section per Manufacturer line.
+        $bestRank=''
         foreach($decoration in @($parts | Select-Object -Skip 1)){
-            $kind=($decoration.Split('.')[0]).ToLowerInvariant()
-            if($decorations -contains $kind){$names+=($base+'.'+$decoration.ToLowerInvariant())}
+            $rank=Get-DeployInfDecorationRank $decoration $Architecture $Os
+            if($rank -and [string]::CompareOrdinal($rank,$bestRank) -gt 0){$bestRank=$rank;$names=@($base+'.'+$decoration.ToLowerInvariant())}
         }
         foreach($name in $names){
             if(-not $sections.ContainsKey($name)){continue}
@@ -310,43 +352,93 @@ function Get-DeployPrinterInfModels([string]$Text,[string]$Architecture='') {
     }
     @($models | Sort-Object Model)
 }
-function Get-DeployPrinterDriverPackages([string]$Folder,[string]$Architecture='',[int]$MaxFiles=2000) {
+function Get-DeployPrinterDriverPackages([string]$Folder,[string]$Architecture='',[int]$MaxFiles=2000,[switch]$IncludeDiagnostics) {
     $root=Get-Item -LiteralPath $Folder -ErrorAction Stop
-    if(-not $root.PSIsContainer -or ($root.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Chọn thư mục thật chứa driver đã giải nén (có file .inf), không dùng junction / symlink.'}
-    $queue=New-Object Collections.Queue;$queue.Enqueue($root.FullName)
-    $packages=New-Object Collections.ArrayList;$count=0
-    while($queue.Count){
-        $dir=$queue.Dequeue()
-        foreach($item in @(Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue)){
-            if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){continue}
-            if($item.PSIsContainer){$queue.Enqueue($item.FullName);continue}
-            if($item.Extension -ine '.inf'){continue}
-            $count++
-            if($count -gt $MaxFiles){throw ('Thư mục có hơn '+$MaxFiles+' file .inf. Chọn thư mục driver của đúng model máy in.')}
-            $models=@()
-            try{$models=@(Get-DeployPrinterInfModels ((Read-DeployInfText $item.FullName)) $Architecture)}catch{continue}
-            foreach($model in $models){[void]$packages.Add([pscustomobject]@{Model=$model.Model;Manufacturer=$model.Manufacturer;Inf=$item.FullName})}
+    if($root.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Chọn thư mục thật chứa driver đã giải nén (có file .inf), không dùng junction / symlink.'}
+    $packages=New-Object Collections.ArrayList
+    $unreadablePaths=New-Object Collections.ArrayList
+    $unreadableInfs=New-Object Collections.ArrayList
+    $skippedReparse=New-Object Collections.ArrayList
+    # Read once: a failure here stops the scan instead of marking every INF unreadable.
+    $os=Get-DeployPrinterOsVersion
+    if(-not $root.PSIsContainer){
+        if($root.Extension -ine '.inf'){throw 'Chọn thư mục thật chứa driver đã giải nén hoặc file .inf.'}
+        try{
+            $models=@(Get-DeployPrinterInfModels ((Read-DeployInfText $root.FullName)) $Architecture $os)
+            foreach($model in $models){[void]$packages.Add([pscustomobject]@{Model=$model.Model;Manufacturer=$model.Manufacturer;Inf=$root.FullName})}
+        }catch{[void]$unreadableInfs.Add($root.FullName)}
+    }else{
+        $queue=New-Object Collections.Queue;$queue.Enqueue($root.FullName)
+        $count=0
+        while($queue.Count){
+            $dir=$queue.Dequeue()
+            $children=$null
+            try{$children=@(Get-ChildItem -LiteralPath $dir -Force -ErrorAction Stop)}
+            catch{[void]$unreadablePaths.Add($dir);continue}
+            foreach($item in $children){
+                if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){[void]$skippedReparse.Add($item.FullName);continue}
+                if($item.PSIsContainer){$queue.Enqueue($item.FullName);continue}
+                if($item.Extension -ine '.inf'){continue}
+                $count++
+                if($count -gt $MaxFiles){throw ('Thư mục có hơn '+$MaxFiles+' file .inf. Chọn thư mục driver của đúng model máy in.')}
+                $models=@()
+                try{$models=@(Get-DeployPrinterInfModels ((Read-DeployInfText $item.FullName)) $Architecture $os)}
+                catch{[void]$unreadableInfs.Add($item.FullName);continue}
+                foreach($model in $models){[void]$packages.Add([pscustomobject]@{Model=$model.Model;Manufacturer=$model.Manufacturer;Inf=$item.FullName})}
+            }
         }
     }
-    @($packages | Sort-Object Model,Inf)
+    $sorted=@($packages | Sort-Object Model,Inf)
+    if($IncludeDiagnostics){
+        return [pscustomobject]@{
+            Packages=$sorted
+            UnreadablePaths=@($unreadablePaths)
+            UnreadableInfs=@($unreadableInfs)
+            SkippedReparse=@($skippedReparse)
+            Incomplete=($unreadablePaths.Count -gt 0 -or $unreadableInfs.Count -gt 0)
+        }
+    }
+    return $sorted
 }
 function Install-DeployPrinterDriver([string]$Model,[string]$InfPath,[string]$LogPath) {
+    if(-not (Test-DeployPrinterAdmin)){throw 'Mở TechMaster Deploy bằng quyền Administrator để cài driver.'}
+    $spooler=Get-DeploySpoolerState
+    if($spooler -ine 'Running'){throw ('Print Spooler chưa chạy hoặc không đọc được trạng thái ('+$(if($spooler){$spooler}else{'không xác định'})+'); chưa cài driver.')}
     if(@(Get-DeployInstalledPrinterDrivers) -ccontains $Model){
-        Write-DeployWindowsToolsLog $LogPath 'driver-present' @{Model=$Model}
-        return [pscustomobject]@{Installed=$false;Message=('Driver '+$Model+' đã có trên máy.')}
+        Write-DeployWindowsToolsLog $LogPath 'driver-present' @{Model=$Model;State='Verified'}
+        return [pscustomobject]@{Installed=$false;Ready=$true;RebootRequired=$false;State='Verified';States=@('Verified');Model=$Model;Inf='';Hash='';PnputilExitCode=$null;Message=('Driver '+$Model+' đã có trên máy.')}
     }
     if(-not $InfPath){throw ('Máy này chưa có driver '+$Model+'. Bấm Chọn thư mục driver… và chọn bộ driver đã giải nén của hãng.')}
     if(-not (Test-Path -LiteralPath $InfPath -PathType Leaf)){throw ('Không còn file driver: '+$InfPath+'. Chọn lại thư mục driver.')}
+    $infItem=Get-Item -LiteralPath $InfPath -ErrorAction Stop
+    if($infItem.Attributes -band [IO.FileAttributes]::ReparsePoint){throw ('Không dùng file .inf dạng symlink / reparse point: '+$InfPath)}
     $models=@(Get-DeployPrinterInfModels ((Read-DeployInfText $InfPath)))
     if(@($models | ForEach-Object {$_.Model}) -cnotcontains $Model){throw ('File '+[IO.Path]::GetFileName($InfPath)+' không có model '+$Model+' cho Windows của máy này. Chọn đúng bộ driver.')}
-    Write-DeployWindowsToolsLog $LogPath 'driver-add-request' @{Model=$Model;Inf=$InfPath;Hash=(Get-FileHash -LiteralPath $InfPath -Algorithm SHA256).Hash}
+    $hash=(Get-FileHash -LiteralPath $InfPath -Algorithm SHA256).Hash
+    Write-DeployWindowsToolsLog $LogPath 'driver-add-request' @{Model=$Model;Inf=$InfPath;Hash=$hash;State='Requested'}
+    if((Get-FileHash -LiteralPath $InfPath -Algorithm SHA256).Hash -cne $hash){throw 'File .inf đã thay đổi sau khi kiểm tra SHA-256. Quét lại thư mục driver trước khi cài.'}
     $result=Invoke-DeployPnputil @('/add-driver',$InfPath)
-    Write-DeployWindowsToolsLog $LogPath 'driver-pnputil' $result
-    if($result.ExitCode -notin 0,259,3010){throw ('Windows chưa nhận gói driver (pnputil mã '+$result.ExitCode+'). Driver cần có chữ ký số hợp lệ; tải lại bộ driver của hãng. Xem nhật ký.')}
-    Add-PrinterDriver -Name $Model -ErrorAction Stop
-    if(@(Get-DeployInstalledPrinterDrivers) -cnotcontains $Model){throw ('Windows chưa xác nhận driver '+$Model+' đã cài.')}
-    Write-DeployWindowsToolsLog $LogPath 'driver-installed' @{Model=$Model}
-    [pscustomobject]@{Installed=$true;Message=('Đã cài driver '+$Model+' (quyền Administrator, driver có chữ ký).')}
+    Write-DeployWindowsToolsLog $LogPath 'driver-pnputil' @{Model=$Model;Inf=$InfPath;Hash=$hash;ExitCode=$result.ExitCode;Output=$result.Output}
+    if($result.ExitCode -notin 0,259,3010){throw ('Windows chưa nhận gói driver (pnputil mã '+$result.ExitCode+'). Driver cần có chữ ký số hợp lệ và đúng kiến trúc; tải lại bộ driver của hãng. Xem nhật ký.')}
+    $rebootRequired=($result.ExitCode -eq 3010)
+    Write-DeployWindowsToolsLog $LogPath 'driver-staged' @{Model=$Model;Inf=$InfPath;Hash=$hash;State='Staged';ExitCode=$result.ExitCode;RebootRequired=$rebootRequired}
+    try{
+        Add-PrinterDriver -Name $Model -ErrorAction Stop
+    }catch{
+        $err=$_.Exception.GetBaseException().Message
+        Write-DeployWindowsToolsLog $LogPath 'driver-register-failed' @{Model=$Model;Inf=$InfPath;Hash=$hash;State='Staged';RebootRequired=$rebootRequired;Error=$err}
+        throw ('Gói driver đã stage vào Driver Store nhưng đăng ký Print Spooler thất bại ('+$err+'). Gói đã stage được giữ nguyên (không tự xoá).' + $(if($rebootRequired){' Windows yêu cầu khởi động lại.'}else{''}))
+    }
+    Write-DeployWindowsToolsLog $LogPath 'driver-registered' @{Model=$Model;Inf=$InfPath;Hash=$hash;State='Registered';RebootRequired=$rebootRequired}
+    $environment=Get-DeployPrinterEnvironment (Get-DeployPrinterArchitecture)
+    if(@(Get-DeployInstalledPrinterDrivers) -cnotcontains $Model){
+        Write-DeployWindowsToolsLog $LogPath 'driver-verify-failed' @{Model=$Model;Inf=$InfPath;Hash=$hash;State='Registered';RebootRequired=$rebootRequired}
+        throw ('Windows chưa xác nhận driver '+$Model+' ('+$environment+') đã cài trong Print Spooler. Driver đã đăng ký được giữ nguyên (không tự xoá).')
+    }
+    Write-DeployWindowsToolsLog $LogPath 'driver-installed' @{Model=$Model;Inf=$InfPath;Hash=$hash;State='Verified';ExitCode=$result.ExitCode;RebootRequired=$rebootRequired}
+    $msg='Đã cài và xác minh driver '+$Model+' (quyền Administrator, driver có chữ ký).'
+    if($rebootRequired){$msg+=' Windows báo cần khởi động lại (mã 3010; app không tự khởi động lại).'}
+    [pscustomobject]@{Installed=$true;Ready=$true;RebootRequired=$rebootRequired;State='Verified';States=@('Staged','Registered','Verified');Model=$Model;Inf=$InfPath;Hash=$hash;PnputilExitCode=$result.ExitCode;Message=$msg}
 }
 
 # ---------- RPC compatibility ----------
@@ -678,7 +770,7 @@ function Connect-DeploySharedPrinter([string]$Path,[string]$Account,[Security.Se
 }
 
 # ---------- Worker entry ----------
-function Invoke-DeployPrinterConnectAction([ValidateSet('Inspect','Scan','Diagnose','Apply','RpcEnable','RpcUndo')][string]$Action,$Payload,[string]$LogPath) {
+function Invoke-DeployPrinterConnectAction([ValidateSet('Inspect','Scan','InstallDriver','Diagnose','Apply','RpcEnable','RpcUndo')][string]$Action,$Payload,[string]$LogPath) {
     switch($Action){
         'Inspect' {
             $drivers=@();$problem=''
@@ -686,10 +778,25 @@ function Invoke-DeployPrinterConnectAction([ValidateSet('Inspect','Scan','Diagno
             return [pscustomobject]@{Message=$(if($problem){'Không đọc được danh sách driver: '+$problem}else{''});Kind=$(if($problem){'Attention'}else{'Info'});Drivers=$drivers;Rpc=(Get-DeployPrinterRpcView);Log=''}
         }
         'Scan' {
-            $packages=@(Get-DeployPrinterDriverPackages ([string]$Payload.Folder))
-            Write-DeployWindowsToolsLog $LogPath 'scan' @{Folder=[string]$Payload.Folder;Models=$packages.Count}
-            $message=if($packages.Count){'Tìm thấy '+$packages.Count+' model máy in trong thư mục driver. Chọn đúng model trong danh sách Driver.'}else{'Không có driver máy in cho Windows của máy này trong thư mục đã chọn. Giải nén bộ driver của hãng (file .exe / .zip) rồi chọn thư mục có file .inf.'}
-            return [pscustomobject]@{Message=$message;Kind=$(if($packages.Count){'Success'}else{'Attention'});Packages=$packages;Log=$LogPath}
+            $scan=Get-DeployPrinterDriverPackages ([string]$Payload.Folder) -IncludeDiagnostics
+            $packages=@($scan.Packages)
+            Write-DeployWindowsToolsLog $LogPath 'scan' @{Folder=[string]$Payload.Folder;Models=$packages.Count;UnreadablePaths=$scan.UnreadablePaths.Count;UnreadableInfs=$scan.UnreadableInfs.Count;SkippedReparse=$scan.SkippedReparse.Count;Incomplete=$scan.Incomplete}
+            $message=if($scan.Incomplete -and -not $packages.Count){
+                'Quét chưa đầy đủ ('+($scan.UnreadablePaths.Count+$scan.UnreadableInfs.Count)+' đường dẫn / tệp .inf không đọc được); chưa thể kết luận thư mục không có driver. Kiểm tra quyền truy cập hoặc chọn đúng thư mục model.'
+            }elseif($scan.Incomplete){
+                'Tìm thấy '+$packages.Count+' model máy in, nhưng có '+($scan.UnreadablePaths.Count+$scan.UnreadableInfs.Count)+' đường dẫn / tệp .inf không đọc được (quét chưa đầy đủ). Chọn đúng model hoặc kiểm tra lại thư mục.'
+            }elseif($packages.Count){
+                'Tìm thấy '+$packages.Count+' model máy in trong thư mục driver. Chọn đúng model trong danh sách Driver.'
+            }else{
+                'Không có driver máy in cho Windows của máy này trong thư mục đã chọn. Giải nén bộ driver của hãng (file .exe / .zip) rồi chọn thư mục có file .inf.'
+            }
+            $kind=if($scan.Incomplete){'Attention'}elseif($packages.Count){'Success'}else{'Attention'}
+            return [pscustomobject]@{Message=$message;Kind=$kind;Packages=$packages;Incomplete=$scan.Incomplete;UnreadablePaths=$scan.UnreadablePaths;UnreadableInfs=$scan.UnreadableInfs;Log=$LogPath}
+        }
+        'InstallDriver' {
+            $r=Install-DeployPrinterDriver ([string]$Payload.Driver) ([string]$Payload.Inf) $LogPath
+            $drivers=@();try{$drivers=@(Get-DeployInstalledPrinterDrivers)}catch{}
+            return [pscustomobject]@{Message=$r.Message;Kind=$(if($r.RebootRequired){'Attention'}else{'Success'});Drivers=$drivers;InstalledModel=[string]$Payload.Driver;Ready=$r.Ready;RebootRequired=$r.RebootRequired;Log=$LogPath}
         }
         'Diagnose' {
             $checks=if($Payload.Mode -eq 'Ip'){Get-DeployIpPrinterDiagnosis $Payload.Address $Payload.Port}else{Get-DeploySharePrinterDiagnosis $Payload.Path ([string]$Payload.Account) $Payload.Password}
