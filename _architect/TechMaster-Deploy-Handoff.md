@@ -1,21 +1,21 @@
 # TechMaster Deploy — Current Handoff
 
-**Updated:** 09/12/2026  
+**Updated:** 10/12/2026  
 **Authority:** Root [CLAUDE.md](../CLAUDE.md) is the sole operating rulebook. This file records current state and NEXT only.
 
 ## Current state
 
-- **Pre-merge main baseline:** `77e92158b2df77dc9add0ea97b6c250b79d69aa8`; version `2.2.33.0`.
-- **B05 — Driver Detection & Installation (Issue #72, HIGH):** PR #73 merged as `f2ec210d524abbc9a3d89cfdb069d92456661672`. Founder accepted B05 with limitations at Architect review R2/2. Retained limitations: R1-01 VM-only evidence; R1-02 real-machine evidence covers INF read/parse only; prior VM/technician runs remain REPORTED; technician-machine default printer changed. Issue #72 remains open for its accepted limitations.
-- **B05-R2-01 (Issue #74, HIGH):** PR #76 head `ec1678240a878f71e0183f91446ab200c34b02b7`. Only PnPUtil exit 0/3010 stages; 259 and other codes fail closed before `Add-PrinterDriver`. Failure-injection covers 259/1/5 with forbidden side effects asserted; 0/3010 regressions retained. Index regenerated. Exact-head WPF CI run [48331895900](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/48331895900) passed; `Build-UpdateIndex.ps1 -Check` passed. Founder-run Windows VM transcript, app events and summary are attached at [comment #7555827284](https://github.com/dangvien-dev/TechMaster-Deploy/pull/76#issuecomment-7555827284): exact SHA, clean tree, Windows PowerShell 5.1, elevated VirtualBox VM, exit 0; successful install/read-back and idempotent second run. Architect technical disposition: ACCEPT; Review 1's missing-VM-evidence finding was withdrawn because the transcript predated that review.
-- **Backlog (Issue #75, not scoped):** Fix Driver confirmation wording, ambiguous-INF skip logging, and USB missing-driver classification on Windows build 26200.
-- **Scope/version:** no product version bump. Founder explicitly authorized merge of PR #76 on 09/12/2026; merge execution is the immediate NEXT.
+- **Main baseline:** `88de1cb8ddfbc6d092ea201e39ba28f601b488e1`; version `2.2.33.0`. B05 (PR #73) and B05-R2-01 (PR #76) are merged; Issue #72 stays open for its accepted limitations.
+- **B04 — Shared Printer (Issue #77, HIGH):** Founder approved the brief, AC01–AC09 and allowlist (Option A) on 10/12/2026. Lead implementation is in the B04 work PR (branch `b04-shared-printer`, draft): UNC preflight (system shares refused); SMB 445 / RPC 135 / ping / remote query reported separately and SMB-closed stops logon, save and query; Guest / no-account refused; server logon test and check-session close are no longer forced, so 2401 / 2404 are reported as a connection still in use and other close codes as failures; server query returns Found / NotFound / Failed (Rpc, Access, Network, Query) and a query failure never reads as a missing share or allows a guessed driver install; read-back requires exactly one connection (name or server-printer alias); `0x000003eb` shows observed data and next check, root cause UNVERIFIED; failures list what stays on the machine (credential, driver, connection), nothing is rolled back. B05 install API reused unchanged.
+- **B04 evidence so far:** mock/failure-injection suite passes locally on PowerShell 7 Linux with an identity shim (`REPORTED` by Lead, not authoritative). Exact-head Windows CI, Windows 11 VM print-server run and internal-machine run are pending. Toshiba `0x000003eb` on real hardware remains UNVERIFIED.
+- **Backlog (Issue #75, not scoped):** Fix Driver confirmation wording, ambiguous-INF skip logging, USB missing-driver classification on build 26200.
+- **Scope/version:** no product version bump.
 
 ## NEXT
 
-1. Merge PR #76 at the verified head above; it closes Issue #74.
-2. Open B04 — Shared Printer as a separate HIGH-risk Work Item, using the post-merge `main` SHA as its baseline. Roadmap scope is Founder-approved by `FOUNDER-DECISION-LAN-01` / B00.7: shared-printer connection, SMB/RPC distinction, authentication, server-driver handling and Toshiba failure diagnosis. Keep B03 IP setup separate; B05 driver installation separate; B06 Registry/RPC mutation and rollback separate; B07 Worker lifecycle separate. Freeze exact file allowlist, AC, validation and stop conditions in the B04 brief before implementation.
-3. Lead Developer implements B04 only after the Work Item brief is frozen; Architect reviews independently (maximum two rounds). Do not block independent mock/CI/VM work on physical IP-printer availability; report any real-device gap honestly.
+1. Exact-head CI on the B04 PR; fix only in-scope failures.
+2. Founder runs the Section 5 VM verification block from the PR (print server VM + client VM, snapshot first) and attaches the transcript.
+3. Architect review R1 of the B04 PR (maximum two rounds); then Founder acceptance and separate merge decision.
 
 ## Boundaries
 

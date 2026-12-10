@@ -257,10 +257,12 @@ namespace TechMaster {
             return outcome;
         }
         // resourceType 0 (RESOURCETYPE_ANY) with \\server\IPC$ checks the account on a computer that only shares printers.
-        // The disconnect after a successful logon is forced; its result is returned next to the logon result, never merged with it.
+        // The disconnect after a successful logon is not forced (B04): 2401 open files / 2404 device in use mean the connection is
+        // still used by a mapped drive or open files of this account and is left alone on purpose. Its result is returned next to the
+        // logon result, never merged with it.
         public static ServerLogonTestResult TestConnection(string unc, string userName, SecureString password, int resourceType) {
             int cancelResult;
-            int logonResult=TestConnectionCore(unc, userName, password, resourceType, true, out cancelResult);
+            int logonResult=TestConnectionCore(unc, userName, password, resourceType, false, out cancelResult);
             return ToServerTestResult(logonResult, cancelResult);
         }
         // TestConnectionCore disconnects only after a successful logon, so only then is cancelResult a Win32 result.
@@ -298,8 +300,10 @@ namespace TechMaster {
             try {return WNetAddConnection2W(ref resource, secret, userName, 0);}
             finally {Marshal.ZeroFreeGlobalAllocUnicode(secret);}
         }
+        // Not forced (B04): a connection still used by open files or a mapped drive returns 2401 / 2404 and is not dropped.
+        // Returns the Win32 code; the caller classifies it (0 / 2250 closed or nothing to close, 2401 / 2404 still in use, other = failure).
         public static int CloseConnection(string unc) {
-            return WNetCancelConnection2W(unc, 0, true);
+            return WNetCancelConnection2W(unc, 0, false);
         }
         // Same as cmdkey /add:<server> /user:<user>, without putting the password on a command line.
         public static void SavePassword(string server, string userName, SecureString password) {
