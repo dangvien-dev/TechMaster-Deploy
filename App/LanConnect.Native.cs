@@ -18,6 +18,11 @@ namespace TechMaster {
         public int LogonCode;
         public bool CleanupAttempted;
         public int CleanupCode;
+        // B04 R1-01 ownership: the test closes only a connection it proved it created. PreExisting: the same remote name was
+        // already connected before the test, so it is left alone. OwnershipCode: Win32 error of the pre-check (0 = state known);
+        // when it is not 0 the state is unknown and the connection is left alone too.
+        public bool PreExisting;
+        public int OwnershipCode;
     }
     // The user Windows Terminal Services (WTS) reports for one Windows session. Status is "Ok" only when Sid holds the SID of the user of an
     // active session. Every other status says what could not be established and leaves Sid empty: "InvalidSession" (no such session id),
@@ -229,6 +234,17 @@ namespace TechMaster {
         private static extern int WNetAddConnection2W(ref NETRESOURCE resource, IntPtr password, string userName, int flags);
         [DllImport("mpr.dll", CharSet=CharSet.Unicode)]
         private static extern int WNetCancelConnection2W(string name, int flags, [MarshalAs(UnmanagedType.Bool)] bool force);
+        [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)]
+        private struct USE_INFO_0 {
+            public string Local;
+            public string Remote;
+        }
+        [DllImport("netapi32.dll", CharSet=CharSet.Unicode)]
+        private static extern int NetUseEnum(string serverName, int level, out IntPtr buffer, int preferredMaximumSize, out int entriesRead, out int totalEntries, ref int resumeHandle);
+        [DllImport("netapi32.dll")]
+        private static extern int NetApiBufferFree(IntPtr buffer);
+        private const int MAX_PREFERRED_LENGTH=-1;
+        private const int ERROR_MORE_DATA=234;
 
         // Connects with the given account without saving anything, then disconnects. Returns the Win32 error code (0 = success).
         // The disconnect is not forced, so Windows refuses to drop a connection that has open files. Checked on Windows 11 with
@@ -237,12 +253,12 @@ namespace TechMaster {
         // This overload does not report the disconnect result; the Connect flow uses TestConnectionChecked.
         public static int TestConnection(string unc, string userName, SecureString password) {
             int cancelResult;
-            return TestConnectionCore(unc, userName, password, RESOURCETYPE_DISK, false, out cancelResult);
+            return TestConnectionCore(unc, userName, password, RESOURCETYPE_DISK, false, true, out cancelResult);
         }
         // Same test, for the Connect flow, which also needs to know whether the test connection could be closed again.
         public static LanConnectTestResult TestConnectionChecked(string unc, string userName, SecureString password) {
             int cancelResult;
-            int logonResult=TestConnectionCore(unc, userName, password, RESOURCETYPE_DISK, false, out cancelResult);
+            int logonResult=TestConnectionCore(unc, userName, password, RESOURCETYPE_DISK, false, true, out cancelResult);
             return ToTestResult(logonResult, cancelResult);
         }
         // Combines the logon result with the result of the non-forced disconnect that follows a successful logon (cancelResult is
@@ -260,10 +276,44 @@ namespace TechMaster {
         // The disconnect after a successful logon is not forced (B04): 2401 open files / 2404 device in use mean the connection is
         // still used by a mapped drive or open files of this account and is left alone on purpose. Its result is returned next to the
         // logon result, never merged with it.
+        // B04 R1-01: the remote name is looked up in this logon session's connections first. Only when it was proved absent is the
+        // test connection closed afterwards; a pre-existing or unknown one is left as it is and reported (PreExisting / OwnershipCode).
         public static ServerLogonTestResult TestConnection(string unc, string userName, SecureString password, int resourceType) {
+            int state=ConnectionState(unc);
             int cancelResult;
-            int logonResult=TestConnectionCore(unc, userName, password, resourceType, false, out cancelResult);
-            return ToServerTestResult(logonResult, cancelResult);
+            int logonResult=TestConnectionCore(unc, userName, password, resourceType, false, state==0, out cancelResult);
+            var outcome=ToServerTestResult(logonResult, cancelResult);
+            if(state!=0) {
+                outcome.CleanupAttempted=false;
+                outcome.CleanupCode=0;
+                outcome.PreExisting=state==1;
+                outcome.OwnershipCode=state<0 ? -state : 0;
+            }
+            return outcome;
+        }
+        // 1: the remote name is connected in this logon session (net use); 0: it is not; negative: -(Win32 error) of NetUseEnum,
+        // meaning the state is unknown. The remote name is compared without regard to case; \\name and \\IP are different names.
+        public static int ConnectionState(string unc) {
+            if(String.IsNullOrWhiteSpace(unc) || !unc.StartsWith(@"\\")) throw new ArgumentException("UNC path required.");
+            int resume=0;
+            int status;
+            do {
+                IntPtr buffer;
+                int read, total;
+                status=NetUseEnum(null, 0, out buffer, MAX_PREFERRED_LENGTH, out read, out total, ref resume);
+                if(status!=0 && status!=ERROR_MORE_DATA) {
+                    if(buffer!=IntPtr.Zero) NetApiBufferFree(buffer);
+                    return -status;
+                }
+                try {
+                    int size=Marshal.SizeOf(typeof(USE_INFO_0));
+                    for(int i=0; i<read; i++) {
+                        var item=(USE_INFO_0)Marshal.PtrToStructure(new IntPtr(buffer.ToInt64()+(long)i*size), typeof(USE_INFO_0));
+                        if(String.Equals(item.Remote, unc, StringComparison.OrdinalIgnoreCase)) return 1;
+                    }
+                } finally {if(buffer!=IntPtr.Zero) NetApiBufferFree(buffer);}
+            } while(status==ERROR_MORE_DATA);
+            return 0;
         }
         // TestConnectionCore disconnects only after a successful logon, so only then is cancelResult a Win32 result.
         public static ServerLogonTestResult ToServerTestResult(int logonResult, int cancelResult) {
@@ -273,7 +323,9 @@ namespace TechMaster {
             outcome.CleanupCode=cancelResult;
             return outcome;
         }
-        private static int TestConnectionCore(string unc, string userName, SecureString password, int resourceType, bool forceDisconnect, out int cancelResult) {
+        // closeAfter false (B04 printer server test): the connection was not proved to be new, so it is not closed.
+        // LAN Connect (disk) callers keep their unchanged behavior and pass true.
+        private static int TestConnectionCore(string unc, string userName, SecureString password, int resourceType, bool forceDisconnect, bool closeAfter, out int cancelResult) {
             cancelResult=0;
             if(String.IsNullOrWhiteSpace(unc) || !unc.StartsWith(@"\\")) throw new ArgumentException("UNC path required.");
             if(password==null || password.Length==0) throw new ArgumentException("Password required.");
@@ -284,7 +336,7 @@ namespace TechMaster {
             IntPtr secret=Marshal.SecureStringToGlobalAllocUnicode(password);
             try {
                 int result=WNetAddConnection2W(ref resource, secret, userName, 0);
-                if(result==0) cancelResult=WNetCancelConnection2W(unc, 0, forceDisconnect);
+                if(result==0 && closeAfter) cancelResult=WNetCancelConnection2W(unc, 0, forceDisconnect);
                 return result;
             } finally {Marshal.ZeroFreeGlobalAllocUnicode(secret);}
         }

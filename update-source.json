@@ -1,4 +1,4 @@
-{
+﻿{
     "schema":  1,
     "product":  "TechMaster.Deploy",
     "repository":  "dangvien-dev/TechMaster-Deploy",
@@ -194,8 +194,8 @@
                   {
                       "path":  "App/LanConnect.Native.cs",
                       "mode":  "100644",
-                      "size":  20687,
-                      "sha":  "d68e9486b536e6c201a3873e1286c80133504915"
+                      "size":  23978,
+                      "sha":  "e91072c147717edc4e8bb1ba4da0936fb961e46e"
                   },
                   {
                       "path":  "App/LanConnect.UI.ps1",
@@ -344,8 +344,8 @@
                   {
                       "path":  "App/PrinterConnect.Core.ps1",
                       "mode":  "100644",
-                      "size":  77755,
-                      "sha":  "edf5e12da224f898b775288c346edef04240e29d"
+                      "size":  81506,
+                      "sha":  "1b729c3382c192fe83eee0aa43a82621976de226"
                   },
                   {
                       "path":  "App/PrinterConnect.UI.ps1",
@@ -548,8 +548,8 @@
                   {
                       "path":  "App/Test-PrinterConnect.ps1",
                       "mode":  "100644",
-                      "size":  95874,
-                      "sha":  "323eca09c465c92962114b71dab4672e04f4e181"
+                      "size":  104189,
+                      "sha":  "9be561ae767a5f3abaa950e6c14a495a517fa1bd"
                   },
                   {
                       "path":  "App/Test-PrinterConnectWpf.ps1",

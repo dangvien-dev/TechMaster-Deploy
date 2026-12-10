@@ -14,10 +14,6 @@
 
 ## NEXT
 
-1. Architect review R1 of PR #78 (maximum two review rounds).
-2. Founder decides whether the mock-only items and the unresolved real-hardware 0xbcb are accepted as limitations of B04.
-3. Founder acceptance and separate merge decision.
-
-## Boundaries
-
-Founder owns priority, scope/risk, acceptance and merge. Claude Code is Lead Developer / Primary Executor. ChatGPT is Architect for approved architecture, reviews and documentation. Maximum two open PRs; update this handoff in the relevant work PR. No direct commit to `main`; no merge without explicit Founder approval. Preserve DESIGN.md and Windows security invariants.
+1. Architect R1 (comment #7594602794): REQUEST FIXES — R1-01 session ownership, R1-02 share-name match, R1-03 saved Guest. Lead fixes are in PR #78 (mock/unit PASS); exact-head CI and the Founder Windows VM run for R1-01 (a) pre-existing idle IPC$, (b) pre-existing in use, (c) no prior session are pending.
+2. Architect R2 (last round): verify the three corrections and directly affected regressions only.
+3. Founder decides on accepting the mock-only items and the unresolved real-hardware 0xbcb as B04 limitations, then acceptance and a separate merge decision.
