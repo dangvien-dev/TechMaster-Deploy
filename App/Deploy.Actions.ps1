@@ -167,6 +167,14 @@ function Start-OfficeCleanup([ValidateSet('Menu','Keys')][string]$CleanupMode='M
     $officeTimer.Start()
 }
 
+function Start-OfficeRescue {
+    # Read-only document triage in its own STA process. It does not take the Office install /
+    # cleanup lock (officeRun) and never touches Office licensing or cleanup state.
+    $rescueArgs = '-NoLogo -NoProfile -STA -ExecutionPolicy Bypass -File "{0}"' -f (Join-Path $DirOffice 'Office-Rescue.ps1')
+    try { Start-Process powershell.exe -ArgumentList $rescueArgs -WorkingDirectory $DirOffice -WindowStyle Hidden -ErrorAction Stop | Out-Null }
+    catch { Show-DeployMessage $_.Exception.Message 'Office Rescue' 'Error' }
+}
+
 function Assert-MicrosoftSignature([string]$path) {
     $signature = Get-AuthenticodeSignature -LiteralPath $path -ErrorAction Stop
     if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(?:^|,\s*)O=Microsoft Corporation(?:,|$)') {

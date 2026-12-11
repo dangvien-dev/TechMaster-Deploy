@@ -286,6 +286,7 @@ Bind-Click 'btnWindowsSetupKey' {
 }
 Bind-Click 'btnActivateOffice'  { Start-Tool (Join-Path $DirKH 'Kich-Hoat-Office.bat') 'Kích hoạt Office' }
 Bind-Click 'bCleanup' { Start-OfficeCleanup -CleanupMode Keys }
+Bind-Click 'btnOfficeRescue' { Start-OfficeRescue }
 Bind-Click 'btnActivationTest' { Start-Tool (Join-Path $DirKH 'Kich-Hoat-TEST.bat') 'TEST kích hoạt' }
 Bind-Click 'btnPortalWindows' { Start-Process 'https://aka.ms/WindowsActivate' }
 Bind-Click 'btnPortalOffice' { Start-Process 'https://visualsupport.microsoft.com/' }

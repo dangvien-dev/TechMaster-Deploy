@@ -128,8 +128,8 @@
                   {
                       "path":  "App/Deploy.Actions.ps1",
                       "mode":  "100644",
-                      "size":  16127,
-                      "sha":  "42603b07bb9eec62934f379757ae2874b69daee8"
+                      "size":  16687,
+                      "sha":  "76e8d6d36fe28c4d4663c95f5bd26933cb397cdd"
                   },
                   {
                       "path":  "App/DesktopIdentity.cs",
@@ -290,8 +290,8 @@
                   {
                       "path":  "App/MainWindow.xml",
                       "mode":  "100644",
-                      "size":  49972,
-                      "sha":  "d6437d3724850d68dfc27749afe1be27aabcb01b"
+                      "size":  50726,
+                      "sha":  "e36bd06dc6c3a7cd9e541a6349402da446046d04"
                   },
                   {
                       "path":  "App/Network.Launch.ps1",
@@ -410,8 +410,8 @@
                   {
                       "path":  "App/TechMaster-Deploy.ps1",
                       "mode":  "100644",
-                      "size":  31513,
-                      "sha":  "a1a53d985069c3f36cd1693a10f5b76ab89d7399"
+                      "size":  31565,
+                      "sha":  "156a6c5e1585b7bc33f1957e6db080319c7b5f6a"
                   },
                   {
                       "path":  "App/TechMaster-Icon.svg",
@@ -452,8 +452,8 @@
                   {
                       "path":  "App/Test-DeployActions.ps1",
                       "mode":  "100644",
-                      "size":  2962,
-                      "sha":  "057076a35db6d6c6d69f16d3269d4054f409bbeb"
+                      "size":  3506,
+                      "sha":  "c98cb4d5bd7638bd1d34413df20d5449b8fff522"
                   },
                   {
                       "path":  "App/Test-DesignRules.ps1",
@@ -638,8 +638,8 @@
                   {
                       "path":  "App/Test-Wpf.ps1",
                       "mode":  "100644",
-                      "size":  27443,
-                      "sha":  "6a2ec03af5d22b4c0f57d5e52011bb9fee31bf61"
+                      "size":  28505,
+                      "sha":  "bb024a311cd7733a3a4573fd46c6ef10ef4c6fce"
                   },
                   {
                       "path":  "App/Test-WpfRuntime.ps1",
@@ -1156,6 +1156,42 @@
                       "mode":  "100644",
                       "size":  4061,
                       "sha":  "5d4cec992b51855f9f5c78eadc1c5e358df4063b"
+                  },
+                  {
+                      "path":  "Office/Office-Rescue.Cfb.ps1",
+                      "mode":  "100644",
+                      "size":  47374,
+                      "sha":  "24ad43c30582c76ffc5aa543f71da0e358b61503"
+                  },
+                  {
+                      "path":  "Office/Office-Rescue.Core.ps1",
+                      "mode":  "100644",
+                      "size":  29955,
+                      "sha":  "06f272e49fff10a2033cf85dfb7c2cdfcf6edad1"
+                  },
+                  {
+                      "path":  "Office/Office-Rescue.Engine.ps1",
+                      "mode":  "100644",
+                      "size":  28208,
+                      "sha":  "7e897c6a9e174e903ca7303164a887509c2564a2"
+                  },
+                  {
+                      "path":  "Office/Office-Rescue.ps1",
+                      "mode":  "100644",
+                      "size":  6462,
+                      "sha":  "74de8f0642a3b8aedc31d3917bb4a989293dffd2"
+                  },
+                  {
+                      "path":  "Office/Office-Rescue.xml",
+                      "mode":  "100644",
+                      "size":  4721,
+                      "sha":  "eb68a2230f3b17b3adb82efa93804844aed5b9fe"
+                  },
+                  {
+                      "path":  "Office/Test-OfficeRescue.ps1",
+                      "mode":  "100644",
+                      "size":  60043,
+                      "sha":  "d00307f34ca0e44360c794f94ec78fb912848216"
                   },
                   {
                       "path":  "Office/Office-ODT.ps1",
