@@ -244,7 +244,9 @@ Assert ($office -is [Windows.Window] -and $office.FindName('Keys').IsReadOnly -a
 $rescue= . (Join-Path $root 'Office/Office-Rescue.ps1') -Path 'C:\Docs\a.docx' -ValidateOnly
 foreach($scale in 1.0,1.5){$size=New-Object Windows.Size((1000/$scale),(740/$scale));$rescue.Content.Measure($size);$rescue.Content.Arrange((New-Object Windows.Rect($size)));$rescue.UpdateLayout()
     Assert ($rescue.FindName('Inspect').IsEnabled -and -not $rescue.FindName('Cancel').IsEnabled -and -not $rescue.FindName('CopyReport').IsEnabled -and -not $rescue.FindName('SaveReport').IsEnabled -and $rescue.FindName('Report').IsReadOnly) "Office Rescue opens idle and read-only at scale $scale"
-    Assert ($rescue.FindName('FilePath').Text -eq 'C:\Docs\a.docx' -and [Math]::Abs($rescue.FindName('FilePath').Parent.ActualHeight-40) -lt 0.6 -and $null -eq $rescue.FindName('Browse')) "Office Rescue has a 40 DIP path input and no file picker at scale $scale"}
+    $pathFrame=$rescue.FindName('FilePath').Parent
+    Assert ($rescue.FindName('FilePath').Text -eq 'C:\Docs\a.docx' -and $null -eq $rescue.FindName('Browse')) "Office Rescue keeps the pasted path and has no file picker at scale $scale"
+    Assert ($pathFrame -is [Windows.Controls.Border] -and [Math]::Abs($pathFrame.ActualHeight-40) -lt 0.6) "Office Rescue path input frame is 40 DIP at scale $scale (got $($pathFrame.GetType().Name) $($pathFrame.ActualHeight))"}
 $rescue.Close()
 & (Join-Path $root 'Office/Test-OfficeRescue.ps1')
 $ultra= . (Join-Path $root 'FixClone/UltraViewer-Reset.ps1') -ValidateOnly
