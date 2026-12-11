@@ -21,9 +21,16 @@
         Founder immediately before that step. Otherwise it is NOT RUN.
       * Manual steps are never executed and are recorded as NOT RUN or DEFERRED, never PASS.
 
+    -TargetSha <sha>: the clone given by -RepoRoot is never checked out. The runner creates a
+    temporary detached git worktree of <sha> under %TEMP%, runs every step there, and in `finally`
+    removes that worktree (it owns it) and verifies that the clone's branch, HEAD, tracked status
+    and HEAD reflog are unchanged. Drift in the clone is reported (SKIPPED_DRIFT), never overwritten.
+
     Exit codes: 0 PASS | 1 FAIL (a required executed step failed) | 2 BLOCKED (precondition:
     repository, profile, SHA, clean tree, evidence collision, transcript) | 3 evidence integrity
-    could not be established | 4 INCOMPLETE (no failure, but a required step was NOT RUN/DEFERRED).
+    could not be established | 4 INCOMPLETE (no failure, but a required step was NOT RUN/DEFERRED) |
+    5 CLEANUP_FAILED (temporary worktree not removed, or the clone is not in its starting state;
+    takes precedence over every other result).
 
     Windows PowerShell 5.1 compatible. Steps run in a child Windows PowerShell 5.1 process
     (powershell.exe -NoProfile -ExecutionPolicy Bypass -File <tracked repo script> <arguments>).
@@ -31,6 +38,9 @@
 
 .EXAMPLE
     & .\tools\Founder-Test.ps1 -WorkItem B04 -RepoRoot D:\Projects\TechMaster-Deploy -ExpectedSha cca5c34541ce33d1f5a1bcae24c53412cd6421e2
+
+.EXAMPLE
+    & .\tools\Founder-Test.ps1 -WorkItem B04 -RepoRoot D:\Projects\TechMaster-Deploy -TargetSha cca5c34541ce33d1f5a1bcae24c53412cd6421e2
 
 .EXAMPLE
     & .\tools\Founder-Test.ps1 -VerifyManifest D:\Projects\TechMaster-Deploy\_verification-output\B04-20261211-210000
@@ -42,6 +52,7 @@ param(
     [string]$ExpectedSha,
     [string]$OutputRoot,
     [switch]$AllowMutating,
+    [string]$TargetSha,
     [string]$VerifyManifest
 )
 
@@ -205,22 +216,26 @@ function Test-FtProfile($Data, [string]$ExpectedWorkItem) {
 # ----------------------------------------------------------------------------------------------
 
 # Returns a list of errors about the target repository identity and the profile's script paths.
-function Test-FtRepository([string]$Root, $Data) {
+# -IdentityOnly checks git top level and origin only (used for the source clone in -TargetSha mode).
+function Test-FtRepository([string]$Root, $Data, [switch]$IdentityOnly) {
     $errors = New-Object System.Collections.Generic.List[string]
     if (-not $Root -or -not (Test-Path -LiteralPath $Root -PathType Container)) { $errors.Add("repository root not found: $Root"); return ,$errors }
     if (-not (Get-Command git -ErrorAction SilentlyContinue)) { $errors.Add('git is not available in PATH'); return ,$errors }
     $top = Invoke-FtGit $Root @('rev-parse', '--show-toplevel')
     if ($top.Code -ne 0 -or -not $top.Text) { $errors.Add("not a git repository: $Root"); return ,$errors }
-    if (-not (Test-FtSamePath $top.Text $Root)) { $errors.Add("RepoRoot must be the repository top level ($($top.Text)), not $Root"); return ,$errors }
+    # --show-prefix is empty only at the top level; no path-string comparison (8.3 short names, case).
+    $prefix = Invoke-FtGit $Root @('rev-parse', '--show-prefix')
+    if ($prefix.Code -ne 0 -or $prefix.Text) { $errors.Add("RepoRoot must be the repository top level ($($top.Text)), not $Root"); return ,$errors }
     if ((Get-Item -LiteralPath $Root -Force).Attributes -band [System.IO.FileAttributes]::ReparsePoint) { $errors.Add('repository root must not be a symbolic link or junction') }
-    foreach ($f in @($Data.RequiredFiles)) {
-        if (-not (Test-Path -LiteralPath (Join-Path $Root $f) -PathType Leaf)) { $errors.Add("expected repository file missing: $f") }
-    }
     if ($Data.RepositoryIdentity) {
         $origin = Invoke-FtGit $Root @('remote', 'get-url', 'origin')
         if ($origin.Code -ne 0 -or $origin.Text.IndexOf([string]$Data.RepositoryIdentity, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
             $errors.Add("origin remote does not identify '$($Data.RepositoryIdentity)' (origin: $(Hide-FtUrlCredential $origin.Text))")
         }
+    }
+    if ($IdentityOnly) { return ,$errors }
+    foreach ($f in @($Data.RequiredFiles)) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Root $f) -PathType Leaf)) { $errors.Add("expected repository file missing: $f") }
     }
     foreach ($step in @($Data.Steps)) {
         if ($step.Kind -cne 'Script') { continue }
@@ -441,9 +456,10 @@ function Format-FtSummary($Run) {
     $nl = "`r`n"
     $lines = New-Object System.Collections.Generic.List[string]
     $lines.Add('FOUNDER-TEST ' + $Run.WorkItem + ' | ' + $Run.Stamp + ' | ' + $Run.Machine)
-    $lines.Add('Result: ' + $Run.Result + ' (exit ' + $Run.ExitCode + ')' + $(if ($Run.Integrity) { ' | Evidence integrity: ' + $Run.Integrity } else { '' }))
+    $lines.Add('Result: ' + $Run.Result + ' (exit ' + $Run.ExitCode + ')' + $(if ($Run.StepResult -and $Run.StepResult -cne $Run.Result) { ' | steps: ' + $Run.StepResult } else { '' }) + $(if ($Run.Integrity) { ' | Evidence integrity: ' + $Run.Integrity } else { '' }))
     $lines.Add('Tested HEAD: ' + $(if ($Run.Head) { $Run.Head } else { 'unknown' }) + ' | tree ' + $Run.WorkingTree + $(if ($Run.ExpectedSha) { ' | expected ' + $Run.ExpectedSha } else { '' }))
     if ($Run.ProductCodeSha) { $lines.Add('Product code under test: ' + $Run.ProductCodeSha + ' (' + $Run.ProductBinding + ')') }
+    if ($Run.TargetSha) { $lines.Add('Target: temporary detached worktree of ' + $Run.TargetSha + '; clone ' + $Run.Clone + ' is never checked out') }
     $lines.Add('Elevated: ' + $(if ($null -eq $Run.Elevated) { 'unknown' } else { $Run.Elevated }) + ' | PowerShell ' + $Run.PowerShell + ' | AllowMutating: ' + $Run.AllowMutating)
     if ($Run.BlockedReason) { $lines.Add('BLOCKED: ' + $Run.BlockedReason) }
     foreach ($s in @($Run.Steps)) {
@@ -452,6 +468,8 @@ function Format-FtSummary($Run) {
         if ($s.Reason) { $line += ' | ' + $s.Reason }
         $lines.Add($line)
     }
+    foreach ($c in @($Run.Cleanup)) { $lines.Add('  Cleanup ' + ([string]$c.Status).PadRight(13) + ' ' + $c.Resource + $(if ($c.Detail) { ' | ' + $c.Detail } else { '' })) }
+    if ($Run.TargetSha -and $Run.CleanupResult) { $lines.Add('Cleanup/restore: ' + $Run.CleanupResult) }
     $lines.Add('Evidence: ' + $(if ($Run.EvidenceDir) { $Run.EvidenceDir } else { '(none created)' }))
     $lines.Add('NOT RUN / DEFERRED steps are not PASS. Field evidence is claimed only for steps that ran.')
     return ($lines -join $nl)
@@ -465,17 +483,78 @@ function Get-FtOverall($Steps) {
 }
 
 # ----------------------------------------------------------------------------------------------
+# Target worktree (-TargetSha): the source clone is never checked out
+# ----------------------------------------------------------------------------------------------
+
+# Branch, HEAD, tracked status and HEAD reflog length of the source clone. Untracked entries are
+# excluded on purpose: the evidence directory itself is an untracked folder inside the clone.
+function Get-FtCloneState([string]$Root) {
+    $head = Invoke-FtGit $Root @('rev-parse', 'HEAD')
+    $branch = Invoke-FtGit $Root @('symbolic-ref', '-q', 'HEAD')
+    $status = Invoke-FtGit $Root @('status', '--porcelain', '--untracked-files=no')
+    $reflog = Invoke-FtGit $Root @('reflog', 'show', '--format=%H', 'HEAD')
+    return [ordered]@{
+        Head = $(if ($head.Code -eq 0) { $head.Text } else { '(unreadable)' })
+        Branch = $(if ($branch.Code -eq 0 -and $branch.Text) { $branch.Text } else { '(detached)' })
+        TrackedStatus = $(if ($status.Code -eq 0) { (@($status.Lines | Where-Object { $_ }) -join "`n") } else { '(unreadable)' })
+        ReflogEntries = $(if ($reflog.Code -eq 0) { @($reflog.Lines | Where-Object { $_ }).Count } else { -1 })
+    }
+}
+
+function Compare-FtCloneState($Before, $After) {
+    $diff = New-Object System.Collections.Generic.List[string]
+    foreach ($k in @('Branch', 'Head', 'TrackedStatus', 'ReflogEntries')) {
+        if ([string]$Before[$k] -cne [string]$After[$k]) { $diff.Add($k + ' changed') }
+    }
+    return ,$diff
+}
+
+# Creates <Parent>\<Name> as a detached worktree of <Sha>. Ownership: the path must not exist before;
+# whatever exists there afterwards was created by this run and is removed by Remove-FtTargetWorktree.
+function New-FtTargetWorktree([string]$Clone, [string]$Sha, [string]$Parent, [string]$Name) {
+    $path = Join-Path $Parent $Name
+    if (Test-Path -LiteralPath $path) { throw "temporary worktree path already exists, refusing to reuse it: $path" }
+    $add = Invoke-FtGit $Clone @('worktree', 'add', '--detach', $path, $Sha)
+    return [ordered]@{ Path = $path; Name = $Name; Created = (Test-Path -LiteralPath $path); AddExitCode = $add.Code; AddOutput = $add.Text }
+}
+
+function Remove-FtTargetWorktree([string]$Clone, $Worktree, [hashtable]$Hooks) {
+    $res = [ordered]@{ Resource = 'worktree ' + $Worktree.Path; Status = $null; Detail = $null }
+    if (-not $Worktree.Created) { $res.Status = 'NOT_CREATED'; $res.Detail = 'git worktree add exit ' + $Worktree.AddExitCode; return $res }
+    $notes = New-Object System.Collections.Generic.List[string]
+    if ($Hooks.ContainsKey('BeforeCleanup')) { try { & $Hooks.BeforeCleanup $Worktree } catch { $notes.Add('BeforeCleanup hook: ' + $_.Exception.Message) } }
+    $rm = Invoke-FtGit $Clone @('worktree', 'remove', '--force', $Worktree.Path)
+    $gone = -not (Test-Path -LiteralPath $Worktree.Path)
+    $list = Invoke-FtGit $Clone @('worktree', 'list', '--porcelain')
+    $registered = ($list.Code -ne 0) -or ($list.Text.IndexOf($Worktree.Name, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+    if ($rm.Code -eq 0 -and $gone -and -not $registered) {
+        $res.Status = 'REMOVED'
+    } else {
+        $res.Status = 'FAILED'
+        $notes.Add('git worktree remove exit ' + $rm.Code + $(if ($rm.Text) { ' (' + $rm.Text + ')' } else { '' }))
+        if (-not $gone) { $notes.Add('folder still exists') }
+        if ($registered) { $notes.Add('still registered in git worktree list') }
+        $notes.Add('close programs using it, then run: git -C "' + $Clone + '" worktree remove --force "' + $Worktree.Path + '"')
+    }
+    if ($notes.Count) { $res.Detail = ($notes -join '; ') }
+    return $res
+}
+
+# ----------------------------------------------------------------------------------------------
 # Runner
 # ----------------------------------------------------------------------------------------------
 
 # Hooks are for the self-tests only (tools/Test-Founder-Test.ps1); the command line never sets them.
 #   IsElevated { $true | $false | $null }, Confirm { param($step) 'YES' }, Clipboard { param($text) },
-#   HostExe '<path>', Stamp 'yyyyMMdd-HHmmss'
+#   HostExe '<path>', Stamp 'yyyyMMdd-HHmmss', WorktreeParent '<dir>',
+#   AfterTargetCreated { param($wt) } (failure injection after the worktree exists),
+#   BeforeCleanup { param($wt) } (failure injection just before cleanup)
 function Invoke-FounderTest {
     param(
         [string]$ProfilePath,
         [string]$RepoRoot,
         [string]$ExpectedSha,
+        [string]$TargetSha,
         [string]$OutputRoot,
         [switch]$AllowMutating,
         [hashtable]$Hooks = @{}
@@ -485,6 +564,7 @@ function Invoke-FounderTest {
         WorkItem = $null; Title = $null; Stamp = $null; Machine = $env:COMPUTERNAME
         Result = 'BLOCKED'; ExitCode = 2; BlockedReason = $null; StepResult = $null
         RepoRoot = $null; Head = $null; WorkingTree = 'UNKNOWN'; ExpectedSha = $null
+        TargetSha = $null; Clone = $null; Cleanup = @(); CleanupResult = $null
         ProductCodeSha = $null; ProductBinding = 'not checked'
         Elevated = $null; PowerShell = ([string]$PSVersionTable.PSVersion + ' ' + [string]$PSVersionTable.PSEdition)
         AllowMutating = [bool]$AllowMutating; EvidenceDir = $null; Integrity = $null; ManifestFiles = 0
@@ -502,10 +582,15 @@ function Invoke-FounderTest {
         return $Run
     }
 
-    # 1. Arguments and profile (nothing is written before these pass).
+    # 1. Arguments and profile (nothing is written and nothing is created before these pass).
     if ($ExpectedSha) {
         if (-not (Test-FtSha $ExpectedSha)) { $run.BlockedReason = 'ExpectedSha must be a full 40-character lowercase SHA'; return (& $finish $run) }
         $run.ExpectedSha = $ExpectedSha
+    }
+    if ($TargetSha) {
+        if (-not (Test-FtSha $TargetSha)) { $run.BlockedReason = 'TargetSha must be a full 40-character lowercase SHA'; return (& $finish $run) }
+        if ($ExpectedSha -and $ExpectedSha -cne $TargetSha) { $run.BlockedReason = 'ExpectedSha and TargetSha differ'; return (& $finish $run) }
+        $ExpectedSha = $TargetSha; $run.ExpectedSha = $TargetSha; $run.TargetSha = $TargetSha
     }
     try { $data = Read-FtProfile $ProfilePath } catch { $run.BlockedReason = $_.Exception.Message; return (& $finish $run) }
     $profileName = [System.IO.Path]::GetFileNameWithoutExtension($ProfilePath)
@@ -515,11 +600,17 @@ function Invoke-FounderTest {
     $steps = @($data.Steps)
     $requireClean = $true; if ($data.ContainsKey('RequireCleanTree')) { $requireClean = $data.RequireCleanTree }
 
-    # 2. Repository identity and script entry points.
+    # 2. Repository identity (the source clone in -TargetSha mode) and script entry points.
     if (-not $RepoRoot) { $RepoRoot = Split-Path -Parent $PSScriptRoot }
     if (Test-Path -LiteralPath $RepoRoot -PathType Container) { $RepoRoot = Get-FtFullPath $RepoRoot }
     $run.RepoRoot = $RepoRoot
-    $repoErrors = Test-FtRepository $RepoRoot $data
+    if ($TargetSha) {
+        $run.Clone = $RepoRoot
+        $repoErrors = Test-FtRepository $RepoRoot $data -IdentityOnly
+        if ($repoErrors.Count -eq 0 -and (Invoke-FtGit $RepoRoot @('cat-file', '-e', ($TargetSha + '^{commit}'))).Code -ne 0) { $repoErrors.Add("target SHA $TargetSha is not present in the clone (git fetch the branch first)") }
+    } else {
+        $repoErrors = Test-FtRepository $RepoRoot $data
+    }
     if ($repoErrors.Count -gt 0) { $run.BlockedReason = 'repository check failed: ' + ($repoErrors -join '; '); return (& $finish $run) }
 
     $hostExe = if ($Hooks.ContainsKey('HostExe')) { [string]$Hooks.HostExe } else { Get-FtHostExe }
@@ -527,13 +618,13 @@ function Invoke-FounderTest {
         $run.BlockedReason = 'Windows PowerShell 5.1 (powershell.exe) not found: ' + $hostExe; return (& $finish $run)
     }
 
-    # 3. Detect elevation once; snapshot git state before the evidence directory exists.
+    # 3. Detect elevation once.
     $isElevated = if ($Hooks.ContainsKey('IsElevated')) { & $Hooks.IsElevated } else { Get-FtElevation }
     $run.Elevated = $isElevated
-    $git = Get-FtGitState $RepoRoot
-    $run.Head = $git.Head; $run.WorkingTree = $git.WorkingTree
+    $git = $null
+    if (-not $TargetSha) { $git = Get-FtGitState $RepoRoot; $run.Head = $git.Head; $run.WorkingTree = $git.WorkingTree }
 
-    # 4. Unique evidence directory; never reuse or overwrite.
+    # 4. Unique evidence directory (under the clone, never under the temporary worktree).
     if (-not $OutputRoot) { $OutputRoot = Join-Path $RepoRoot '_verification-output' }
     try {
         if (-not (Test-Path -LiteralPath $OutputRoot -PathType Container)) { [void](New-Item -ItemType Directory -Path $OutputRoot -Force -ErrorAction Stop) }
@@ -548,76 +639,125 @@ function Invoke-FounderTest {
     $results = @($steps | ForEach-Object { New-FtStepResult $_ })
     $run.Steps = $results
     $transcript = $false
+    $worktree = $null
+    $cloneBefore = $null
+    $workRoot = $RepoRoot
     try {
-        try { Start-Transcript -LiteralPath (Join-Path $evidence 'transcript.log') -ErrorAction Stop | Out-Null; $transcript = $true }
-        catch { throw ('transcript could not be started: ' + $_.Exception.Message) }
+        try {
+            try { Start-Transcript -LiteralPath (Join-Path $evidence 'transcript.log') -ErrorAction Stop | Out-Null; $transcript = $true }
+            catch { throw ('transcript could not be started: ' + $_.Exception.Message) }
 
-        Write-Host ('FOUNDER-TEST ' + $data.WorkItem + ' | ' + $data.Title)
-        Write-Host ('Runner ' + $PSCommandPath + ' v' + $script:FtRunnerVersion + ' | Profile ' + $ProfilePath)
-        Write-Host ('Repository ' + $RepoRoot + ' | HEAD ' + $git.Head + ' | ' + $git.Branch + ' | tree ' + $git.WorkingTree)
-        Write-Host ('Elevated: ' + $(if ($null -eq $isElevated) { 'unknown' } else { $isElevated }) + ' | AllowMutating: ' + [bool]$AllowMutating)
-        Copy-Item -LiteralPath $ProfilePath -Destination (Join-Path $evidence 'profile.psd1')
+            Write-Host ('FOUNDER-TEST ' + $data.WorkItem + ' | ' + $data.Title)
+            Write-Host ('Runner ' + $PSCommandPath + ' v' + $script:FtRunnerVersion + ' | Profile ' + $ProfilePath)
+            Write-Host ('Elevated: ' + $(if ($null -eq $isElevated) { 'unknown' } else { $isElevated }) + ' | AllowMutating: ' + [bool]$AllowMutating)
+            Copy-Item -LiteralPath $ProfilePath -Destination (Join-Path $evidence 'profile.psd1')
 
-        $runnerHead = Invoke-FtGit $PSScriptRoot @('rev-parse', 'HEAD')
-        $envInfo = [ordered]@{
-            CapturedAt = Get-FtNow; WorkItem = $data.WorkItem; Title = $data.Title; Reference = $data.Reference
-            Runner = [ordered]@{ Path = $PSCommandPath; Version = $script:FtRunnerVersion; Sha256 = $(if ($PSCommandPath) { Get-FtFileSha256 $PSCommandPath } else { $null }); CheckoutHead = $(if ($runnerHead.Code -eq 0) { $runnerHead.Text } else { $null }) }
-            Profile = [ordered]@{ Path = $ProfilePath; Sha256 = (Get-FtFileSha256 $ProfilePath) }
-            Repository = [ordered]@{ Root = $RepoRoot; Head = $git.Head; Branch = $git.Branch; Origin = $git.Origin; WorkingTree = $git.WorkingTree; TrackedChanges = $git.TrackedChanges; UntrackedEntries = $git.UntrackedEntries; StatusShort = @($git.StatusShort); ExpectedSha = $ExpectedSha; ProductCodeSha = $data.ProductCodeSha; ProductPaths = @($data.ProductPaths) }
-            Machine = [ordered]@{ Name = $run.Machine; User = $env:USERNAME; Windows = (Get-FtWindowsInfo) }
-            PowerShell = [ordered]@{ Version = [string]$PSVersionTable.PSVersion; Edition = [string]$PSVersionTable.PSEdition; CLR = [string]$PSVersionTable.CLRVersion; Is64BitProcess = [System.Environment]::Is64BitProcess; StepHost = $hostExe }
-            Process = [ordered]@{ Elevated = $isElevated; ElevationDetectedOnce = $true; AllowMutating = [bool]$AllowMutating }
-        }
-        Write-FtText (Join-Path $evidence 'environment.json') ($envInfo | ConvertTo-Json -Depth 6)
+            # 5. -TargetSha: snapshot the clone, then create the temporary worktree this run owns.
+            if ($TargetSha) {
+                $cloneBefore = Get-FtCloneState $RepoRoot
+                Write-Host ('Clone ' + $RepoRoot + ' before: ' + $cloneBefore.Branch + ' @ ' + $cloneBefore.Head + ' | reflog ' + $cloneBefore.ReflogEntries)
+                $parent = if ($Hooks.ContainsKey('WorktreeParent')) { [string]$Hooks.WorktreeParent } else { [System.IO.Path]::GetTempPath() }
+                $name = 'founder-test-' + $data.WorkItem + '-' + $stamp + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
+                $worktree = New-FtTargetWorktree $RepoRoot $TargetSha $parent $name
+                Write-Host ('Temporary worktree: ' + $worktree.Path + ' (git worktree add exit ' + $worktree.AddExitCode + ')')
+                if (-not $worktree.Created -or $worktree.AddExitCode -ne 0) { throw ('could not create the temporary worktree: ' + $worktree.AddOutput) }
+                $workRoot = $worktree.Path
+                $run.RepoRoot = $workRoot
+                if ($Hooks.ContainsKey('AfterTargetCreated')) { & $Hooks.AfterTargetCreated $worktree }
+                $targetErrors = Test-FtRepository $workRoot $data
+                if ($targetErrors.Count -gt 0) { throw ('target worktree check failed: ' + ($targetErrors -join '; ')) }
+                $git = Get-FtGitState $workRoot
+                $run.Head = $git.Head; $run.WorkingTree = $git.WorkingTree
+            }
+            Write-Host ('Repository ' + $workRoot + ' | HEAD ' + $git.Head + ' | ' + $git.Branch + ' | tree ' + $git.WorkingTree)
 
-        # 5. Preconditions that stop before any step.
-        $blocked = $null
-        if ($git.StatusExitCode -ne 0 -or -not $git.Head) { $blocked = 'git state could not be read' }
-        elseif ($ExpectedSha -and $git.Head -cne $ExpectedSha) { $blocked = "HEAD $($git.Head) does not match expected $ExpectedSha" }
-        elseif ($requireClean -and $git.TrackedChanges -gt 0) { $blocked = "working tree has $($git.TrackedChanges) tracked change(s); verification requires a clean tree" }
-        if (-not $blocked -and $data.ProductCodeSha) {
-            $run.ProductCodeSha = $data.ProductCodeSha
-            $paths = @($data.ProductPaths)
-            if ((Invoke-FtGit $RepoRoot @('cat-file', '-e', ($data.ProductCodeSha + '^{commit}'))).Code -ne 0) { $blocked = "product code SHA $($data.ProductCodeSha) is not present in this clone (git fetch the PR branch)" }
-            elseif ((Invoke-FtGit $RepoRoot @('merge-base', '--is-ancestor', $data.ProductCodeSha, 'HEAD')).Code -ne 0) { $blocked = "HEAD does not contain product code SHA $($data.ProductCodeSha)" }
-            elseif ((Invoke-FtGit $RepoRoot (@('diff', '--quiet', $data.ProductCodeSha, 'HEAD', '--') + $paths)).Code -ne 0) { $blocked = "product paths at HEAD differ from $($data.ProductCodeSha)" }
-            elseif ((Invoke-FtGit $RepoRoot (@('diff', '--quiet', 'HEAD', '--') + $paths)).Code -ne 0) { $blocked = 'product paths have uncommitted changes' }
-            $run.ProductBinding = $(if ($blocked) { 'MISMATCH' } else { 'product paths identical' })
-        }
-        if ($blocked) {
-            $run.BlockedReason = $blocked
-            Write-Host ('BLOCKED: ' + $blocked) -ForegroundColor Red
-            foreach ($r in $results) { $r.Status = $script:FtStatusNotRun; $r.Reason = 'precondition failed; no step executed' }
-        } else {
-            # 6. Steps. Each gate is evaluated immediately before its step; steps are independent.
-            for ($i = 0; $i -lt $steps.Count; $i++) {
-                $step = $steps[$i]; $r = $results[$i]
-                if ($step.Kind -ceq 'Manual') {
-                    $r.Status = $step.Disposition
-                    $r.Reason = 'manual scenario not executed by the runner (owner ' + $step.Owner + '): ' + $step.Reason
-                    Write-Host ('=== ' + $step.Id + ': ' + $r.Status + ' | ' + $r.Reason) -ForegroundColor Yellow
-                    continue
+            $runnerHead = Invoke-FtGit $PSScriptRoot @('rev-parse', 'HEAD')
+            $envInfo = [ordered]@{
+                CapturedAt = Get-FtNow; WorkItem = $data.WorkItem; Title = $data.Title; Reference = $data.Reference
+                Runner = [ordered]@{ Path = $PSCommandPath; Version = $script:FtRunnerVersion; Sha256 = $(if ($PSCommandPath) { Get-FtFileSha256 $PSCommandPath } else { $null }); CheckoutHead = $(if ($runnerHead.Code -eq 0) { $runnerHead.Text } else { $null }) }
+                Profile = [ordered]@{ Path = $ProfilePath; Sha256 = (Get-FtFileSha256 $ProfilePath) }
+                Repository = [ordered]@{ Root = $workRoot; Head = $git.Head; Branch = $git.Branch; Origin = $git.Origin; WorkingTree = $git.WorkingTree; TrackedChanges = $git.TrackedChanges; UntrackedEntries = $git.UntrackedEntries; StatusShort = @($git.StatusShort); ExpectedSha = $ExpectedSha; ProductCodeSha = $data.ProductCodeSha; ProductPaths = @($data.ProductPaths) }
+                Source = $(if ($TargetSha) { [ordered]@{ Clone = $RepoRoot; TargetSha = $TargetSha; Worktree = $worktree.Path; CloneBefore = $cloneBefore } } else { $null })
+                Machine = [ordered]@{ Name = $run.Machine; User = $env:USERNAME; Windows = (Get-FtWindowsInfo) }
+                PowerShell = [ordered]@{ Version = [string]$PSVersionTable.PSVersion; Edition = [string]$PSVersionTable.PSEdition; CLR = [string]$PSVersionTable.CLRVersion; Is64BitProcess = [System.Environment]::Is64BitProcess; StepHost = $hostExe }
+                Process = [ordered]@{ Elevated = $isElevated; ElevationDetectedOnce = $true; AllowMutating = [bool]$AllowMutating }
+            }
+            Write-FtText (Join-Path $evidence 'environment.json') ($envInfo | ConvertTo-Json -Depth 6)
+
+            # 6. Preconditions that stop before any step.
+            $blocked = $null
+            if ($git.StatusExitCode -ne 0 -or -not $git.Head) { $blocked = 'git state could not be read' }
+            elseif ($ExpectedSha -and $git.Head -cne $ExpectedSha) { $blocked = "HEAD $($git.Head) does not match expected $ExpectedSha" }
+            elseif ($requireClean -and $git.TrackedChanges -gt 0) { $blocked = "working tree has $($git.TrackedChanges) tracked change(s); verification requires a clean tree" }
+            if (-not $blocked -and $data.ProductCodeSha) {
+                $run.ProductCodeSha = $data.ProductCodeSha
+                $paths = @($data.ProductPaths)
+                if ((Invoke-FtGit $workRoot @('cat-file', '-e', ($data.ProductCodeSha + '^{commit}'))).Code -ne 0) { $blocked = "product code SHA $($data.ProductCodeSha) is not present in this clone (git fetch the PR branch)" }
+                elseif ((Invoke-FtGit $workRoot @('merge-base', '--is-ancestor', $data.ProductCodeSha, 'HEAD')).Code -ne 0) { $blocked = "HEAD does not contain product code SHA $($data.ProductCodeSha)" }
+                elseif ((Invoke-FtGit $workRoot (@('diff', '--quiet', $data.ProductCodeSha, 'HEAD', '--') + $paths)).Code -ne 0) { $blocked = "product paths at HEAD differ from $($data.ProductCodeSha)" }
+                elseif ((Invoke-FtGit $workRoot (@('diff', '--quiet', 'HEAD', '--') + $paths)).Code -ne 0) { $blocked = 'product paths have uncommitted changes' }
+                $run.ProductBinding = $(if ($blocked) { 'MISMATCH' } else { 'product paths identical' })
+            }
+            if ($blocked) {
+                $run.BlockedReason = $blocked
+                Write-Host ('BLOCKED: ' + $blocked) -ForegroundColor Red
+                foreach ($r in $results) { $r.Status = $script:FtStatusNotRun; $r.Reason = 'precondition failed; no step executed' }
+            } else {
+                # 7. Steps. Each gate is evaluated immediately before its step; steps are independent.
+                for ($i = 0; $i -lt $steps.Count; $i++) {
+                    $step = $steps[$i]; $r = $results[$i]
+                    if ($step.Kind -ceq 'Manual') {
+                        $r.Status = $step.Disposition
+                        $r.Reason = 'manual scenario not executed by the runner (owner ' + $step.Owner + '): ' + $step.Reason
+                        Write-Host ('=== ' + $step.Id + ': ' + $r.Status + ' | ' + $r.Reason) -ForegroundColor Yellow
+                        continue
+                    }
+                    $gate = Get-FtElevationGate $step.Elevation $isElevated
+                    if ($gate) { $r.Status = $script:FtStatusNotRun; $r.Reason = $gate; Write-Host ('=== ' + $step.Id + ': NOT RUN | ' + $gate) -ForegroundColor Yellow; continue }
+                    if ($step.Mode -ceq 'Mutating') {
+                        if (-not $AllowMutating) { $r.Status = $script:FtStatusNotRun; $r.Reason = 'Mutating step requires -AllowMutating'; Write-Host ('=== ' + $step.Id + ': NOT RUN | ' + $r.Reason) -ForegroundColor Yellow; continue }
+                        $answer = $null
+                        try { $answer = if ($Hooks.ContainsKey('Confirm')) { & $Hooks.Confirm $step } else { Read-FtConfirmation $step } }
+                        catch { $r.Status = $script:FtStatusNotRun; $r.Reason = 'Founder confirmation unavailable: ' + $_.Exception.Message; Write-Host ('=== ' + $step.Id + ': NOT RUN | ' + $r.Reason) -ForegroundColor Yellow; continue }
+                        if ([string]$answer -cne 'YES') { $r.Status = $script:FtStatusNotRun; $r.Reason = 'Founder declined confirmation'; Write-Host ('=== ' + $step.Id + ': NOT RUN | ' + $r.Reason) -ForegroundColor Yellow; continue }
+                        Write-Host ('Founder confirmed mutating step ' + $step.Id + ' at ' + (Get-FtNow))
+                    }
+                    Invoke-FtScriptStep $step $r $workRoot $evidence $hostExe
                 }
-                $gate = Get-FtElevationGate $step.Elevation $isElevated
-                if ($gate) { $r.Status = $script:FtStatusNotRun; $r.Reason = $gate; Write-Host ('=== ' + $step.Id + ': NOT RUN | ' + $gate) -ForegroundColor Yellow; continue }
-                if ($step.Mode -ceq 'Mutating') {
-                    if (-not $AllowMutating) { $r.Status = $script:FtStatusNotRun; $r.Reason = 'Mutating step requires -AllowMutating'; Write-Host ('=== ' + $step.Id + ': NOT RUN | ' + $r.Reason) -ForegroundColor Yellow; continue }
-                    $answer = $null
-                    try { $answer = if ($Hooks.ContainsKey('Confirm')) { & $Hooks.Confirm $step } else { Read-FtConfirmation $step } }
-                    catch { $r.Status = $script:FtStatusNotRun; $r.Reason = 'Founder confirmation unavailable: ' + $_.Exception.Message; Write-Host ('=== ' + $step.Id + ': NOT RUN | ' + $r.Reason) -ForegroundColor Yellow; continue }
-                    if ([string]$answer -cne 'YES') { $r.Status = $script:FtStatusNotRun; $r.Reason = 'Founder declined confirmation'; Write-Host ('=== ' + $step.Id + ': NOT RUN | ' + $r.Reason) -ForegroundColor Yellow; continue }
-                    Write-Host ('Founder confirmed mutating step ' + $step.Id + ' at ' + (Get-FtNow))
+            }
+        } catch {
+            $run.BlockedReason = $_.Exception.Message
+            Write-Host ('BLOCKED: ' + $_.Exception.Message) -ForegroundColor Red
+            foreach ($r in $results) { if (-not $r.Status) { $r.Status = $script:FtStatusNotRun; $r.Reason = 'run stopped before this step: ' + $_.Exception.Message } }
+        } finally {
+            # 8. Cleanup/restore runs on success, failure, exception and Ctrl+C.
+            if ($TargetSha) {
+                $cleanup = New-Object System.Collections.Generic.List[object]
+                if ($worktree) { $cleanup.Add((Remove-FtTargetWorktree $RepoRoot $worktree $Hooks)) }
+                if ($cloneBefore) {
+                    $after = Get-FtCloneState $RepoRoot
+                    $diff = Compare-FtCloneState $cloneBefore $after
+                    $cleanup.Add([ordered]@{
+                        Resource = 'clone ' + $RepoRoot
+                        Status = $(if ($diff.Count -eq 0) { 'UNCHANGED' } else { 'SKIPPED_DRIFT' })
+                        Detail = $(if ($diff.Count -eq 0) { $after.Branch + ' @ ' + $after.Head } else { ($diff -join ', ') + '; before ' + $cloneBefore.Branch + ' @ ' + $cloneBefore.Head + ', now ' + $after.Branch + ' @ ' + $after.Head + '; not overwritten by the runner' })
+                    })
                 }
-                Invoke-FtScriptStep $step $r $RepoRoot $evidence $hostExe
+                $run.Cleanup = $cleanup.ToArray()
+                $failed = @($run.Cleanup | Where-Object { @('REMOVED', 'UNCHANGED', 'NOT_CREATED') -cnotcontains $_.Status })
+                $run.CleanupResult = $(if ($failed.Count -eq 0) { 'OK' } else { 'FAILED (' + (@($failed | ForEach-Object { $_.Status + ' ' + $_.Resource }) -join '; ') + ')' })
+                foreach ($c in $run.Cleanup) { Write-Host ('Cleanup ' + $c.Status + ' ' + $c.Resource + $(if ($c.Detail) { ' | ' + $c.Detail } else { '' })) -ForegroundColor $(if (@('REMOVED', 'UNCHANGED', 'NOT_CREATED') -ccontains $c.Status) { 'Green' } else { 'Red' }) }
             }
         }
 
         if ($run.BlockedReason) { $run.Result = 'BLOCKED'; $run.ExitCode = 2 }
         else { $o = Get-FtOverall $results; $run.Result = $o[0]; $run.ExitCode = $o[1] }
         $run.StepResult = $run.Result
+        if ($run.CleanupResult -and $run.CleanupResult -cne 'OK') { $run.Result = 'CLEANUP_FAILED'; $run.ExitCode = 5 }
         $machine = [ordered]@{
-            WorkItem = $data.WorkItem; Stamp = $stamp; StepResult = $run.Result; ExitCodeBeforeIntegrity = $run.ExitCode
-            BlockedReason = $run.BlockedReason; TestedHead = $git.Head; ExpectedSha = $ExpectedSha; WorkingTree = $git.WorkingTree
+            WorkItem = $data.WorkItem; Stamp = $stamp; Result = $run.Result; StepResult = $run.StepResult; ExitCodeBeforeIntegrity = $run.ExitCode
+            BlockedReason = $run.BlockedReason; TestedHead = $run.Head; ExpectedSha = $ExpectedSha; WorkingTree = $run.WorkingTree
+            TargetSha = $run.TargetSha; Clone = $run.Clone; Cleanup = @($run.Cleanup); CleanupResult = $run.CleanupResult
             ProductCodeSha = $data.ProductCodeSha; ProductBinding = $run.ProductBinding; Elevated = $isElevated; AllowMutating = [bool]$AllowMutating
             EvidenceIntegrity = 'computed after this file: see manifest.sha256; verify with Founder-Test.ps1 -VerifyManifest <dir>'
             Steps = @($results)
@@ -625,15 +765,15 @@ function Invoke-FounderTest {
         Write-FtText (Join-Path $evidence 'summary.json') ($machine | ConvertTo-Json -Depth 6)
         Write-FtText (Join-Path $evidence 'summary.txt') ((Format-FtSummary $run) + "`r`n")
     } catch {
-        $run.Result = 'BLOCKED'; $run.ExitCode = 2
-        $run.BlockedReason = $_.Exception.Message
+        if ($run.ExitCode -ne 5) { $run.Result = 'BLOCKED'; $run.ExitCode = 2 }
+        if (-not $run.BlockedReason) { $run.BlockedReason = $_.Exception.Message }
         Write-Host ('BLOCKED: ' + $_.Exception.Message) -ForegroundColor Red
         try { Write-FtText (Join-Path $evidence 'summary.txt') ((Format-FtSummary $run) + "`r`n") } catch { }
     } finally {
         if ($transcript) { try { Stop-Transcript | Out-Null } catch { } }
     }
 
-    # 7. Integrity: hash every evidence file except the manifest, then verify it.
+    # 9. Integrity: hash every evidence file except the manifest, then verify it.
     try {
         $run.ManifestFiles = Write-FtManifest $evidence
         $check = Test-FtManifest $evidence
@@ -641,14 +781,14 @@ function Invoke-FounderTest {
         else {
             $why = @($check.Errors); if (-not $transcript) { $why += 'transcript missing' }
             $run.Integrity = 'FAILED: ' + ($why -join '; ')
-            if ($run.ExitCode -ne 2) { $run.Result = 'EVIDENCE_INTEGRITY_FAILED'; $run.ExitCode = 3 }
+            if ($run.ExitCode -ne 2 -and $run.ExitCode -ne 5) { $run.Result = 'EVIDENCE_INTEGRITY_FAILED'; $run.ExitCode = 3 }
         }
     } catch {
         $run.Integrity = 'FAILED: ' + $_.Exception.Message
-        if ($run.ExitCode -ne 2) { $run.Result = 'EVIDENCE_INTEGRITY_FAILED'; $run.ExitCode = 3 }
+        if ($run.ExitCode -ne 2 -and $run.ExitCode -ne 5) { $run.Result = 'EVIDENCE_INTEGRITY_FAILED'; $run.ExitCode = 3 }
     }
 
-    # 8. Clipboard is best effort; the console always gets the full summary and path.
+    # 10. Clipboard is best effort; the console always gets the full summary and path.
     $run.Summary = Format-FtSummary $run
     try {
         if ($Hooks.ContainsKey('Clipboard')) { & $Hooks.Clipboard $run.Summary } else { Set-FtClipboard $run.Summary }
@@ -676,5 +816,5 @@ if (-not $WorkItem -or $WorkItem -cnotmatch '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')
     exit 2
 }
 $profileFile = Join-Path (Join-Path $PSScriptRoot 'profiles') ($WorkItem + '.psd1')
-$outcome = Invoke-FounderTest -ProfilePath $profileFile -RepoRoot $RepoRoot -ExpectedSha $ExpectedSha -OutputRoot $OutputRoot -AllowMutating:$AllowMutating
+$outcome = Invoke-FounderTest -ProfilePath $profileFile -RepoRoot $RepoRoot -ExpectedSha $ExpectedSha -TargetSha $TargetSha -OutputRoot $OutputRoot -AllowMutating:$AllowMutating
 exit $outcome.ExitCode

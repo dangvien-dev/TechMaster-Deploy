@@ -16,7 +16,10 @@ $root = Split-Path -Parent $toolsDir
 $runnerPath = Join-Path $toolsDir 'Founder-Test.ps1'
 . $runnerPath
 
-$headSha = (& git -C $root rev-parse HEAD 2>$null)
+$prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+$headSha = (& git -C $root rev-parse HEAD 2>&1 | ForEach-Object { [string]$_ })
+if ($LASTEXITCODE -ne 0) { $headSha = '(not a git checkout)' }
+$ErrorActionPreference = $prevEap
 Write-Host ("PowerShell {0} ({1}), {2}" -f $PSVersionTable.PSVersion, $PSVersionTable.PSEdition, [Environment]::OSVersion.VersionString)
 Write-Host "HEAD: $headSha"
 
@@ -104,7 +107,7 @@ function Get-StepResult($Run, [string]$Id) { @($Run.Steps | Where-Object { $_.Id
 
 $script:lastConsole = $null
 $script:clipText = $null
-function Run-Ft($ProfileData, [hashtable]$Hooks = @{}, [switch]$AllowMutating, [string]$ExpectedSha, [string]$ProfileText, [string]$Target = '', [switch]$Capture) {
+function Run-Ft($ProfileData, [hashtable]$Hooks = @{}, [switch]$AllowMutating, [string]$ExpectedSha, [string]$TargetSha, [string]$ProfileText, [string]$Target = '', [switch]$Capture) {
     if (-not $Target) { $Target = $repo }
     Clear-Markers
     $path = Save-Profile $ProfileData $ProfileText
@@ -113,13 +116,13 @@ function Run-Ft($ProfileData, [hashtable]$Hooks = @{}, [switch]$AllowMutating, [
     if ($Capture) {
         $console = New-Object System.Collections.Generic.List[string]
         $result = $null
-        Invoke-FounderTest -ProfilePath $path -RepoRoot $Target -ExpectedSha $ExpectedSha -OutputRoot $out -AllowMutating:$AllowMutating -Hooks $h 6>&1 | ForEach-Object {
+        Invoke-FounderTest -ProfilePath $path -RepoRoot $Target -ExpectedSha $ExpectedSha -TargetSha $TargetSha -OutputRoot $out -AllowMutating:$AllowMutating -Hooks $h 6>&1 | ForEach-Object {
             if ($_ -is [System.Management.Automation.InformationRecord]) { $console.Add([string]$_) } else { $result = $_ }
         }
         $script:lastConsole = ($console -join "`n")
         return $result
     }
-    return (Invoke-FounderTest -ProfilePath $path -RepoRoot $Target -ExpectedSha $ExpectedSha -OutputRoot $out -AllowMutating:$AllowMutating -Hooks $h)
+    return (Invoke-FounderTest -ProfilePath $path -RepoRoot $Target -ExpectedSha $ExpectedSha -TargetSha $TargetSha -OutputRoot $out -AllowMutating:$AllowMutating -Hooks $h)
 }
 
 try {
@@ -359,6 +362,103 @@ try {
     $missingSha = New-FixtureProfile @((Step 'B-OK')) @{ ProductCodeSha = ('1' * 40); ProductPaths = @('s/product.ps1') }
     $r = Run-Ft $missingSha
     Check 'product binding: unknown product SHA -> BLOCKED exit 2' ($r.ExitCode -eq 2 -and $r.BlockedReason -match 'not present') $r.BlockedReason
+
+    # ------------------------------------------------------------ -TargetSha: temporary worktree, clone never checked out
+    Write-Fixture 'later.txt' "only in later commits`n"
+    Invoke-FixtureGit @('add', 'later.txt') | Out-Null
+    Invoke-FixtureGit @('commit', '-q', '-m', 'later file') | Out-Null
+    $wtParent = Join-Path $temp 'wt'
+    [void](New-Item -ItemType Directory -Path $wtParent -Force)
+    function Get-CloneSnapshot {
+        $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        try {
+            $snap = [ordered]@{
+                Head = ([string](& git -C $repo rev-parse HEAD)).Trim()
+                Branch = ([string](& git -C $repo symbolic-ref -q HEAD)).Trim()
+                Status = (@(& git -C $repo status --porcelain --untracked-files=no) -join "`n")
+                Reflog = @(& git -C $repo reflog show --format=%H HEAD).Count
+                Worktrees = (@(& git -C $repo worktree list --porcelain) -join "`n")
+            }
+        } finally { $ErrorActionPreference = $prev }
+        return $snap
+    }
+    function Test-SameClone($A, $B) { return ($A.Head -ceq $B.Head -and $A.Branch -ceq $B.Branch -and $A.Status -ceq $B.Status -and $A.Reflog -eq $B.Reflog -and $A.Worktrees -ceq $B.Worktrees) }
+    function Get-Cleanup($Run, [string]$Prefix) { @($Run.Cleanup | Where-Object { $_.Resource.StartsWith($Prefix) })[0] }
+    $tProfile = New-FixtureProfile @((Step 'T-ONE'), (Step 'T-TWO'))
+
+    $before = Get-CloneSnapshot
+    $r = Run-Ft $tProfile -TargetSha $fixtureHead -Hooks @{ WorktreeParent = $wtParent }
+    $after = Get-CloneSnapshot
+    $wtc = Get-Cleanup $r 'worktree '
+    Check 'target: steps run on the target SHA in a temporary worktree -> PASS exit 0' ($r.ExitCode -eq 0 -and $r.Result -ceq 'PASS' -and $r.Head -ceq $fixtureHead -and $r.RepoRoot -ne $repo) $r.BlockedReason
+    Check 'target: step log comes from the worktree run' ([IO.File]::ReadAllText((Join-Path $r.EvidenceDir 'steps/T-ONE.log')).Contains('ok-out T-ONE'))
+    Check 'target: worktree REMOVED, folder gone, not registered' ($wtc.Status -ceq 'REMOVED' -and -not (Test-Path -LiteralPath $r.RepoRoot) -and -not $after.Worktrees.Contains((Split-Path -Leaf $r.RepoRoot)) -and (Split-Path -Leaf $r.RepoRoot).StartsWith('founder-test-FIXTURE-'))
+    Check 'target: clone branch, HEAD, tracked status and HEAD reflog unchanged (never checked out)' ((Test-SameClone $before $after) -and (Get-Cleanup $r 'clone ').Status -ceq 'UNCHANGED') ("before=$($before.Branch)@$($before.Head) reflog $($before.Reflog); after=$($after.Branch)@$($after.Head) reflog $($after.Reflog)")
+    Check 'target: evidence stays under the clone output root, not in the worktree' ((Test-Path -LiteralPath $r.EvidenceDir) -and (Test-FtManifest $r.EvidenceDir).Ok -and (Test-FtSamePath (Split-Path -Parent $r.EvidenceDir) $out))
+    $tsum = [IO.File]::ReadAllText((Join-Path $r.EvidenceDir 'summary.txt'))
+    $tjson = [IO.File]::ReadAllText((Join-Path $r.EvidenceDir 'summary.json')) | ConvertFrom-Json
+    Check 'target: summary.txt and summary.json record cleanup/restore status' ($tsum.Contains('Cleanup REMOVED') -and $tsum.Contains('Cleanup UNCHANGED') -and $tsum.Contains('Cleanup/restore: OK') -and $tjson.CleanupResult -ceq 'OK' -and @($tjson.Cleanup).Count -eq 2 -and $tjson.TargetSha -ceq $fixtureHead)
+    $envT = [IO.File]::ReadAllText((Join-Path $r.EvidenceDir 'environment.json')) | ConvertFrom-Json
+    Check 'target: environment records clone, target SHA, worktree and clone state before' ((Test-FtSamePath $envT.Source.Clone $repo) -and $envT.Source.TargetSha -ceq $fixtureHead -and $envT.Source.CloneBefore.Head -ceq $before.Head)
+
+    # A dirty source clone is allowed and left exactly as it was.
+    Write-Fixture 'CLAUDE.md' "uncommitted founder edit`n"
+    $before = Get-CloneSnapshot
+    $r = Run-Ft $tProfile -TargetSha $fixtureHead -Hooks @{ WorktreeParent = $wtParent }
+    $after = Get-CloneSnapshot
+    Check 'target: dirty source clone is not touched; run uses the clean worktree' ($r.ExitCode -eq 0 -and (Test-SameClone $before $after) -and [IO.File]::ReadAllText((Join-Path $repo 'CLAUDE.md')).Contains('uncommitted founder edit'))
+    Invoke-FixtureGit @('checkout', '-q', '--', 'CLAUDE.md') | Out-Null
+
+    # Failure after the worktree exists (injected) -> BLOCKED, cleanup still runs.
+    $before = Get-CloneSnapshot
+    $r = Run-Ft $tProfile -TargetSha $fixtureHead -Hooks @{ WorktreeParent = $wtParent; AfterTargetCreated = { param($w) throw 'injected failure after checkout' } }
+    $after = Get-CloneSnapshot
+    Check 'target failure after checkout: BLOCKED exit 2, no step executed' ($r.ExitCode -eq 2 -and $r.BlockedReason -match 'injected failure after checkout' -and @($r.Steps | Where-Object { $_.Status -cne 'NOT RUN' -or $null -ne $_.ExitCode }).Count -eq 0)
+    Check 'target failure after checkout: worktree REMOVED and clone UNCHANGED' ((Get-Cleanup $r 'worktree ').Status -ceq 'REMOVED' -and (Get-Cleanup $r 'clone ').Status -ceq 'UNCHANGED' -and (Test-SameClone $before $after) -and @(Get-ChildItem -LiteralPath $wtParent).Count -eq 0)
+    Check 'target failure after checkout: evidence package still verifies' ((Test-FtManifest $r.EvidenceDir).Ok -and [IO.File]::ReadAllText((Join-Path $r.EvidenceDir 'summary.txt')).Contains('Cleanup/restore: OK'))
+
+    # Real check failure inside the worktree (required file only in later commits).
+    $r = Run-Ft (New-FixtureProfile @((Step 'T-ONE')) @{ RequiredFiles = @('CLAUDE.md', 'later.txt') }) -TargetSha $fixtureHead -Hooks @{ WorktreeParent = $wtParent }
+    Check 'target check failure inside worktree: BLOCKED exit 2, worktree REMOVED' ($r.ExitCode -eq 2 -and $r.BlockedReason -match 'later.txt' -and (Get-Cleanup $r 'worktree ').Status -ceq 'REMOVED' -and @(Get-ChildItem -LiteralPath $wtParent).Count -eq 0) $r.BlockedReason
+
+    # A failing step in the worktree keeps its exit code; cleanup still OK.
+    $r = Run-Ft (New-FixtureProfile @((Step 'T-FAIL' -Path 's/fail.ps1'), (Step 'T-OK'))) -TargetSha $fixtureHead -Hooks @{ WorktreeParent = $wtParent }
+    Check 'target step failure: FAIL exit 1 with exit code 3 kept, cleanup OK' ($r.ExitCode -eq 1 -and (Get-StepResult $r 'T-FAIL').ExitCode -eq 3 -and $r.CleanupResult -ceq 'OK')
+
+    # Cleanup failure (injected with a real git lock): never reported as success.
+    $script:lockedPath = $null
+    $lockHook = { param($w) $script:lockedPath = $w.Path; $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & git -C $repo worktree lock $w.Path 2>&1 | Out-Null; $ErrorActionPreference = $prev }
+    $r = Run-Ft $tProfile -TargetSha $fixtureHead -Hooks @{ WorktreeParent = $wtParent; BeforeCleanup = $lockHook }
+    $wtc = Get-Cleanup $r 'worktree '
+    Check 'cleanup failure: CLEANUP_FAILED exit 5 although all steps passed' ($r.ExitCode -eq 5 -and $r.Result -ceq 'CLEANUP_FAILED' -and $r.StepResult -ceq 'PASS') ("exit=$($r.ExitCode) result=$($r.Result)")
+    Check 'cleanup failure: worktree FAILED with git exit code and the manual removal command' ($wtc.Status -ceq 'FAILED' -and $wtc.Detail -match 'git worktree remove exit' -and $wtc.Detail.Contains('worktree remove --force') -and (Test-Path -LiteralPath $script:lockedPath))
+    $csum = [IO.File]::ReadAllText((Join-Path $r.EvidenceDir 'summary.txt'))
+    Check 'cleanup failure: summary and clipboard text say CLEANUP_FAILED, not PASS' ($csum.Contains('Result: CLEANUP_FAILED (exit 5) | steps: PASS') -and $csum.Contains('Cleanup FAILED') -and $script:clipText.Contains('CLEANUP_FAILED') -and -not $script:clipText.Contains('Result: PASS'))
+    Check 'cleanup failure: evidence package still verifies' ((Test-FtManifest $r.EvidenceDir).Ok)
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    & git -C $repo worktree unlock $script:lockedPath 2>&1 | Out-Null
+    & git -C $repo worktree remove --force $script:lockedPath 2>&1 | Out-Null
+    $ErrorActionPreference = $prev
+
+    # Clone drift during the run: reported, never overwritten.
+    $branchRef = ([string](Invoke-FixtureGit @('symbolic-ref', '--short', 'HEAD'))).Trim()
+    $driftHook = { param($w) $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'; & git -C $repo checkout -q --detach $fixtureHead 2>&1 | Out-Null; $ErrorActionPreference = $prev }
+    $r = Run-Ft $tProfile -TargetSha $fixtureHead -Hooks @{ WorktreeParent = $wtParent; BeforeCleanup = $driftHook }
+    $cc = Get-Cleanup $r 'clone '
+    $nowHead = ([string](Invoke-FixtureGit @('rev-parse', 'HEAD'))).Trim()
+    Check 'clone drift: SKIPPED_DRIFT, CLEANUP_FAILED exit 5' ($cc.Status -ceq 'SKIPPED_DRIFT' -and $cc.Detail -match 'Branch changed' -and $r.ExitCode -eq 5) $cc.Detail
+    Check 'clone drift: runner does not overwrite the external change' ($nowHead -ceq $fixtureHead -and (Get-Cleanup $r 'worktree ').Status -ceq 'REMOVED')
+    Invoke-FixtureGit @('checkout', '-q', $branchRef) | Out-Null
+
+    # Preconditions before anything is created.
+    $r = Run-Ft $tProfile -TargetSha ('2' * 40) -Hooks @{ WorktreeParent = $wtParent }
+    Check 'target: unknown target SHA -> BLOCKED exit 2, nothing created' ($r.ExitCode -eq 2 -and $r.BlockedReason -match 'not present' -and -not $r.EvidenceDir -and @(Get-ChildItem -LiteralPath $wtParent).Count -eq 0)
+    $r = Run-Ft $tProfile -TargetSha $fixtureHead -ExpectedSha ('3' * 40) -Hooks @{ WorktreeParent = $wtParent }
+    Check 'target: ExpectedSha different from TargetSha -> BLOCKED exit 2' ($r.ExitCode -eq 2 -and $r.BlockedReason -match 'differ' -and -not $r.EvidenceDir)
+
+    # Default temporary location (%TEMP%) is also removed.
+    $r = Run-Ft $tProfile -TargetSha $fixtureHead
+    Check 'target: default %TEMP% worktree REMOVED' ($r.ExitCode -eq 0 -and (Get-Cleanup $r 'worktree ').Status -ceq 'REMOVED' -and -not (Test-Path -LiteralPath $r.RepoRoot))
 
     # ------------------------------------------------------------ clipboard success and fallback
     $script:clipText = $null

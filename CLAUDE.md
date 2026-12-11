@@ -57,8 +57,8 @@ Use robust PowerShell 5.1-compatible syntax. Prefer `Start-Transcript` plus expl
 Do not ask the Founder to manually create folders, edit paths in multiple places, locate logs, or assemble separate outputs. The goal is one paste, one run, one ready-to-send evidence package.
 
 **Founder Verification Runner — usage reference only (FOUNDER-TEST-01; does not change the rules above):** in Windows PowerShell 5.1, from a checkout that contains the runner, run against the clone under test:
-`& <runner checkout>\tools\Founder-Test.ps1 -WorkItem <Id> -RepoRoot <clone under test> [-ExpectedSha <40-char SHA>] [-AllowMutating]`
-It reads the data-only profile `tools/profiles/<Id>.psd1`, applies each step's `Admin`/`NonAdmin`/`Any` and `ReadOnly`/`Mutating` gates (a Mutating step also needs a typed `YES` just before it), records manual/hardware scenarios as `NOT RUN`/`DEFERRED`, and writes one `_verification-output\<Id>-<timestamp>\` package with transcript, environment, per-step logs, summary and `manifest.sha256`. Exit 0 PASS, 1 FAIL, 2 BLOCKED, 3 evidence integrity, 4 INCOMPLETE. Check a package with `-VerifyManifest <dir>`; self-tests: `tools/Test-Founder-Test.ps1`.
+`& <runner checkout>\tools\Founder-Test.ps1 -WorkItem <Id> -RepoRoot <clone under test> [-TargetSha <40-char SHA>] [-AllowMutating]`
+It reads the data-only profile `tools/profiles/<Id>.psd1`, applies each step's `Admin`/`NonAdmin`/`Any` and `ReadOnly`/`Mutating` gates (a Mutating step also needs a typed `YES` just before it), records manual/hardware scenarios as `NOT RUN`/`DEFERRED`, and writes one `_verification-output\<Id>-<timestamp>\` package with transcript, environment, per-step logs, summary and `manifest.sha256`. With `-TargetSha` the clone is never checked out: steps run in a temporary worktree that is removed afterwards, and the clone's branch/HEAD/status are verified unchanged. Exit 0 PASS, 1 FAIL, 2 BLOCKED, 3 evidence integrity, 4 INCOMPLETE, 5 CLEANUP_FAILED. Check a package with `-VerifyManifest <dir>`; self-tests: `tools/Test-Founder-Test.ps1`.
 
 ## 6. Work management and handoff
 
