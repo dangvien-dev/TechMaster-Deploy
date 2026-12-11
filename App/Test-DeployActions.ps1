@@ -33,5 +33,9 @@ try {
     Start-ODT 'Install'
     Assert ($script:launch.Args -match '-PidKey AAAAA-BBBBB-CCCCC-DDDDD-EEEEE' -and $script:launch.Args -match '-RemoveMSI') 'Explicit install keeps key and MSI-removal selection'
     Assert ($script:officeRun.Mode -eq 'Install' -and $officeTimer.Active) 'Install is tracked by the WPF timer'
+    $script:officeRun=$null; $bDl.IsEnabled=$true; $script:launch=$null
+    Start-OfficeRescue
+    Assert ($script:launch.File -eq 'powershell.exe' -and $script:launch.Args -match '-STA' -and $script:launch.Args -match 'Office-Rescue\.ps1' -and $script:launch.Style -eq 'Hidden') 'Office Rescue opens in its own hidden-console STA process'
+    Assert ($null -eq $script:officeRun -and $bDl.IsEnabled -and $script:launch.Args -notmatch 'Office-Cleanup|Office-ODT') 'Office Rescue does not take the Office install / cleanup lock or call cleanup'
 } finally { $env:LOCALAPPDATA=$saved; if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force } }
 Write-Host "PASS: $checks WPF Office action assertions; selected options, hidden launch, download/install separation and UI locking."
