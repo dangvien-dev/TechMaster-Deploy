@@ -638,8 +638,8 @@
                   {
                       "path":  "App/Test-Wpf.ps1",
                       "mode":  "100644",
-                      "size":  28585,
-                      "sha":  "bdd3c2f66177e85be4ceaba99a5f8b5a2ee4e966"
+                      "size":  28498,
+                      "sha":  "d06b721ba78c22be5fbc5d52a3730e3e494d3480"
                   },
                   {
                       "path":  "App/Test-WpfRuntime.ps1",
