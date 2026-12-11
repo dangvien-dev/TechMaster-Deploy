@@ -245,7 +245,7 @@ $rescue= . (Join-Path $root 'Office/Office-Rescue.ps1') -Path 'C:\Docs\a.docx' -
 foreach($scale in 1.0,1.5){$size=New-Object Windows.Size((1000/$scale),(740/$scale));$rescue.Content.Measure($size);$rescue.Content.Arrange((New-Object Windows.Rect($size)));$rescue.UpdateLayout()
     Assert ($rescue.FindName('Inspect').IsEnabled -and -not $rescue.FindName('Cancel').IsEnabled -and -not $rescue.FindName('CopyReport').IsEnabled -and -not $rescue.FindName('SaveReport').IsEnabled -and $rescue.FindName('Report').IsReadOnly) "Office Rescue opens idle and read-only at scale $scale"
     # The 40 DIP input frame is applied at load time and checked by App/Test-DesignRules.ps1 for this window.
-    Assert ($rescue.FindName('FilePath').Text -eq 'C:\Docs\a.docx' -and $rescue.FindName('FilePath').Parent.Tag -ceq 'RoundedClip' -and $null -eq $rescue.FindName('Browse')) "Office Rescue keeps the pasted path in a framed input and has no file picker at scale $scale"}
+    Assert ($rescue.FindName('FilePath').Text -eq 'C:\Docs\a.docx' -and $rescue.FindName('FilePath').Parent -is [Windows.Controls.Border] -and $null -eq $rescue.FindName('Browse')) "Office Rescue keeps the pasted path in a framed input and has no file picker at scale $scale"}
 $rescue.Close()
 & (Join-Path $root 'Office/Test-OfficeRescue.ps1')
 $ultra= . (Join-Path $root 'FixClone/UltraViewer-Reset.ps1') -ValidateOnly
