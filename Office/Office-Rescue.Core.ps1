@@ -346,15 +346,19 @@ function Get-OfficeRescueVerdictText([string]$Classification) {
 function Get-OfficeRescueNextSteps($Report) {
     $steps = New-Object 'Collections.Generic.List[string]'
     $codes = @($Report.Findings | ForEach-Object Code)
-    $has = { param([string]$Pattern) [bool](@($codes | Where-Object { $_ -match $Pattern }).Count) }
+    # Suggestions follow problems (non-Info findings); Info inventory such as path length or
+    # "no add-in data" shares codes with warnings and must not trigger advice by itself.
+    $active = @($Report.Findings | Where-Object { $_.Level -ne 'Info' } | ForEach-Object Code)
+    $has = { param([string]$Pattern) [bool](@($active | Where-Object { $_ -match $Pattern }).Count) }
     if ($Report.Classification -eq 'MALICIOUS') { $steps.Add('Không mở tệp. Dùng "Chẩn đoán báo virus" của TechMaster để xem chi tiết phát hiện, xử lý theo quy trình AV.') }
     if ($Report.Classification -eq 'SUSPICIOUS') { $steps.Add('Không bật Enable Content / macro khi chưa xác minh người gửi. Có thể quét riêng tệp bằng Microsoft Defender (thao tác thủ công).') }
     if (@($Report.Findings | Where-Object { $_.Area -eq 'Document' -and $_.Level -eq 'Structure' }).Count) { $steps.Add('Tệp có lỗi cấu trúc: giữ bản gốc, thử Word / Excel > Open and Repair trên một BẢN SAO. Sửa tự động thuộc Phase 2.') }
     if (& $has 'Encrypted') { $steps.Add('Tài liệu có mật khẩu: cần người dùng cung cấp mật khẩu và mở bằng Office để kiểm tra; tool không giải mã.') }
     if (& $has '^File\.Locked|^File\.InUse') { $steps.Add('Tệp đang được tiến trình khác giữ: đóng Word / Excel (kể cả tiến trình chạy ngầm) rồi kiểm tra lại.') }
     if (& $has '^File\.(NetworkPath|PathLength|ReadOnly|LowSpace|Offline|Cloud)') { $steps.Add('Sao chép tệp về ổ cục bộ có đủ dung lượng, đường dẫn ngắn rồi mở / lưu thử bản sao.') }
-    if (& $has '^File\.Internet') { $steps.Add('Tệp tải từ Internet: Office mở ở Protected View và chặn macro; đây là bình thường.') }
-    if (& $has '^Office\.(NotResponding|AddIns|StartupFiles|NormalTemplate)') { $steps.Add('Thử mở Word / Excel ở Safe Mode (winword /safe, excel /safe) để loại trừ add-in / template khởi động.') }
+    if (@($codes | Where-Object { $_ -eq 'File.Internet' }).Count) { $steps.Add('Tệp tải từ Internet: Office mở ở Protected View và chặn macro; đây là bình thường.') }
+    $loaded = @($Report.Findings | Where-Object { $_.Code -in 'Office.AddIns', 'Office.StartupFiles' -and $_.Evidence }).Count
+    if ((& $has '^Office\.(NotResponding|NormalTemplate)') -or $loaded) { $steps.Add('Thử mở Word / Excel ở Safe Mode (winword /safe, excel /safe) để loại trừ add-in / template khởi động.') }
     if ($Report.Classification -eq 'UNKNOWN' -and -not $steps.Count) { $steps.Add('Định dạng / trạng thái chưa được hỗ trợ: xác nhận ứng dụng tạo tệp, hoặc lưu lại dưới định dạng .docx / .xlsx trên máy nguồn.') }
     if (-not $steps.Count) { $steps.Add('Không thấy lỗi tài liệu: kiểm tra add-in, máy in mặc định, dung lượng ổ và bản cập nhật Office.') }
     return ,$steps.ToArray()

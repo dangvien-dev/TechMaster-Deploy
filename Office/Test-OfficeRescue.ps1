@@ -260,7 +260,13 @@ function Get-FindingText($Report) { return ((@($Report.Findings | ForEach-Object
 $processName = @('WINWORD', 'EXCEL')
 $officeBefore = @(Get-Process -Name $processName -ErrorAction Ignore).Count
 $childrenBefore = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$PID" -ErrorAction Ignore | ForEach-Object ProcessId)
-$tempBefore = @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Force -ErrorAction Ignore | Where-Object { $_.Name -notlike '__PSScriptPolicyTest_*' } | ForEach-Object Name)
+# Temp-folder check is attributed to this process: TEMP / TMP point at a private folder for the
+# whole run (runspaces inherit it), so files written by other programs on a busy machine are not
+# counted while anything this code writes through the temp path is.
+$savedTemp = $env:TEMP; $savedTmp = $env:TMP
+$processTemp = Join-Path ([IO.Path]::GetTempPath()) ('tm-office-rescue-proc-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $processTemp | Out-Null
+$env:TEMP = $processTemp; $env:TMP = $processTemp
 $exclusionsBefore = $null; try { $exclusionsBefore = ((Get-MpPreference -ErrorAction Stop).ExclusionPath -join '|') } catch { }
 
 try {
@@ -288,6 +294,15 @@ try {
     Assert ((Get-OfficeRescueClassification @($structure) $complete $null) -eq 'UNKNOWN') 'A structural defect prevents CLEAN'
     Assert ((Get-OfficeRescueClassification @() @{ Supported = $false; Complete = $false } $null) -eq 'UNKNOWN') 'Unsupported input is UNKNOWN, not CLEAN'
     Assert ((Get-OfficeRescueVerdictText 'CLEAN') -match 'không bảo đảm') 'CLEAN wording states it is not a guarantee'
+    $quiet = [pscustomobject]@{ Classification = 'CLEAN'; Findings = @(
+        (New-OfficeRescueFinding File Info 'File.PathLength' 'x'), (New-OfficeRescueFinding File Info 'File.Volume' 'x'),
+        (New-OfficeRescueFinding Office Info 'Office.AddIns' 'không có dữ liệu'), (New-OfficeRescueFinding Office Info 'Office.Install' 'x')) }
+    $steps = (Get-OfficeRescueNextSteps $quiet) -join "`n"
+    Assert ($steps -notmatch 'Sao chép tệp' -and $steps -notmatch 'Safe Mode') 'Info-only path / add-in inventory triggers no copy or Safe Mode advice'
+    $noisy = [pscustomobject]@{ Classification = 'CLEAN'; Findings = @(
+        (New-OfficeRescueFinding File Warning 'File.PathLength' 'x'), (New-OfficeRescueFinding Office Info 'Office.AddIns' 'x' 'Word: Foo (LoadBehavior 3)')) }
+    $steps = (Get-OfficeRescueNextSteps $noisy) -join "`n"
+    Assert ($steps -match 'Sao chép tệp' -and $steps -match 'Safe Mode') 'Path warning and loaded add-ins do trigger their advice'
 
     # ---- OOXML supported formats (OR1-AC03, AC05) ----
     $report = Invoke-Fixture 'valid.docx' (New-TestDocx)
@@ -542,13 +557,15 @@ Invoke-OfficeRescueDiagnosis -Path $path -SkipEnvironment -AntivirusReader { @()
     Assert (@(Get-Process -Name $processName -ErrorAction Ignore).Count -le $officeBefore) 'No Word / Excel process was started'
     $childrenAfter = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$PID" -ErrorAction Ignore | ForEach-Object ProcessId)
     Assert (-not @($childrenAfter | Where-Object { $_ -notin $childrenBefore }).Count) 'Diagnosis started no child process'
-    $tempAfter = @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Force -ErrorAction Ignore | Where-Object { $_.Name -notlike '__PSScriptPolicyTest_*' } | ForEach-Object Name)
-    $newTemp = @($tempAfter | Where-Object { $_ -notin $tempBefore -and $_ -ne (Split-Path -Leaf $temp) })
-    Assert (-not $newTemp.Count) "Nothing was extracted to the temp folder ($($newTemp -join ', '))"
+    Assert ([IO.Path]::GetTempPath().TrimEnd('\') -eq $processTemp.TrimEnd('\')) 'Temp path of this process was redirected for the run'
+    $newTemp = @(Get-ChildItem -LiteralPath $processTemp -Recurse -Force -ErrorAction Ignore | Where-Object { $_.Name -notlike '__PSScriptPolicyTest_*' } | ForEach-Object Name)
+    Assert (-not $newTemp.Count) "Nothing was extracted to this process's temp folder ($($newTemp -join ', '))"
     $fixtureFiles = @(Get-ChildItem -LiteralPath $temp -Recurse -Force -File | Where-Object { $_.Extension -notin '.doc', '.docx', '.docm', '.xls', '.xlsx', '.xlsm', '.dotx', '.xlsb' })
     Assert (-not $fixtureFiles.Count) "No file was extracted beside the fixtures ($(@($fixtureFiles | ForEach-Object Name) -join ', '))"
     if ($null -ne $exclusionsBefore) { Assert (((Get-MpPreference).ExclusionPath -join '|') -eq $exclusionsBefore) 'Defender exclusions unchanged' }
 } finally {
+    $env:TEMP = $savedTemp; $env:TMP = $savedTmp
+    if (Test-Path -LiteralPath $processTemp) { Remove-Item -LiteralPath $processTemp -Recurse -Force }
     if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
 }
 Write-Host "PASS: $($script:checks) Office Rescue assertions; OOXML / CFB / .doc / .xls fixtures, classification, limits, source preservation, AV correlation and read-only guarantees."
