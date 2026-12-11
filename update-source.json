@@ -638,8 +638,8 @@
                   {
                       "path":  "App/Test-Wpf.ps1",
                       "mode":  "100644",
-                      "size":  28331,
-                      "sha":  "d2e472f35bdb341be3d2759dc300b93a33538d62"
+                      "size":  28382,
+                      "sha":  "83afb94901a160bced6af1ff78278e3e2b864a3f"
                   },
                   {
                       "path":  "App/Test-WpfRuntime.ps1",
@@ -1160,8 +1160,8 @@
                   {
                       "path":  "Office/Office-Rescue.Cfb.ps1",
                       "mode":  "100644",
-                      "size":  45592,
-                      "sha":  "c23036632abb1551ed37ffb71adc65f9da5c79b7"
+                      "size":  47374,
+                      "sha":  "24ad43c30582c76ffc5aa543f71da0e358b61503"
                   },
                   {
                       "path":  "Office/Office-Rescue.Core.ps1",
@@ -1172,26 +1172,26 @@
                   {
                       "path":  "Office/Office-Rescue.Engine.ps1",
                       "mode":  "100644",
-                      "size":  25962,
-                      "sha":  "94e458369c3ee4e7bf2ce54ddc87f9767ddf26c6"
+                      "size":  28208,
+                      "sha":  "7e897c6a9e174e903ca7303164a887509c2564a2"
                   },
                   {
                       "path":  "Office/Office-Rescue.ps1",
                       "mode":  "100644",
-                      "size":  6757,
-                      "sha":  "6d2ea6810702bd270966a9f6a328248ce7866269"
+                      "size":  6462,
+                      "sha":  "74de8f0642a3b8aedc31d3917bb4a989293dffd2"
                   },
                   {
                       "path":  "Office/Office-Rescue.xml",
                       "mode":  "100644",
-                      "size":  4652,
-                      "sha":  "5a32d28ed7cc0d368d3f4eb5b867ad0052bfdf5f"
+                      "size":  4721,
+                      "sha":  "eb68a2230f3b17b3adb82efa93804844aed5b9fe"
                   },
                   {
                       "path":  "Office/Test-OfficeRescue.ps1",
                       "mode":  "100644",
-                      "size":  56554,
-                      "sha":  "4000f304f35323d9129e53a64c1f0c475267e6a6"
+                      "size":  60043,
+                      "sha":  "d00307f34ca0e44360c794f94ec78fb912848216"
                   },
                   {
                       "path":  "Office/Office-ODT.ps1",

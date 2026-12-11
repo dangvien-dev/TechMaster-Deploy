@@ -84,7 +84,8 @@ function ConvertTo-TestVbaContainer([byte[]]$Data) {
     return ,(Join-Bytes ([byte[]](1)) ([BitConverter]::GetBytes([uint16]$header)) $bodyBytes)
 }
 function New-VbaRecord([int]$Id, [byte[]]$Data) { return ,(Join-Bytes ([BitConverter]::GetBytes([uint16]$Id)) ([BitConverter]::GetBytes([uint32]$Data.Length)) $Data) }
-function New-TestVbaProject($Modules) {
+function New-TestVbaProject($Modules, [string]$DirMode = '') {
+    # DirMode builds malformed dir metadata: Empty, Truncated, Unterminated, CountMismatch, NoOffset.
     # $Modules: ordered name -> VBA source text. Returns the storage tree for New-TestCfb.
     $records = New-Object IO.MemoryStream
     $add = { param([byte[]]$b) $records.Write($b, 0, $b.Length) }
@@ -94,18 +95,22 @@ function New-TestVbaProject($Modules) {
     & $add (New-VbaRecord 0x0004 (Get-Ascii 'VBAProject'))
     & $add (New-VbaRecord 0x0005 (New-Filled 0)); & $add (New-VbaRecord 0x0040 (New-Filled 0))
     & $add (Join-Bytes ([BitConverter]::GetBytes([uint16]9)) ([BitConverter]::GetBytes([uint32]4)) ([BitConverter]::GetBytes([uint32]1)) ([BitConverter]::GetBytes([uint16]0)))
-    & $add (New-VbaRecord 0x000F ([BitConverter]::GetBytes([uint16]$Modules.Count)))
+    $declared = $(if ($DirMode -eq 'Empty') { 0 } elseif ($DirMode -eq 'CountMismatch') { $Modules.Count + 1 } else { $Modules.Count })
+    & $add (New-VbaRecord 0x000F ([BitConverter]::GetBytes([uint16]$declared)))
     $storage = [ordered]@{}
-    foreach ($name in @($Modules.Keys)) {
+    $moduleNames = @($Modules.Keys); if ($DirMode -eq 'Empty') { $moduleNames = @() }
+    foreach ($name in $moduleNames) {
         & $add (New-VbaRecord 0x0019 (Get-Ascii $name))
         & $add (New-VbaRecord 0x001A (Get-Ascii $name)); & $add (New-VbaRecord 0x0032 ([Text.Encoding]::Unicode.GetBytes($name)))
-        & $add (New-VbaRecord 0x0031 ([BitConverter]::GetBytes([uint32]16)))
+        if ($DirMode -ne 'NoOffset') { & $add (New-VbaRecord 0x0031 ([BitConverter]::GetBytes([uint32]16))) }
         & $add (New-VbaRecord 0x0021 (New-Filled 0))
-        & $add (New-VbaRecord 0x002B (New-Filled 0))
+        if ($DirMode -ne 'Unterminated') { & $add (New-VbaRecord 0x002B (New-Filled 0)) }
         $storage[$name] = Join-Bytes (New-Filled 16 0xCC) (ConvertTo-TestVbaContainer (Get-Ascii $Modules[$name]))
     }
-    & $add (New-VbaRecord 0x0010 (New-Filled 0))
-    $storage['dir'] = ConvertTo-TestVbaContainer $records.ToArray()
+    $dirBytes = $records.ToArray()
+    if ($DirMode -eq 'Truncated') { $cut = New-Object byte[] ($dirBytes.Length - 3); [Array]::Copy($dirBytes, $cut, $cut.Length); $dirBytes = $cut }
+    else { $dirBytes = Join-Bytes $dirBytes (New-VbaRecord 0x0010 (New-Filled 0)) }
+    $storage['dir'] = ConvertTo-TestVbaContainer $dirBytes
     $storage['_VBA_PROJECT'] = [byte[]](0xCC, 0x61, 0xFF, 0xFF, 0, 0, 0)
     return [ordered]@{ 'VBA' = $storage; 'PROJECT' = (Get-Ascii ('ID="{00000000-0000-0000-0000-000000000000}"' + "`r`n" + 'Module=Module1')) }
 }
@@ -440,11 +445,20 @@ try {
     $x = New-TestXls -Filler; $b = New-Object byte[] 3000; [Array]::Copy($x.Bytes, $b, 3000); $cfbCases['cut.xls'] = @($b, 'Cfb.')
     $x = New-TestCfb ([ordered]@{ 'Workbook' = (New-TestXls -Filler).Entries[1].Data; 'Filler' = (New-Filled 5000) }); $b = $x.Bytes.Clone()
     Set-U32 $b ((Get-DirOffset $x 'Filler') + 116) $x.Entries[$x.Index['Workbook']].Start; $cfbCases['overlap.xls'] = @($b, 'Cfb.CfbOverlap')
+    $x = New-TestXls -Filler; $b = $x.Bytes.Clone(); Set-U32 $b ((Get-DirOffset $x 'Workbook') + 72) $FreeSect; $cfbCases['orphan.xls'] = @($b, 'Cfb.CfbOrphan')
     foreach ($name in @($cfbCases.Keys)) {
         $report = Invoke-Fixture $name ([byte[]]$cfbCases[$name][0])
         $codes = (@($report.Findings | ForEach-Object Code)) -join ','
         Assert ($report.Classification -eq 'UNKNOWN' -and $codes.Contains($cfbCases[$name][1])) "$name fails safely with $($cfbCases[$name][1]) ($codes)"
     }
+    # ---- R1 P2: incomplete VBA dir metadata is never treated as inspected ----
+    foreach ($mode in 'Empty', 'Truncated', 'Unterminated', 'CountMismatch', 'NoOffset') {
+        $bin = (New-TestCfb (New-TestVbaProject $WordAutoVba $mode)).Bytes
+        $report = Invoke-Fixture ("vbadir-$mode.docm") (New-TestDocx $WordMacro $docmRels ([ordered]@{ 'word/vbaProject.bin' = $bin }))
+        Assert ((Test-Finding $report 'Vba.VbaDir' 'Structure') -and $report.Classification -eq 'UNKNOWN' -and -not (Test-Finding $report 'Vba.AutoRun')) "VBA dir '$mode' forces UNKNOWN, never CLEAN"
+    }
+    $report = Invoke-Fixture 'vbadir-bad.doc' (New-TestCfb ([ordered]@{ 'WordDocument' = (New-TestDoc).Entries[1].Data; '1Table' = (New-TestDoc).Entries[2].Data; 'Macros' = (New-TestVbaProject $BenignVba 'Unterminated') })).Bytes
+    Assert ((Test-Finding $report 'Vba.VbaDir' 'Structure') -and $report.Classification -eq 'UNKNOWN') 'Unterminated module in .doc Macros forces UNKNOWN'
     $saved = $script:OfficeRescueLimits.MaxDirectoryEntries; $script:OfficeRescueLimits.MaxDirectoryEntries = 2
     try { $report = Invoke-Fixture 'dir-limit.doc' (New-TestDoc).Bytes } finally { $script:OfficeRescueLimits.MaxDirectoryEntries = $saved }
     Assert ((Test-Finding $report 'Cfb.LimitExceeded' 'Limit') -and $report.Classification -eq 'UNKNOWN') 'Directory entry limit returns UNKNOWN / LimitExceeded'
@@ -489,6 +503,21 @@ try {
     Assert ((Test-Finding $report 'File.PathLength' 'Warning')) 'Path longer than 218 characters is flagged'
     foreach ($code in 'Office.Install', 'Office.Running', 'Office.AddIns', 'File.Volume', 'File.Acl') { Assert (Test-Finding $report $code) "Environment field $code is present (value or explicit 'không có dữ liệu')" }
     Assert ((Format-OfficeRescueReport $report) -match 'MÔI TRƯỜNG OFFICE') 'Report has an Office environment section'
+
+    # ---- R1 P2: reparse-point ancestors are never traversed ----
+    $realFolder = Join-Path $temp 'real-folder'; $junction = Join-Path $temp 'junction-folder'
+    New-Item -ItemType Directory -Path (Join-Path $realFolder 'sub') | Out-Null
+    [IO.File]::WriteAllBytes((Join-Path $realFolder 'via.docx'), (New-TestDocx))
+    [IO.File]::WriteAllBytes((Join-Path $realFolder 'sub\deep.docx'), (New-TestDocx))
+    New-Item -ItemType Junction -Path $junction -Target $realFolder | Out-Null
+    try {
+        $report = Invoke-OfficeRescueDiagnosis -Path (Join-Path $junction 'via.docx') -AntivirusReader $NoDetections -SkipEnvironment
+        Assert ((Test-Finding $report 'File.ReparsePoint' 'Limit') -and $report.Classification -eq 'UNKNOWN' -and -not $report.File.Sha256 -and (Get-FindingText $report) -match 'junction-folder') 'Junction parent is refused before the file is opened'
+        $report = Invoke-OfficeRescueDiagnosis -Path (Join-Path $junction 'sub\deep.docx') -AntivirusReader $NoDetections -SkipEnvironment
+        Assert ((Test-Finding $report 'File.ReparsePoint' 'Limit') -and -not $report.File.Sha256) 'Junction anywhere among the ancestors is refused'
+        $report = Invoke-OfficeRescueDiagnosis -Path (Join-Path $realFolder 'sub\deep.docx') -AntivirusReader $NoDetections -SkipEnvironment
+        Assert ($report.Classification -eq 'CLEAN' -and -not (Test-Finding $report 'File.ReparsePoint')) 'Same file through its real path is inspected (control)'
+    } finally { if (Test-Path -LiteralPath $junction) { [IO.Directory]::Delete($junction) } }
 
     # ---- AV correlation (OR1-AC09) ----
     $avPath = New-Fixture 'detected.docm' (New-TestDocx $WordMacro $docmRels ([ordered]@{ 'word/vbaProject.bin' = $vbaBin }))
@@ -553,6 +582,7 @@ Invoke-OfficeRescueDiagnosis -Path $path -SkipEnvironment -AntivirusReader { @()
     $engineSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Office-Rescue.Engine.ps1'))
     Assert (@([regex]::Matches($engineSource, '(?m)^\. \(Join-Path')).Count -eq 2 -and $engineSource -match "App/AV\.Diagnostics\.ps1") 'Engine loads only Core and the read-only AV diagnostics helpers'
     $uiSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Office-Rescue.ps1'))
+    Assert ($uiSource -notmatch 'Select-DeployFile|OpenFileDialog|SaveFileDialog') 'Window has no common file dialog that could run Explorer preview handlers (R1 P1)'
     Assert ($uiSource -notmatch 'Start-Process|ComObject' -and $uiSource -match "LOCALAPPDATA 'TechMaster Deploy\\Office Rescue'") 'Window starts no process and writes reports only under LOCALAPPDATA'
     Assert (@(Get-Process -Name $processName -ErrorAction Ignore).Count -le $officeBefore) 'No Word / Excel process was started'
     $childrenAfter = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$PID" -ErrorAction Ignore | ForEach-Object ProcessId)

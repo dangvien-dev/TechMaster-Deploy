@@ -10,7 +10,7 @@ function Get-RescueControl([string]$Name) { $rescueWindow.FindName($Name) }
 if ($Path) { (Get-RescueControl 'FilePath').Text = $Path }
 
 function Set-RescueBusy([bool]$Busy) {
-    foreach ($name in 'Browse', 'Inspect', 'FilePath') { (Get-RescueControl $name).IsEnabled = -not $Busy }
+    foreach ($name in 'Inspect', 'FilePath') { (Get-RescueControl $name).IsEnabled = -not $Busy }
     (Get-RescueControl 'Cancel').IsEnabled = $Busy
     foreach ($name in 'CopyReport', 'SaveReport') { (Get-RescueControl $name).IsEnabled = (-not $Busy) -and [bool]$script:rescue.ReportText }
     (Get-RescueControl 'Progress').IsIndeterminate = $Busy
@@ -19,7 +19,7 @@ function Set-RescueBusy([bool]$Busy) {
 function Start-RescueInspection {
     if ($script:rescue.Job) { return }
     $target = ([string](Get-RescueControl 'FilePath').Text).Trim().Trim('"')
-    if (-not $target) { Set-DeployNotice (Get-RescueControl 'Status') 'Chọn hoặc dán đường dẫn tài liệu trước.' 'Attention'; return }
+    if (-not $target) { Set-DeployNotice (Get-RescueControl 'Status') 'Dán đường dẫn đầy đủ của tài liệu trước.' 'Attention'; return }
     $script:rescue.Report = $null; $script:rescue.ReportText = ''
     (Get-RescueControl 'Report').Text = ''; (Get-RescueControl 'Verdict').Text = 'Đang kiểm tra…'
     $script:rescue.Progress.Stage = 'Đang chuẩn bị…'
@@ -80,10 +80,8 @@ function Save-RescueReport {
     return $base + '.txt'
 }
 
-(Get-RescueControl 'Browse').Add_Click({
-    $picked = Select-DeployFile 'Chọn tài liệu Word / Excel cần kiểm tra' 'Tài liệu Word / Excel|*.doc;*.docx;*.docm;*.dot;*.dotx;*.dotm;*.xls;*.xlsx;*.xlsm;*.xlt;*.xltx;*.xltm|Tất cả tệp|*.*'
-    if ($picked) { (Get-RescueControl 'FilePath').Text = $picked; Set-DeployNotice (Get-RescueControl 'Status') 'Bấm Kiểm tra để phân tích (chỉ đọc).' 'Info' }
-})
+# No file picker: a common dialog can run Explorer preview handlers for the selected document
+# (OR1-AC01), so the path is pasted instead.
 (Get-RescueControl 'Inspect').Add_Click({ Start-RescueInspection })
 (Get-RescueControl 'Cancel').Add_Click({ Request-DeployWorkCancel $script:rescue.Job; Set-DeployNotice (Get-RescueControl 'Status') 'Đang huỷ…' 'Working' })
 (Get-RescueControl 'CopyReport').Add_Click({ if ($script:rescue.ReportText) { [Windows.Clipboard]::SetText($script:rescue.ReportText); Set-DeployNotice (Get-RescueControl 'Status') 'Đã sao chép báo cáo.' 'Success' } })

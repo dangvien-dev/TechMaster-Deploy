@@ -11,9 +11,33 @@ function Set-OfficeRescueProgress($Progress, [string]$Stage) { if ($Progress) { 
 function Get-OfficeRescueFileSnapshot([string]$Path) {
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
     [pscustomobject]@{
-        IsFile = ($item -is [IO.FileInfo]); Length = $(if ($item -is [IO.FileInfo]) { [long]$item.Length } else { $null })
+        IsLink = (Test-OfficeRescueLink $item); IsFile = ($item -is [IO.FileInfo]); Length = $(if ($item -is [IO.FileInfo]) { [long]$item.Length } else { $null })
         Created = $item.CreationTimeUtc; Modified = $item.LastWriteTimeUtc; Attributes = $item.Attributes; Name = $item.Name; Extension = $item.Extension
     }
+}
+
+function Get-OfficeRescueReparseAncestor([string]$Path) {
+    # Walks every directory from the root down and checks each one before the next component is
+    # resolved, so no symlink / junction / volume mount point is ever traversed. Reparse points
+    # that are not links (OneDrive / cloud files, dedup) do not redirect and are allowed; the
+    # cloud-only file check happens later. Returns the first link directory, or '' when none.
+    $full = [IO.Path]::GetFullPath($Path)
+    $root = [IO.Path]::GetPathRoot($full)
+    $current = $root
+    $segments = @($full.Substring($root.Length).Split([char[]]'\/', [StringSplitOptions]::RemoveEmptyEntries))
+    for ($i = 0; $i -lt $segments.Count - 1; $i++) {
+        $current = Join-Path $current $segments[$i]
+        if (-not (Test-Path -LiteralPath $current -PathType Container)) { return '' }
+        $directory = Get-Item -LiteralPath $current -Force -ErrorAction Stop
+        if (Test-OfficeRescueLink $directory) { return $current }
+    }
+    return ''
+}
+
+function Test-OfficeRescueLink($Item) {
+    # LinkType (PowerShell 5.1) reads the reparse tag: SymbolicLink, or Junction for junctions and
+    # volume mount points. Cloud placeholders and other non-link reparse points report none.
+    return ((([int]$Item.Attributes) -band [int][IO.FileAttributes]::ReparsePoint) -and ([string]$Item.LinkType -in 'SymbolicLink', 'Junction'))
 }
 
 function Test-OfficeRescueSharingViolation($Exception) {
@@ -227,9 +251,16 @@ function Invoke-OfficeRescueDiagnosis {
     $antivirus = $null
     $snapshot = $null
     Set-OfficeRescueProgress $Progress 'Đang đọc thông tin tệp…'
+    $ancestor = $null
     if (-not $Path -or -not [IO.Path]::IsPathRooted($Path)) {
         $findings.Add((New-OfficeRescueFinding File Limit 'File.Path' 'Cần đường dẫn đầy đủ tới tệp.'))
     } else {
+        $ancestor = $null
+        try { $ancestor = Get-OfficeRescueReparseAncestor $Path }
+        catch { $findings.Add((New-OfficeRescueFinding File Limit 'File.PathCheck' ('Không kiểm tra được các thư mục cha của đường dẫn: ' + $_.Exception.GetBaseException().Message))) }
+        if ($ancestor) { $findings.Add((New-OfficeRescueFinding File Limit 'File.ReparsePoint' 'Một thư mục cha là symlink / junction / mount point: không theo liên kết, không đọc tệp.' $ancestor)) }
+    }
+    if ($null -ne $ancestor -and -not $ancestor) {
         try { $snapshot = Get-OfficeRescueFileSnapshot $Path }
         catch { $findings.Add((New-OfficeRescueFinding File Limit 'File.NotFound' ('Không tìm thấy / không đọc được thông tin tệp: ' + $_.Exception.GetBaseException().Message))) }
     }
@@ -239,10 +270,11 @@ function Invoke-OfficeRescueDiagnosis {
         $file.Attributes = [string]$snapshot.Attributes; $file.Size = $snapshot.Length
         $attributes = [int]$snapshot.Attributes
         if (-not $snapshot.IsFile) { $findings.Add((New-OfficeRescueFinding File Limit 'File.NotFile' 'Đường dẫn là thư mục, không phải tệp.')) }
-        elseif ($attributes -band [int][IO.FileAttributes]::ReparsePoint) { $findings.Add((New-OfficeRescueFinding File Limit 'File.ReparsePoint' 'Tệp là symlink / reparse point: không theo liên kết, không đọc nội dung.')) }
+        elseif ($snapshot.IsLink) { $findings.Add((New-OfficeRescueFinding File Limit 'File.ReparsePoint' 'Tệp là symlink: không theo liên kết, không đọc nội dung.')) }
         elseif (($attributes -band 0x00400000) -or ($attributes -band 0x00040000) -or ($attributes -band [int][IO.FileAttributes]::Offline)) {
             $findings.Add((New-OfficeRescueFinding File Limit 'File.CloudPlaceholder' 'Tệp chỉ có trên đám mây / offline (OneDrive Files On-Demand): đọc sẽ tải tệp qua mạng nên không đọc. Chọn "Always keep on this device" rồi kiểm tra lại.'))
         } else {
+            if ($attributes -band [int][IO.FileAttributes]::ReparsePoint) { $findings.Add((New-OfficeRescueFinding File Info 'File.ReparseOther' 'Tệp có reparse point không phải liên kết (thường là OneDrive / đồng bộ đám mây, đã có sẵn trên máy).')) }
             $checks.Add('Định danh tệp: kích thước, thời gian, thuộc tính, SHA-256 – đọc một lần qua handle chỉ đọc.')
             $source = Read-OfficeRescueSource $Path ([long]$snapshot.Length) $findings
             $file.Sha256 = $source.Sha256

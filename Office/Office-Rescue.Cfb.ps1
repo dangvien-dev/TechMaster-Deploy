@@ -248,7 +248,8 @@ function Read-OfficeRescueCfb([byte[]]$Bytes, [hashtable]$Budget, [string]$Label
     }
     $cfb.Items = $items.ToArray()
     $unreached = @($cfb.Entries | Where-Object { $null -ne $_ -and -not $visited.Contains([long]$_.Id) }).Count
-    if ($unreached) { $cfb.Notes.Add(('{0} mục thư mục không nằm trong cây (bị bỏ qua).' -f $unreached)) }
+    # An active entry outside the tree would be skipped by every later check: never a silent note.
+    if ($unreached) { Stop-OfficeRescueParse 'CfbOrphan' ('{0}: {1} mục thư mục (storage / stream) không nằm trong cây; nội dung của chúng không được kiểm tra.' -f $Label, $unreached) }
 
     # Mini stream (owned by Root Entry) and MiniFAT.
     $root = $cfb.Entries[0]
@@ -354,8 +355,10 @@ function Expand-OfficeRescueVbaContainer([byte[]]$Data, [long]$Offset, [hashtabl
 function Get-OfficeRescueVbaModules([byte[]]$Dir) {
     # MS-OVBA 2.3.4.2 dir stream records: Id (2), Size (4), data. PROJECTVERSION (0x0009) is the
     # only record whose Size field does not cover its data.
+    # Incomplete metadata must fail: a truncated / unterminated dir, a module without its stream
+    # name, offset or terminator, or a module count different from PROJECTMODULES.
     $modules = New-Object 'Collections.Generic.List[object]'
-    $position = 0; $current = $null; $records = 0
+    $position = 0; $current = $null; $records = 0; $declared = $null; $terminated = $false
     while ($position + 6 -le $Dir.Length) {
         $records++
         if ($records -gt 100000) { Stop-OfficeRescueParse 'LimitExceeded' 'dir stream VBA có quá nhiều record.' }
@@ -364,16 +367,29 @@ function Get-OfficeRescueVbaModules([byte[]]$Dir) {
         $position += 6
         if ($position + $size -gt $Dir.Length) { Stop-OfficeRescueParse 'VbaDir' ('Record 0x{0:X4} của dir stream VBA vượt cuối dữ liệu.' -f $id) }
         switch ($id) {
-            0x0019 { $current = @{ Name = [Text.Encoding]::GetEncoding(28591).GetString($Dir, $position, [int]$size); Stream = ''; Offset = [long]0 } }
+            0x000F { if ($size -ne 2) { Stop-OfficeRescueParse 'VbaDir' 'PROJECTMODULES có kích thước sai.' }; $declared = Get-CfbU16 $Dir $position }
+            0x0019 {
+                if ($current) { Stop-OfficeRescueParse 'VbaDir' ('Module "{0}" thiếu record kết thúc.' -f $current.Name) }
+                $current = @{ Name = [Text.Encoding]::GetEncoding(28591).GetString($Dir, $position, [int]$size); Stream = ''; Offset = [long]-1 }
+            }
             0x001A { if ($current) { $current.Stream = [Text.Encoding]::GetEncoding(28591).GetString($Dir, $position, [int]$size) } }
             0x0032 { if ($current -and $size -gt 0) { $current.Stream = [Text.Encoding]::Unicode.GetString($Dir, $position, [int]$size) } }
             0x0031 { if ($current -and $size -ge 4) { $current.Offset = Get-CfbU32 $Dir $position } }
-            0x002B { if ($current) { $modules.Add([pscustomobject]$current); $current = $null } }
+            0x002B {
+                if (-not $current) { Stop-OfficeRescueParse 'VbaDir' 'Record kết thúc module không có module tương ứng.' }
+                if (-not $current.Name -or -not $current.Stream -or $current.Offset -lt 0) { Stop-OfficeRescueParse 'VbaDir' ('Module "{0}" thiếu tên stream hoặc offset mã nguồn.' -f $current.Name) }
+                $modules.Add([pscustomobject]$current); $current = $null
+            }
         }
-        if ($id -eq 0x0010) { break }
+        if ($id -eq 0x0010) { $terminated = $true; break }
         if ($modules.Count -gt $script:OfficeRescueLimits.MaxVbaModules) { Stop-OfficeRescueParse 'LimitExceeded' 'VBA project có quá nhiều module.' }
         $position += $size
     }
+    if (-not $terminated) { Stop-OfficeRescueParse 'VbaDir' 'dir stream VBA bị cắt cụt (thiếu record kết thúc).' }
+    if ($current) { Stop-OfficeRescueParse 'VbaDir' ('Module "{0}" thiếu record kết thúc.' -f $current.Name) }
+    if ($null -eq $declared) { Stop-OfficeRescueParse 'VbaDir' 'dir stream VBA thiếu PROJECTMODULES.' }
+    if ($declared -lt 1 -or $modules.Count -lt 1) { Stop-OfficeRescueParse 'VbaDir' 'VBA project không có module nào: không xác định được điểm tự chạy.' }
+    if ($modules.Count -ne $declared) { Stop-OfficeRescueParse 'VbaDir' ('PROJECTMODULES khai báo {0} module nhưng dir chỉ có {1}.' -f $declared, $modules.Count) }
     return ,$modules.ToArray()
 }
 
