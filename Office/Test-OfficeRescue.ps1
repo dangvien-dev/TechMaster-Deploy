@@ -121,8 +121,11 @@ function New-TestCfb($Tree) {
         $ids = @()
         foreach ($name in @($Node.Keys)) {
             $value = $Node[$name]
-            $isStream = $value -is [byte[]]
-            $entries.Add(@{ Name = [string]$name; Type = $(if ($isStream) { 2 } else { 1 }); Data = $(if ($isStream) { $value } else { $null }); Left = $FreeSect; Right = $FreeSect; Child = $FreeSect; Start = $EndOfChain; Size = 0 })
+            $isStream = $value -isnot [Collections.IDictionary]
+            # Set Data by assignment: "$(...)" would enumerate a byte[] into object[].
+            $entry = @{ Name = [string]$name; Type = 1; Data = $null; Left = $FreeSect; Right = $FreeSect; Child = $FreeSect; Start = $EndOfChain; Size = 0 }
+            if ($isStream) { $entry.Type = 2; $entry.Data = [byte[]]$value }
+            $entries.Add($entry)
             $id = $entries.Count - 1; $ids += $id
             if (-not $isStream) { Add-TestKids $id $value }
         }

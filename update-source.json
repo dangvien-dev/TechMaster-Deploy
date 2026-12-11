@@ -1190,8 +1190,8 @@
                   {
                       "path":  "Office/Test-OfficeRescue.ps1",
                       "mode":  "100644",
-                      "size":  54898,
-                      "sha":  "14fbfddf1cc525ea8fbd15db25cd4bbd58c30b99"
+                      "size":  55039,
+                      "sha":  "bf3ed22d528d70faccde63f302b73f8e2f99f961"
                   },
                   {
                       "path":  "Office/Office-ODT.ps1",
