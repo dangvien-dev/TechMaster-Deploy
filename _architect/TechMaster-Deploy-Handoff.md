@@ -5,18 +5,19 @@
 
 ## Current state
 
-- **Current `main`:** `88de1cb8ddfbc6d092ea201e39ba28f601b488e1`; `version.txt` = `2.2.33.0` (directly verified 11/12/2026).
-- **B05 — Driver Detection & Installation (Issue #72, HIGH):** PR #73 merged as `f2ec210d524abbc9a3d89cfdb069d92456661672`. Founder accepted B05 with limitations at Architect review R2/2. Retained limitations: R1-01 VM-only evidence; R1-02 real-machine evidence covers INF read/parse only; prior VM/technician runs remain REPORTED; technician-machine default printer changed. Issue #72 remains open for its accepted limitations.
-- **B05-R2-01 (Issue #74, HIGH):** PR #76 merged 09/12/2026; merge commit `c33984428fb932339b40d8db7893a78af608853f`. Exact-head CI, failure-injection and Founder Windows VM evidence are recorded in the PR. Issue #74 closed by merge.
-- **B04 — Shared Printer (Issue #77, HIGH):** PR #78 is OPEN / Draft; base `main` @ `88de1cb8ddfbc6d092ea201e39ba28f601b488e1`; head `cca5c34541ce33d1f5a1bcae24c53412cd6421e2`. Architect R1 fixes are on this head. CI run `48606206140` succeeded; Windows VM and real-hardware evidence in the PR body currently refer to earlier product SHA `3595b73` and require the specified R1 re-run. No merge authorization is implied.
-- **Backlog (Issue #75, not scoped):** Fix Driver confirmation wording, ambiguous-INF skip logging, and USB missing-driver classification on Windows build 26200.
-- **Scope/version:** product version remains `2.2.33.0`; governance-only changes do not bump product version.
+- **Current `main`:** `c24dd24eaa29d124f742bdedbc32721eb846d0da` (PR #83 governance merge: progressive verification and flexible WIP policy, now in force); `version.txt` = `2.2.33.0`; push CI run `48682461727` success (directly verified 11/12/2026).
+- **B05 (Issue #72) and B05-R2-01 (Issue #74):** both issues closed; PR #73 merged as `f2ec210`, PR #76 as `c339844`. Accepted B05 limitations stay recorded in PR #73 / Issue #72 (VM-only and INF-parse-only real-machine evidence).
+- **B04 — Shared Printer (Issue #77, HIGH):** PR #78 OPEN / Draft; base `main` @ `88de1cb`; head `7b02b839ed042dcf314b6a4d15c21119ac51119d`. **Product code under test = `cca5c34541ce33d1f5a1bcae24c53412cd6421e2`** (`7b02b83` changes only this handoff on that branch; no CI run on `7b02b83`; CI `48606206140` success on `cca5c34`). Windows VM / real-hardware evidence in PR #78 is still at earlier product SHA `3595b73`; the R1 re-run is pending.
+- **FOUNDER-TEST-01 — Founder Verification Runner (Issue #86, MEDIUM):** Draft PR from `feature/founder-test-01` (baseline `c24dd24`). Adds `tools/Founder-Test.ps1`, `tools/profiles/B04.psd1`, `tools/Test-Founder-Test.ps1` and a ≤10-line CLAUDE.md usage note. No product, PR #78 or release-metadata change. Architect review R1 pending; Windows 11 VM pilot pending.
+- **Office Rescue Phase 1 (Issue #82, MEDIUM):** PR #85 OPEN / Draft (`office-rescue-phase1`).
+- **Backlog (not scoped):** #75 Fix Driver wording / ambiguous INF / USB on 26200; #80 clone duplicate-SID 1326; #81 0xbcb wording.
+- **Scope/version:** product version remains `2.2.33.0`.
 
 ## NEXT
 
-1. Complete the R1-specific Windows VM / real-machine verification for PR #78 at exact head `cca5c34541ce33d1f5a1bcae24c53412cd6421e`; keep it Draft until required evidence and Founder acceptance are complete.
-2. Architect reviews the exact PR #78 head and evidence; Founder separately decides acceptance and merge.
-3. Apply the newly approved progressive-verification and WIP policy only after its governance PR is merged; do not treat approval alone as a code merge or retroactive waiver of B04's frozen AC.
+1. Founder runs the FOUNDER-TEST-01 Windows 11 VM pilot block from the Draft PR (runner self-tests incl. interactive YES/NO, then B04 profile at `cca5c34`) and returns the evidence package summary.
+2. Architect reviews FOUNDER-TEST-01 round 1 (scope, safety, PowerShell 5.1 behaviour, evidence integrity, negative paths); max two rounds; Founder decides acceptance and merge separately.
+3. B04: R1-01 ownership block (PR #78 Step 2) and real-printer scenarios at `cca5c34` remain Founder-owned and outside the runner pilot; keep PR #78 Draft until its own evidence and Founder acceptance are complete.
 
 ## Boundaries
 
