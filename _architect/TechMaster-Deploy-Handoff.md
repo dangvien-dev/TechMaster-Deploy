@@ -5,18 +5,20 @@
 
 ## Current state
 
-- **Current `main`:** `88de1cb8ddfbc6d092ea201e39ba28f601b488e1`; `version.txt` = `2.2.33.0` (directly verified 11/12/2026).
-- **B05 — Driver Detection & Installation (Issue #72, HIGH):** PR #73 merged as `f2ec210d524abbc9a3d89cfdb069d92456661672`. Founder accepted B05 with limitations at Architect review R2/2. Retained limitations: R1-01 VM-only evidence; R1-02 real-machine evidence covers INF read/parse only; prior VM/technician runs remain REPORTED; technician-machine default printer changed. Issue #72 remains open for its accepted limitations.
-- **B05-R2-01 (Issue #74, HIGH):** PR #76 merged 09/12/2026; merge commit `c33984428fb932339b40d8db7893a78af608853f`. Exact-head CI, failure-injection and Founder Windows VM evidence are recorded in the PR. Issue #74 closed by merge.
-- **B04 — Shared Printer (Issue #77, HIGH):** PR #78 is OPEN / Draft; base `main` @ `88de1cb8ddfbc6d092ea201e39ba28f601b488e1`; head `cca5c34541ce33d1f5a1bcae24c53412cd6421e2`. Architect R1 fixes are on this head. CI run `48606206140` succeeded; Windows VM and real-hardware evidence in the PR body currently refer to earlier product SHA `3595b73` and require the specified R1 re-run. No merge authorization is implied.
-- **Backlog (Issue #75, not scoped):** Fix Driver confirmation wording, ambiguous-INF skip logging, and USB missing-driver classification on Windows build 26200.
-- **Scope/version:** product version remains `2.2.33.0`; governance-only changes do not bump product version.
+- **Current `main`:** `c24dd24eaa29d124f742bdedbc32721eb846d0da` (PR #83 governance merge: progressive verification and flexible WIP policy, now in force); `version.txt` = `2.2.33.0`; push CI run `48682461727` success (directly verified 11/12/2026).
+- **B05 (Issue #72) and B05-R2-01 (Issue #74):** both issues closed; PR #73 merged as `f2ec210`, PR #76 as `c339844`. Accepted B05 limitations stay recorded in PR #73 / Issue #72 (VM-only and INF-parse-only real-machine evidence).
+- **B04 — Shared Printer (Issue #77, HIGH):** PR #78 OPEN / Draft; base `main` @ `88de1cb`; head `7b02b839ed042dcf314b6a4d15c21119ac51119d`. **Product code under test = `cca5c34541ce33d1f5a1bcae24c53412cd6421e2`** (`7b02b83` changes only this handoff on that branch; no CI run on `7b02b83`; CI `48606206140` success on `cca5c34`). Windows VM / real-hardware evidence in PR #78 is still at earlier product SHA `3595b73`; the R1 re-run is pending.
+- **FOUNDER-TEST-01 — Founder Verification Runner (Issue #86, MEDIUM):** PR #87 OPEN / Draft from `feature/founder-test-01` (base `main` @ `c24dd24`). Adds `tools/Founder-Test.ps1`, `tools/profiles/B04.psd1`, `tools/Test-Founder-Test.ps1` and a ≤10-line CLAUDE.md usage note. No product, PR #78 or release-metadata change. R1 corrections applied (`-TargetSha` temporary worktree, clone never checked out, cleanup/restore status, exit 5). Architect R2/2 = NOT APPROVED (review budget exhausted); Founder authorized one narrow remediation pass for 2 cleanup/restore defects only — applied at the current PR head: pilot-block temp-folder ownership claimed before `Expand-Archive` with post-cleanup existence check, and fail-closed clone snapshot (unreadable git field → `FAILED`, exit 5). No R3; PR stays Draft.
+- **Office Rescue Phase 1 (Issue #82, MEDIUM):** PR #85 OPEN / Draft (`office-rescue-phase1`).
+- **Backlog (not scoped):** #75 Fix Driver wording / ambiguous INF / USB on 26200; #80 clone duplicate-SID 1326; #81 0xbcb wording.
+- **Scope/version:** product version remains `2.2.33.0`.
 
 ## NEXT
 
-1. Complete the R1-specific Windows VM / real-machine verification for PR #78 at exact head `cca5c34541ce33d1f5a1bcae24c53412cd6421e`; keep it Draft until required evidence and Founder acceptance are complete.
-2. Architect reviews the exact PR #78 head and evidence; Founder separately decides acceptance and merge.
-3. Apply the newly approved progressive-verification and WIP policy only after its governance PR is merged; do not treat approval alone as a code merge or retroactive waiver of B04's frozen AC.
+1. Founder pilot done 12/12/2026 08:11 on KY-THUAT (Win11 Pro 26200, PS 5.1.26100, non-admin), runner `ba38b9c`: pilot exit 0; self-tests 156/156 (incl. interactive NO/YES); B04 at `cca5c34` via temporary worktree = INCOMPLETE exit 4 as designed (A1–A5 PASS; R1-01 and real printer DEFERRED); manifest verified; cleanup/restore OK, clone unchanged. Evidence EXECUTION_VERIFIED (Founder-run, complete transcript `pilot.log` inspected; runner blob hashes match `ba38b9c`); layer REAL_MACHINE (Founder confirmed KY-THUAT is the physical technician machine, not the Win11-Test VM).
+2. Founder decides accept, narrow or cancel for FOUNDER-TEST-01 (no further review round); merge is a separate Founder decision.
+3. B04 (PR #78) still needs its own R1-01 ownership block and real-printer evidence at `cca5c34`.
+3. B04: R1-01 ownership block (PR #78 Step 2) and real-printer scenarios at `cca5c34` remain Founder-owned and outside the runner pilot; keep PR #78 Draft until its own evidence and Founder acceptance are complete.
 
 ## Boundaries
 
