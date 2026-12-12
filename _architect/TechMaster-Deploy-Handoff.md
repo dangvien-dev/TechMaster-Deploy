@@ -15,7 +15,7 @@
 
 ## NEXT
 
-1. Founder pilot done 12/12/2026 08:11 on KY-THUAT (Win11 Pro 26200, PS 5.1.26100, non-admin), runner `ba38b9c`: pilot exit 0; self-tests 156/156 (incl. interactive NO/YES); B04 at `cca5c34` via temporary worktree = INCOMPLETE exit 4 as designed (A1–A5 PASS; R1-01 and real printer DEFERRED); manifest verified; cleanup/restore OK, clone unchanged. Evidence is REPORTED (summary) until `pilot.log` and the B04 package are attached.
+1. Founder pilot done 12/12/2026 08:11 on KY-THUAT (Win11 Pro 26200, PS 5.1.26100, non-admin), runner `ba38b9c`: pilot exit 0; self-tests 156/156 (incl. interactive NO/YES); B04 at `cca5c34` via temporary worktree = INCOMPLETE exit 4 as designed (A1–A5 PASS; R1-01 and real printer DEFERRED); manifest verified; cleanup/restore OK, clone unchanged. Evidence EXECUTION_VERIFIED (Founder-run, complete transcript `pilot.log` inspected; runner blob hashes match `ba38b9c`); VM vs physical layer for KY-THUAT to be confirmed by Founder.
 2. Founder decides accept, narrow or cancel for FOUNDER-TEST-01 (no further review round); merge is a separate Founder decision.
 3. B04 (PR #78) still needs its own R1-01 ownership block and real-printer evidence at `cca5c34`.
 3. B04: R1-01 ownership block (PR #78 Step 2) and real-printer scenarios at `cca5c34` remain Founder-owned and outside the runner pilot; keep PR #78 Draft until its own evidence and Founder acceptance are complete.
