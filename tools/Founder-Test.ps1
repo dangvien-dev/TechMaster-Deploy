@@ -488,25 +488,47 @@ function Get-FtOverall($Steps) {
 
 # Branch, HEAD, tracked status and HEAD reflog length of the source clone. Untracked entries are
 # excluded on purpose: the evidence directory itself is an untracked folder inside the clone.
+# Every field carries its own readability flag (<Field>Ok) and the git error; an unreadable field is
+# never compared as a value (see Compare-FtCloneState).
 function Get-FtCloneState([string]$Root) {
-    $head = Invoke-FtGit $Root @('rev-parse', 'HEAD')
+    $head = Invoke-FtGit $Root @('rev-parse', '--verify', 'HEAD')
     $branch = Invoke-FtGit $Root @('symbolic-ref', '-q', 'HEAD')
     $status = Invoke-FtGit $Root @('status', '--porcelain', '--untracked-files=no')
     $reflog = Invoke-FtGit $Root @('reflog', 'show', '--format=%H', 'HEAD')
+    $errors = New-Object System.Collections.Generic.List[string]
+    $headOk = ($head.Code -eq 0 -and (Test-FtSha $head.Text))
+    # symbolic-ref -q: exit 0 = on a branch, exit 1 = detached HEAD (readable); anything else = error.
+    $branchOk = ($branch.Code -eq 0 -and [bool]$branch.Text) -or ($branch.Code -eq 1 -and -not $branch.Text)
+    $statusOk = ($status.Code -eq 0)
+    $reflogOk = ($reflog.Code -eq 0)
+    if (-not $headOk) { $errors.Add('HEAD: git rev-parse exit ' + $head.Code + ' ' + $head.Text) }
+    if (-not $branchOk) { $errors.Add('Branch: git symbolic-ref exit ' + $branch.Code + ' ' + $branch.Text) }
+    if (-not $statusOk) { $errors.Add('TrackedStatus: git status exit ' + $status.Code + ' ' + $status.Text) }
+    if (-not $reflogOk) { $errors.Add('ReflogEntries: git reflog exit ' + $reflog.Code + ' ' + $reflog.Text) }
     return [ordered]@{
-        Head = $(if ($head.Code -eq 0) { $head.Text } else { '(unreadable)' })
-        Branch = $(if ($branch.Code -eq 0 -and $branch.Text) { $branch.Text } else { '(detached)' })
-        TrackedStatus = $(if ($status.Code -eq 0) { (@($status.Lines | Where-Object { $_ }) -join "`n") } else { '(unreadable)' })
-        ReflogEntries = $(if ($reflog.Code -eq 0) { @($reflog.Lines | Where-Object { $_ }).Count } else { -1 })
+        Head = $(if ($headOk) { $head.Text } else { $null }); HeadOk = $headOk
+        Branch = $(if (-not $branchOk) { $null } elseif ($branch.Code -eq 0) { $branch.Text } else { '(detached)' }); BranchOk = $branchOk
+        TrackedStatus = $(if ($statusOk) { (@($status.Lines | Where-Object { $_ }) -join "`n") } else { $null }); TrackedStatusOk = $statusOk
+        ReflogEntries = $(if ($reflogOk) { @($reflog.Lines | Where-Object { $_ }).Count } else { $null }); ReflogEntriesOk = $reflogOk
+        Errors = $errors.ToArray()
     }
 }
 
+# Fail closed: if any field is unreadable before OR after, the result is FAILED (never UNCHANGED or
+# SKIPPED_DRIFT), because equality of two unreadable values proves nothing.
 function Compare-FtCloneState($Before, $After) {
+    $fields = @('Branch', 'Head', 'TrackedStatus', 'ReflogEntries')
+    $unreadable = New-Object System.Collections.Generic.List[string]
     $diff = New-Object System.Collections.Generic.List[string]
-    foreach ($k in @('Branch', 'Head', 'TrackedStatus', 'ReflogEntries')) {
-        if ([string]$Before[$k] -cne [string]$After[$k]) { $diff.Add($k + ' changed') }
+    foreach ($k in $fields) {
+        $okBefore = ($null -ne $Before) -and ($Before[$k + 'Ok'] -eq $true)
+        $okAfter = ($null -ne $After) -and ($After[$k + 'Ok'] -eq $true)
+        if (-not $okBefore) { $unreadable.Add($k + ' unreadable before') }
+        if (-not $okAfter) { $unreadable.Add($k + ' unreadable after') }
+        if ($okBefore -and $okAfter -and [string]$Before[$k] -cne [string]$After[$k]) { $diff.Add($k + ' changed') }
     }
-    return ,$diff
+    $status = if ($unreadable.Count -gt 0) { 'FAILED' } elseif ($diff.Count -gt 0) { 'SKIPPED_DRIFT' } else { 'UNCHANGED' }
+    return [pscustomobject]@{ Status = $status; Diff = $diff.ToArray(); Unreadable = $unreadable.ToArray() }
 }
 
 # Creates <Parent>\<Name> as a detached worktree of <Sha>. Ownership: the path must not exist before;
@@ -655,7 +677,7 @@ function Invoke-FounderTest {
             # 5. -TargetSha: snapshot the clone, then create the temporary worktree this run owns.
             if ($TargetSha) {
                 $cloneBefore = Get-FtCloneState $RepoRoot
-                Write-Host ('Clone ' + $RepoRoot + ' before: ' + $cloneBefore.Branch + ' @ ' + $cloneBefore.Head + ' | reflog ' + $cloneBefore.ReflogEntries)
+                Write-Host ('Clone ' + $RepoRoot + ' before: ' + $cloneBefore.Branch + ' @ ' + $cloneBefore.Head + ' | reflog ' + $cloneBefore.ReflogEntries + $(if ($cloneBefore.Errors.Count) { ' | UNREADABLE: ' + ($cloneBefore.Errors -join ' | ') } else { '' }))
                 $parent = if ($Hooks.ContainsKey('WorktreeParent')) { [string]$Hooks.WorktreeParent } else { [System.IO.Path]::GetTempPath() }
                 $name = 'founder-test-' + $data.WorkItem + '-' + $stamp + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
                 $worktree = New-FtTargetWorktree $RepoRoot $TargetSha $parent $name
@@ -735,13 +757,15 @@ function Invoke-FounderTest {
                 $cleanup = New-Object System.Collections.Generic.List[object]
                 if ($worktree) { $cleanup.Add((Remove-FtTargetWorktree $RepoRoot $worktree $Hooks)) }
                 if ($cloneBefore) {
-                    $after = Get-FtCloneState $RepoRoot
-                    $diff = Compare-FtCloneState $cloneBefore $after
-                    $cleanup.Add([ordered]@{
-                        Resource = 'clone ' + $RepoRoot
-                        Status = $(if ($diff.Count -eq 0) { 'UNCHANGED' } else { 'SKIPPED_DRIFT' })
-                        Detail = $(if ($diff.Count -eq 0) { $after.Branch + ' @ ' + $after.Head } else { ($diff -join ', ') + '; before ' + $cloneBefore.Branch + ' @ ' + $cloneBefore.Head + ', now ' + $after.Branch + ' @ ' + $after.Head + '; not overwritten by the runner' })
-                    })
+                    $after = $null
+                    try { $after = Get-FtCloneState $RepoRoot } catch { $after = $null }
+                    $cmp = Compare-FtCloneState $cloneBefore $after
+                    $detail = switch ($cmp.Status) {
+                        'UNCHANGED' { $after.Branch + ' @ ' + $after.Head }
+                        'SKIPPED_DRIFT' { ($cmp.Diff -join ', ') + '; before ' + $cloneBefore.Branch + ' @ ' + $cloneBefore.Head + ', now ' + $after.Branch + ' @ ' + $after.Head + '; not overwritten by the runner' }
+                        default { 'clone state could not be verified: ' + ($cmp.Unreadable -join ', ') + $(if ($after -and $after.Errors) { ' | ' + ($after.Errors -join ' | ') } elseif (-not $after) { ' | clone state could not be read after the run' } else { '' }) + $(if ($cloneBefore.Errors) { ' | before: ' + ($cloneBefore.Errors -join ' | ') } else { '' }) }
+                    }
+                    $cleanup.Add([ordered]@{ Resource = 'clone ' + $RepoRoot; Status = $cmp.Status; Detail = $detail })
                 }
                 $run.Cleanup = $cleanup.ToArray()
                 $failed = @($run.Cleanup | Where-Object { @('REMOVED', 'UNCHANGED', 'NOT_CREATED') -cnotcontains $_.Status })

@@ -450,6 +450,54 @@ try {
     Check 'clone drift: runner does not overwrite the external change' ($nowHead -ceq $fixtureHead -and (Get-Cleanup $r 'worktree ').Status -ceq 'REMOVED')
     Invoke-FixtureGit @('checkout', '-q', $branchRef) | Out-Null
 
+    # Fail-closed clone snapshot: unreadable git state is FAILED, never UNCHANGED/SKIPPED_DRIFT.
+    $good = Get-FtCloneState $repo
+    Check 'clone state: readable repository -> every field Ok, no errors' ($good.HeadOk -and $good.BranchOk -and $good.TrackedStatusOk -and $good.ReflogEntriesOk -and $good.Errors.Count -eq 0 -and $good.Head -ceq ([string](Invoke-FixtureGit @('rev-parse', 'HEAD'))).Trim())
+    $notRepo = Join-Path $temp 'not-a-repo'
+    [void](New-Item -ItemType Directory -Path $notRepo -Force)
+    $bad = Get-FtCloneState $notRepo
+    Check 'clone state: not a repository -> every field flagged unreadable with git errors' (-not $bad.HeadOk -and -not $bad.BranchOk -and -not $bad.TrackedStatusOk -and -not $bad.ReflogEntriesOk -and $bad.Errors.Count -eq 4 -and $null -eq $bad.Head)
+    Invoke-FixtureGit @('checkout', '-q', '--detach', 'HEAD') | Out-Null
+    $det = Get-FtCloneState $repo
+    Check 'clone state: detached HEAD is readable (symbolic-ref exit 1), not an error' ($det.BranchOk -and $det.Branch -ceq '(detached)' -and $det.Errors.Count -eq 0)
+    Invoke-FixtureGit @('checkout', '-q', $branchRef) | Out-Null
+    function Copy-Snap($Snap, [hashtable]$Change) { $c = [ordered]@{}; foreach ($k in $Snap.Keys) { $c[$k] = $Snap[$k] }; foreach ($k in $Change.Keys) { $c[$k] = $Change[$k] }; return $c }
+    Check 'compare: identical readable snapshots -> UNCHANGED' ((Compare-FtCloneState $good (Copy-Snap $good @{})).Status -ceq 'UNCHANGED')
+    Check 'compare: readable but different -> SKIPPED_DRIFT' ((Compare-FtCloneState $good (Copy-Snap $good @{ Head = ('4' * 40) })).Status -ceq 'SKIPPED_DRIFT')
+    $c1 = Compare-FtCloneState $good (Copy-Snap $good @{ TrackedStatus = $null; TrackedStatusOk = $false })
+    Check 'compare: one field unreadable after only -> FAILED' ($c1.Status -ceq 'FAILED' -and ($c1.Unreadable -join ',') -ceq 'TrackedStatus unreadable after')
+    $c2 = Compare-FtCloneState (Copy-Snap $good @{ ReflogEntries = $null; ReflogEntriesOk = $false }) $good
+    Check 'compare: one field unreadable before only -> FAILED' ($c2.Status -ceq 'FAILED' -and ($c2.Unreadable -join ',') -ceq 'ReflogEntries unreadable before')
+    $c3 = Compare-FtCloneState $bad (Copy-Snap $bad @{})
+    Check 'compare: unreadable on both sides with identical values -> FAILED, not UNCHANGED' ($c3.Status -ceq 'FAILED' -and $c3.Unreadable.Count -eq 8)
+    $c4 = Compare-FtCloneState (Copy-Snap $good @{ HeadOk = $null }) $good
+    Check 'compare: missing flag counts as unreadable -> FAILED' ($c4.Status -ceq 'FAILED')
+    Check 'compare: no after snapshot -> FAILED' ((Compare-FtCloneState $good $null).Status -ceq 'FAILED')
+
+    # End to end, one field after the run: corrupt the clone index just before cleanup (git status fails).
+    $indexPath = Join-Path $repo '.git/index'
+    $script:indexBackup = [IO.File]::ReadAllBytes($indexPath)
+    $corruptIndex = { param($w) [IO.File]::WriteAllText((Join-Path $repo '.git/index'), 'not an index') }
+    $r = Run-Ft $tProfile -TargetSha $fixtureHead -Hooks @{ WorktreeParent = $wtParent; BeforeCleanup = $corruptIndex }
+    [IO.File]::WriteAllBytes($indexPath, $script:indexBackup)
+    $cc = Get-Cleanup $r 'clone '
+    Check 'clone unreadable after run (index corrupt): clone FAILED, CLEANUP_FAILED exit 5, steps PASS' ($cc.Status -ceq 'FAILED' -and $cc.Detail -match 'TrackedStatus unreadable after' -and $r.ExitCode -eq 5 -and $r.Result -ceq 'CLEANUP_FAILED' -and $r.StepResult -ceq 'PASS') ("status=$($cc.Status) exit=$($r.ExitCode) detail=$($cc.Detail)")
+    Check 'clone unreadable after run: worktree still REMOVED, summary says FAILED' ((Get-Cleanup $r 'worktree ').Status -ceq 'REMOVED' -and [IO.File]::ReadAllText((Join-Path $r.EvidenceDir 'summary.txt')).Contains('Cleanup FAILED        clone'))
+
+    # End to end, every field after the run: the clone's .git is unreachable during cleanup.
+    $gitDir = Join-Path $repo '.git'; $gitOff = Join-Path $repo '.git-off'
+    $script:wtLeft = $null
+    $hideGit = { param($w) $script:wtLeft = $w.Path; Rename-Item -LiteralPath (Join-Path $repo '.git') -NewName '.git-off' }
+    $r = Run-Ft $tProfile -TargetSha $fixtureHead -Hooks @{ WorktreeParent = $wtParent; BeforeCleanup = $hideGit }
+    if (Test-Path -LiteralPath $gitOff) { Rename-Item -LiteralPath $gitOff -NewName '.git' }
+    $cc = Get-Cleanup $r 'clone '
+    Check 'clone unreadable after run (.git missing): clone FAILED for all fields, exit 5' ($cc.Status -ceq 'FAILED' -and ([regex]::Matches($cc.Detail, 'unreadable after')).Count -eq 4 -and $r.ExitCode -eq 5) ("status=$($cc.Status) exit=$($r.ExitCode)")
+    Check 'clone unreadable after run (.git missing): worktree removal reported FAILED, never OK' ((Get-Cleanup $r 'worktree ').Status -ceq 'FAILED' -and $r.CleanupResult -match '^FAILED')
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    & git -C $repo worktree remove --force $script:wtLeft 2>&1 | Out-Null
+    $ErrorActionPreference = $prev
+    Check 'clone restored for later tests' ((Get-FtCloneState $repo).Errors.Count -eq 0 -and -not (Test-Path -LiteralPath $script:wtLeft))
+
     # Preconditions before anything is created.
     $r = Run-Ft $tProfile -TargetSha ('2' * 40) -Hooks @{ WorktreeParent = $wtParent }
     Check 'target: unknown target SHA -> BLOCKED exit 2, nothing created' ($r.ExitCode -eq 2 -and $r.BlockedReason -match 'not present' -and -not $r.EvidenceDir -and @(Get-ChildItem -LiteralPath $wtParent).Count -eq 0)
