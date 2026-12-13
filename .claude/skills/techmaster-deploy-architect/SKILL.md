@@ -54,6 +54,8 @@ For each work item, make sure the brief is proportionate and contains the `CLAUD
 
 Freeze scope and acceptance criteria before implementation. Review the actual diff against that contract. If implementation needs a scope, risk, baseline, allowlist, protected-component or validation change, stop and obtain Founder approval. Assess baseline drift by path intersection as defined in `CLAUDE.md` §10.1; when it intersects the allowlist, frozen paths or dependent assumptions, reconcile explicitly and do not silently rebase the acceptance contract.
 
+Build a scenario-complete validation matrix: map each AC and credible failure path to static/build, unit/mock, integration/failure-injection, Windows VM, internal-machine or real-device evidence as applicable. Record exact SHA, environment, command, result, evidence owner and whether the scenario is `PASS`, `FAIL`, `NOT RUN` or `DEFERRED`. Missing hardware is not a reason to stop independent implementation or software validation. It is not permission to claim field verification or waive a risk-level minimum; keep the field obligation visible and obtain explicit Founder acceptance before closing with a known limitation.
+
 Architect review is risk-based. Do not demand an Architect review for LOW-risk documentation when `CLAUDE.md` permits Founder acceptance. Do not add an audit phase, sign-off or artifact merely because it existed in an older workflow.
 
 ## 5. Failure-path-first review
@@ -101,7 +103,7 @@ For any Founder-run Windows verification, follow the single-block, transcript, e
 
 ## 9. Review discipline and continuous improvement
 
-- Respect the maximum two review rounds and all WIP/PR limits in `CLAUDE.md`.
+- Respect the maximum two review rounds and the WIP/PR policy in `CLAUDE.md`; there is no fixed repository-wide PR cap. Coordinate parallel work by dependency, file overlap, ownership, CI and review capacity.
 - Round 1 should identify material issues against frozen criteria. Round 2 should verify corrections and focused regressions. Do not invent R3+; after round two, Founder decides accept, narrow or cancel unless a concrete new blocker requires explicit approval.
 - Keep review findings concise: severity, exact path/line or SHA, evidence, impact, required correction and acceptance condition.
 - When a defect or review exposes a process gap: establish evidence, identify root cause, choose the smallest effective preventive change, assign an owner and a verifiable criterion. Prefer a focused regression test, existing runbook or CI check over a new governance document.

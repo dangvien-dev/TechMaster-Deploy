@@ -1,19 +1,25 @@
 # TechMaster Deploy — Current Handoff
 
-**Updated:** 11/12/2026  
+**Updated:** 13/12/2026  
 **Authority:** Root [CLAUDE.md](../CLAUDE.md) is the sole operating rulebook. This file records current state and NEXT only.
 
 ## Current state
 
-- **Current `main`:** `c24dd24eaa29d124f742bdedbc32721eb846d0da`; version `2.2.33.0`. B05 (PR #73), B05-R2-01 (PR #76) and governance PR #83 are merged. PR #83 establishes progressive verification and dependency-/capacity-based WIP coordination; it does not waive risk-based evidence or B04's frozen AC. Issue #72 stays open for its accepted limitations.
-- **B04 — Shared Printer (Issue #77, HIGH):** Founder approved the brief, AC01–AC09 and allowlist (Option A) on 10/12/2026. Lead implementation is in the B04 work PR (branch `b04-shared-printer`, draft): UNC preflight (system shares refused); SMB 445 / RPC 135 / ping / remote query reported separately and SMB-closed stops logon, save and query; Guest / no-account refused; server logon test and check-session close are no longer forced, so 2401 / 2404 are reported as a connection still in use and other close codes as failures; server query returns Found / NotFound / Failed (Rpc, Access, Network, Query) and a query failure never reads as a missing share or allows a guessed driver install; read-back requires exactly one connection (name or server-printer alias); `0x000003eb` shows observed data and next check, root cause UNVERIFIED; failures list what stays on the machine (credential, driver, connection), nothing is rolled back. B05 install API reused unchanged.
-- **B04 evidence (code `3595b73`):** exact-head Windows CI PASS; Block A on Windows 11 build 26200 PS 5.1 PASS (452 / 56 / 451 assertions); Windows VM run (Founder, 10/12) PASS for AC01, AC02, AC03, AC04 (close code 0), AC05 (Found / NotFound), AC06 (idempotent, case-insensitive), AC08, AC09 — details in PR #78 comment. Mock-only: 2401/2404, query failure, Add-Printer 0x709/0x11b/0x3eb, B05 folder install, RPC over TCP (client had named pipes). Toshiba `0x000003eb` on real hardware stays UNVERIFIED. Real-hardware run (11/12, Canon LBP2900 on physical `DANGVIEN` → client VM): AC02–AC05, AC07 stage logging, AC08 PASS; `Add-Printer` returned `0x00000bcb` with the same driver 3.30.0.0 already installed — root cause UNVERIFIED (client policies `PackagePointAndPrintServerList=1`, `RestrictDriverInstallationToAdministrators=0` noted, not changed). AC07 stays frozen (0x709/0x11b/0x3eb); 0xbcb wording → backlog #81.
-- **Found during verification:** 1326 between clones with duplicate machine SID on Windows 11 24H2+ (Event 6167) — backlog #80; misleading 0xbcb text when the same driver is installed — backlog #81. Neither is in B04.
-- **Backlog (Issue #75, not scoped):** Fix Driver confirmation wording, ambiguous-INF skip logging, USB missing-driver classification on build 26200.
-- **Scope/version:** no product version bump.
+- **Current `main`:** `f75dd9709bd540f60df6d0326d9de7f4dc9db816` (verified 13/12/2026); `version.txt` = `2.2.33.0`; push CI run `49062171876` success. Merged: governance PR #83 (`c24dd24`: progressive verification, flexible WIP) and FOUNDER-TEST-01 PR #87 (`f75dd97`: `tools/Founder-Test.ps1`, `tools/profiles/B04.psd1`). Issue #86 is still open. The Architect R2/2 conclusion on PR #87 stands unchanged (NOT APPROVED; Founder-authorized narrow remediation, no R3).
+- **B05 (Issue #72) and B05-R2-01 (Issue #74):** both closed; PR #73 `f2ec210`, PR #76 `c339844`. Accepted B05 limitations stay recorded in PR #73 / Issue #72.
+- **B04 — Shared Printer (Issue #77, HIGH):** PR #78 OPEN / Draft. Founder approved baseline reconciliation Option A ([comment #7665593109](https://github.com/dangvien-dev/TechMaster-Deploy/pull/78#issuecomment-7665593109)): one normal merge of `main` `f75dd97` into `b04-shared-printer` (parents `7b02b83` and `f75dd97`); no rebase, no force-push, history kept. **Product code under test = `cca5c34541ce33d1f5a1bcae24c53412cd6421e2`**; `App/` and `update-source.json` are byte-identical to it; no version bump. The PR head SHA and the exact-head CI run are recorded in the PR #78 description (a commit cannot name its own CI run).
+- **B04 evidence at `cca5c34`:** CI run `48606206140` success (pre-merge head). Lead-run runner Block A on a dev machine: A1 151/151, A2 481, A3 56, A4 451, A5 PASS; exit 4 INCOMPLETE because R1-01 and hardware are deferred. Architect R1 = REQUEST FIXES (R1-01..03, [comment #7594602794](https://github.com/dangvien-dev/TechMaster-Deploy/pull/78#issuecomment-7594602794)); fixes are in `cca5c34`; R2 (last round) is pending. **Not yet run:** Founder Windows VM Block A, the R1-01 ownership block (c)/(a)/(b), and the real printer at `cca5c34` (DEFERRED, owner Founder; Canon LBP2900 on physical `DANGVIEN` → client VM). Older VM / hardware evidence is at `3595b73` and remains REPORTED.
+- **B04 limitations:** 2401/2404, server-query failure, Add-Printer `0x709`/`0x11b`/`0x3eb` and RPC over TCP are mock-only; the `0x00000bcb` root cause and Toshiba `0x3eb` are UNVERIFIED; the IPC$ check-then-connect race is not claimed eliminated.
+- **Office Rescue Phase 1 (Issue #82, MEDIUM):** PR #85 OPEN / Draft.
+- **Backlog (not scoped):** #75 Fix Driver wording / ambiguous INF / USB on build 26200; #80 clone duplicate-SID 1326; #81 `0xbcb` wording.
 
 ## NEXT
 
-1. Architect R1 (comment #7594602794): REQUEST FIXES — R1-01 session ownership, R1-02 share-name match, R1-03 saved Guest. Lead fixes are in PR #78 (mock/unit PASS); exact-head CI and the Founder Windows VM run for R1-01 (a) pre-existing idle IPC$, (b) pre-existing in use, (c) no prior session are pending.
-2. Architect R2 (last round): verify the three corrections and directly affected regressions only.
-3. Founder decides on accepting the mock-only items and the unresolved real-hardware 0xbcb as B04 limitations, then acceptance and a separate merge decision.
+1. Founder, on `Win11-Test` at `cca5c34` (product bytes equal the PR head): Block A, then the R1-01 block (elevated); real-printer run when the environment exists, otherwise it stays DEFERRED. Record NOT RUN, never PASS.
+2. Lead: post the final PR #78 report (changed paths, exact-head CI, AC01–AC09 matrix) and update this handoff in PR #78 if the state changed.
+3. Architect: R2 on the exact final head — R1-01..03 and directly affected regressions only; no R3.
+4. Founder: decide separately on the limitations above, acceptance, and merge. PR #78 stays Draft until then.
+
+## Boundaries
+
+Founder owns priority, scope/risk, acceptance and merge. Claude Code is Lead Developer / Primary Executor. ChatGPT is Architect for approved architecture, reviews and documentation. No fixed repository-wide PR cap; coordinate WIP by dependencies, scope overlap, ownership, CI and review capacity. Update this handoff in the relevant work PR. No direct commit to `main`; no merge without explicit Founder approval. Preserve DESIGN.md and Windows security invariants.
