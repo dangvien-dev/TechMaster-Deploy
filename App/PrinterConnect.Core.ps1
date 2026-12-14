@@ -44,7 +44,16 @@ function Assert-DeployPrinterName([string]$Name) {
 function ConvertFrom-DeployPrinterShare([string]$Path) {
     $target=ConvertFrom-DeployShareUnc $Path
     if($target.Unc -cne ('\\'+$target.Server+'\'+$target.Share)){throw 'Nhập đường dẫn máy in dạng \\TÊN-MÁY\TênMáyIn, không có thư mục con.'}
+    # B04-AC01: system shares (IPC$, ADMIN$, print$ driver share, drive shares C$...) are not printer shares.
+    if($target.Share -match '^(?i)(IPC|ADMIN|PRINT)\$$' -or $target.Share -match '^(?i)[A-Z]\$$'){throw ('\\'+$target.Server+'\'+$target.Share+' là thư mục hệ thống, không phải máy in chia sẻ. Nhập tên chia sẻ của máy in (Printer properties → Sharing).')}
     [pscustomobject]@{Server=$target.Server;Share=$target.Share;Path=$target.Unc}
+}
+# B04-AC03: a printer account needs a name and a password; Guest is never used.
+function Assert-DeployPrinterAccount([string]$User) {
+    $value=([string]$User).Trim()
+    if(-not $value){throw 'Nhập tài khoản trên máy chủ in (ví dụ print).'}
+    if($value -match '^(?i)(.+\\)?guest$'){throw 'App không dùng tài khoản Guest. Nhập tài khoản có mật khẩu trên máy chủ in (ví dụ print).'}
+    return $value
 }
 function Get-DeployPrinterPortName([string]$Address,[int]$Port) {
     if($Port -eq 9100){return ('IP_'+$Address)}
@@ -52,6 +61,7 @@ function Get-DeployPrinterPortName([string]$Address,[int]$Port) {
 }
 
 # ---------- Thin wrappers (mocked in tests) ----------
+function Get-DeployCurrentUserName {[Security.Principal.WindowsIdentity]::GetCurrent().Name}
 function Test-DeployPrinterAdmin {([Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)}
 function Test-DeployTcpPort([string]$HostName,[int]$Port,[int]$TimeoutMs=1500) {
     $client=New-Object Net.Sockets.TcpClient
@@ -74,9 +84,19 @@ function Open-DeployServerSession([string]$Server,[string]$User,[Security.Secure
     Initialize-DeployConnectNative
     [int][TechMaster.LanConnectNative]::OpenConnection(('\\'+$Server+'\IPC$'),$User,$Password)
 }
+# B04 R1-01: whether \\server\IPC$ is already connected in this logon session, before the app opens one.
+# Present / Absent are proved by NetUseEnum; Unknown carries its Win32 code. Only an Absent connection is the app's to close.
+function Get-DeployServerSessionState([string]$Server) {
+    Initialize-DeployConnectNative
+    $r=[int][TechMaster.LanConnectNative]::ConnectionState(('\\'+$Server+'\IPC$'))
+    if($r -eq 1){return [pscustomobject]@{State='Present';Code=0}}
+    if($r -eq 0){return [pscustomobject]@{State='Absent';Code=0}}
+    [pscustomobject]@{State='Unknown';Code=-$r}
+}
+# Returns the Win32 result of the non-forced close; Get-DeployPrinterSessionCloseCheck classifies it.
 function Close-DeployServerSession([string]$Server) {
     Initialize-DeployConnectNative
-    [void][TechMaster.LanConnectNative]::CloseConnection(('\\'+$Server+'\IPC$'))
+    [int][TechMaster.LanConnectNative]::CloseConnection(('\\'+$Server+'\IPC$'))
 }
 function Get-DeploySpoolerState {try{[string](Get-Service -Name Spooler -ErrorAction Stop).Status}catch{''}}
 function Restart-DeployPrintSpooler {Restart-Service -Name Spooler -Force -ErrorAction Stop}
@@ -92,10 +112,48 @@ function Get-DeployInstalledPrinterDrivers {
     $environment=Get-DeployPrinterEnvironment (Get-DeployPrinterArchitecture)
     @(Get-PrinterDriver -ErrorAction Stop | Where-Object {[string]$_.PrinterEnvironment -eq $environment} | ForEach-Object {[string]$_.Name} | Sort-Object -Unique)
 }
-function Get-DeployRemotePrinterDriver([string]$Server,[string]$Share) {
-    $found=@(Get-Printer -ComputerName $Server -ErrorAction Stop | Where-Object {[string]$_.ShareName -ieq $Share -or [string]$_.Name -ieq $Share})
-    if($found.Count){return [string]$found[0].DriverName}
-    return ''
+function Get-DeployRemotePrinterList([string]$Server) {@(Get-Printer -ComputerName $Server -ErrorAction Stop)}
+# B04-AC05: the server query is judged on its own. Found / NotFound only when the list was read; any exception is Failed with
+# its Win32 code and a kind (Rpc, Access, Network, Query), so a query problem is never reported as a missing share.
+function Get-DeployRemoteQueryKind([int]$Code) {
+    if($Code -eq 5){return 'Access'}
+    if($Code -in 1722,1726,1727,1753,1702,1717,1825){return 'Rpc'}
+    if($Code -in 53,64,67,121,1231,1232){return 'Network'}
+    return 'Query'
+}
+function Get-DeployRemotePrinterInfo([string]$Server,[string]$Share) {
+    $list=$null
+    try{$list=@(Get-DeployRemotePrinterList $Server)}
+    catch{
+        $code=Get-DeployPrinterErrorCode $_
+        return [pscustomobject]@{Status='Failed';Driver='';Name='';Code=$code;Kind=(Get-DeployRemoteQueryKind $code);Error=$_.Exception.GetBaseException().Message}
+    }
+    # B04 R1-02: the share name decides. The display name is used only for a row that has no share name at all; a row whose
+    # share name is set and different is another printer, never this one. More than one candidate is Failed, not a guess.
+    $found=@($list | Where-Object {[string]$_.ShareName -ieq $Share})
+    if(-not $found.Count){$found=@($list | Where-Object {[string]::IsNullOrWhiteSpace([string]$_.ShareName) -and [string]$_.Name -ieq $Share})}
+    if(-not $found.Count){return [pscustomobject]@{Status='NotFound';Driver='';Name='';Code=0;Kind='';Error=''}}
+    if($found.Count -gt 1){return [pscustomobject]@{Status='Failed';Driver='';Name='';Code=0;Kind='Query';Error=('máy chủ trả về '+$found.Count+' máy in khớp tên '+$Share+'; không chọn thay người dùng')}}
+    $drivers=@($found | ForEach-Object {[string]$_.DriverName} | Sort-Object -Unique)
+    if($drivers.Count -ne 1 -or -not $drivers[0]){return [pscustomobject]@{Status='Failed';Driver='';Name='';Code=0;Kind='Query';Error=('máy chủ trả về máy in '+$Share+' không có tên driver')}}
+    [pscustomobject]@{Status='Found';Driver=$drivers[0];Name=[string]$found[0].Name;Code=0;Kind='';Error=''}
+}
+function Get-DeployRemoteQueryText([string]$Server,[string]$Share,$Info) {
+    switch([string]$Info.Status){
+        'Found' {return ('Máy chủ dùng driver: '+$Info.Driver+'.')}
+        'NotFound' {return ('Đọc được danh sách máy in của '+$Server+' nhưng không có máy in chia sẻ tên '+$Share+'. Kiểm tra tên chia sẻ (Printer properties → Sharing).')}
+    }
+    $label=if([int]$Info.Code){' ('+(Format-DeployPrinterCode ([int]$Info.Code))+')'}else{''}
+    $why=switch([string]$Info.Kind){'Access'{'tài khoản chưa có quyền đọc máy in trên máy chủ'}'Rpc'{'lỗi RPC khi hỏi Print Spooler của máy chủ'}'Network'{'mất kết nối mạng tới máy chủ'}default{'lỗi khi đọc danh sách máy in'}}
+    return ('Chưa đọc được máy in trên '+$Server+$label+': '+$why+' – '+$Info.Error+'. Chưa kết luận được máy in '+$Share+' có tồn tại hay không.')
+}
+# Windows may list a connection as \\server\share or \\server\<printer name on the server>; both are this connection.
+function Find-DeploySharedPrinterConnection($Target,[string]$RemoteName='') {
+    $alias=if($RemoteName){'\\'+$Target.Server+'\'+$RemoteName}else{''}
+    @(Get-Printer -ErrorAction Stop | Where-Object {
+        $name=[string]$_.Name
+        $name -ieq $Target.Path -or ($alias -and $name -ieq $alias) -or ([string]$_.Type -eq 'Connection' -and ([string]$_.ComputerName).TrimStart('\') -ieq $Target.Server -and [string]$_.ShareName -ieq $Target.Share)
+    })
 }
 function Invoke-DeployPnputil([string[]]$Arguments) {
     $system=Join-Path $env:WINDIR 'System32'
@@ -207,9 +265,19 @@ function Get-DeployPrinterErrorText([int]$Code,$Context=$null) {
         }
         3019 {return ('Máy này cần driver của máy in trước khi kết nối ('+$label+').'+$driverHint)}
         1003 {
-            if($Context -and $Context.RemoteDriver -and -not $Context.LocalDriver){return ('Windows không hoàn tất kết nối ('+$label+'); thường do không cài được driver '+$Context.RemoteDriver+' từ máy chủ.'+$driverHint+$ipHint)}
-            if($Context -and $Context.LocalDriver){return ('Windows không hoàn tất kết nối ('+$label+') dù máy này đã có driver '+$Context.RemoteDriver+'. Khởi động lại Print Spooler trên cả hai máy (hoặc khởi động lại máy chủ in) rồi thử lại; nếu vẫn lỗi, gửi nhật ký.'+$ipHint)}
-            return ('Windows không hoàn tất kết nối ('+$label+'). Thường do driver: chọn thư mục driver đúng model như máy chủ rồi kết nối lại.'+$ipHint)
+            # B04-AC07: 0x000003eb is a symptom; its root cause stays UNVERIFIED. Show what was observed and what to check next.
+            $seen=@()
+            if($Context -and $Context.RemoteDriver){$seen+=('driver máy chủ '+$Context.RemoteDriver)}elseif($Context -and $Context.RemoteQuery){$seen+=('driver máy chủ chưa đọc được ('+$Context.RemoteQuery+')')}
+            if($Context -and $Context.RemoteDriver){$seen+=$(if($Context.LocalDriver){'máy này đã có driver cùng tên'}else{'máy này chưa có driver cùng tên'})}
+            if($Context -and [int]$Context.Build){$seen+=('Windows build '+[int]$Context.Build+$(if($Context.Architecture){' '+$Context.Architecture}else{''}))}
+            if($Context){$seen+=$(if($Context.RpcNamedPipes){'RPC qua named pipes'}else{'RPC mặc định'})}
+            $text='Windows không hoàn tất kết nối ('+$label+'). Chỉ từ mã này chưa xác định được nguyên nhân.'
+            if($seen.Count){$text+=' Dữ liệu quan sát: '+($seen -join '; ')+'.'}
+            $text+=' Bước kiểm tra tiếp theo:'
+            if($Context -and $Context.RemoteDriver -and -not $Context.LocalDriver){$text+=' cài sẵn đúng driver '+$Context.RemoteDriver+' trên máy này (Chọn thư mục driver…) rồi kết nối lại;'}
+            elseif($Context -and $Context.LocalDriver){$text+=' khởi động lại Print Spooler trên cả hai máy (hoặc khởi động lại máy chủ in) rồi thử lại;'}
+            else{$text+=' bấm Kiểm tra kết nối để đọc driver máy chủ, cài đúng driver đó (Chọn thư mục driver…) rồi kết nối lại;'}
+            return ($text+' nếu vẫn lỗi, gửi nhật ký.'+$ipHint)
         }
         3020 {return ('Driver trên máy chủ chưa có bản cho Windows 64-bit / kiến trúc của máy này ('+$label+').'+$driverHint)}
         1797 {return ('Driver máy in không xác định được ('+$label+').'+$driverHint)}
@@ -516,42 +584,86 @@ function Get-DeployIpPrinterDiagnosis([string]$Address,$Port) {
     if($spooler -ne 'Running'){$checks+=New-DeployPrinterCheck Fail ('Dịch vụ Print Spooler trên máy này đang '+$(if($spooler){$spooler}else{'không đọc được'})+'.')}
     $checks
 }
+# B04-AC04: the non-forced close of a check session is judged by the same contract as the logon test: 0 / 2250 closed or nothing
+# left to close; 2401 / 2404 the connection is still used (mapped drive, open files) and was not dropped; any other code is a failure.
+function Get-DeployPrinterSessionCloseCheck([string]$Server,$Code) {
+    if($null -eq $Code){return (New-DeployPrinterCheck Fail ('Không đọc được kết quả đóng phiên kiểm tra tới '+$Server+'.'))}
+    switch([int]$Code){
+        0 {return (New-DeployPrinterCheck Info ('Đã đóng phiên kiểm tra tới '+$Server+'.'))}
+        2250 {return (New-DeployPrinterCheck Info ('Phiên kiểm tra tới '+$Server+' không còn mở (2250).'))}
+        {$_ -in 2401,2404} {return (New-DeployPrinterCheck Warn ('Kết nối tới '+$Server+' vẫn đang được dùng (ổ đĩa mạng / tệp đang mở, mã '+[int]$Code+'): app không ép ngắt nên kết nối đó vẫn còn.'))}
+    }
+    return (New-DeployPrinterCheck Fail ('Windows không đóng được phiên kiểm tra tới '+$Server+' (mã '+[int]$Code+': '+([ComponentModel.Win32Exception]::new([int]$Code)).Message+'). Đăng xuất rồi đăng nhập lại Windows để đóng kết nối đó.'))
+}
 function Get-DeploySharePrinterDiagnosis([string]$Path,[string]$Account='',[Security.SecureString]$Password=$null) {
     $checks=@()
+    # B04-AC01: a malformed path stops here, before any network call.
     $target=ConvertFrom-DeployPrinterShare $Path
     $server=$target.Server
+    # B04-AC02: each signal is reported on its own. Ping is information only; an open port proves only a TCP answer.
     $ping=Test-DeployPing $server
-    $checks+=if($ping){New-DeployPrinterCheck Ok ('Máy chủ '+$server+' trả lời ping.')}else{New-DeployPrinterCheck Info ('Máy chủ '+$server+' không trả lời ping (tường lửa có thể chặn ping).')}
+    $checks+=if($ping){New-DeployPrinterCheck Ok ('Máy chủ '+$server+' trả lời ping.')}else{New-DeployPrinterCheck Info ('Máy chủ '+$server+' không trả lời ping (chưa kết luận máy chủ tắt: tường lửa có thể chặn ping).')}
     $smb=Test-DeployTcpPort $server 445
-    $checks+=if($smb){New-DeployPrinterCheck Ok 'Cổng 445 (chia sẻ file và máy in) mở.'}else{New-DeployPrinterCheck Fail ('Không vào được cổng 445 của '+$server+'. Kiểm tra máy chủ bật, cùng mạng, tường lửa cho phép File and Printer Sharing trong mạng Private.')}
+    $checks+=if($smb){New-DeployPrinterCheck Ok 'Cổng 445 (SMB, chia sẻ file và máy in) có trả lời TCP (chưa chứng tỏ máy in chia sẻ tồn tại).'}else{New-DeployPrinterCheck Fail ('Không vào được cổng 445 (SMB) của '+$server+'. Kiểm tra máy chủ bật, cùng mạng, tường lửa cho phép File and Printer Sharing trong mạng Private.')}
     $rpc=Test-DeployTcpPort $server 135
-    $checks+=if($rpc){New-DeployPrinterCheck Ok 'Cổng 135 (RPC) mở.'}else{New-DeployPrinterCheck Warn 'Cổng 135 (RPC) đóng: Windows 11 22H2+ kết nối máy chủ in qua RPC over TCP sẽ lỗi (thường 0x00000709 / 0x000006ba). Mở tường lửa trên máy chủ, hoặc dùng Chế độ tương thích RPC.'}
-    $saved='';try{$saved=[string](Get-DeployShareCredentialUser $server)}catch{}
-    $user=([string]$Account).Trim();$session=$false;$loggedOn=[bool]$saved
+    $checks+=if($rpc){New-DeployPrinterCheck Ok 'Cổng 135 (RPC) có trả lời TCP (chưa chứng tỏ dịch vụ in RPC hoạt động đầy đủ).'}else{New-DeployPrinterCheck Warn 'Cổng 135 (RPC) đóng: Windows 11 22H2+ kết nối máy chủ in qua RPC over TCP sẽ lỗi (thường 0x00000709 / 0x000006ba). Mở tường lửa trên máy chủ, hoặc dùng Chế độ tương thích RPC.'}
+    $saved='';try{$saved=[string](Get-DeployShareCredentialUser $server)}catch{$checks+=New-DeployPrinterCheck Warn ('Không đọc được mật khẩu đã lưu cho '+$server+': '+$_.Exception.GetBaseException().Message)}
+    $user=([string]$Account).Trim();$session=$false;$loggedOn=$false
     if($Password -and $Password.Length -gt 0){
         # Typed password: log on for this check only; nothing is saved until Kết nối máy in.
-        if(-not $smb){$checks+=New-DeployPrinterCheck Info 'Chưa thử mật khẩu vì không vào được cổng 445.'}
+        $accountProblem='';try{$user=Assert-DeployPrinterAccount $user}catch{$accountProblem=$_.Exception.Message}
+        if($accountProblem){$checks+=New-DeployPrinterCheck Fail ($accountProblem+' Chưa thử đăng nhập.')}
+        elseif(-not $smb){$checks+=New-DeployPrinterCheck Info 'Chưa thử mật khẩu và chưa đọc máy chủ vì không vào được cổng 445.'}
         else{
+            # B04 R1-01: record whether \\server\IPC$ existed before; only a session proved new is closed afterwards.
+            $before=$null;try{$before=Get-DeployServerSessionState $server}catch{$before=[pscustomobject]@{State='Unknown';Code=(Get-DeployPrinterErrorCode $_)}}
             $code=[int](Open-DeployServerSession $server $user $Password)
-            if($code -eq 0){$session=$true;$loggedOn=$true;$checks+=New-DeployPrinterCheck Ok ('Đăng nhập '+$server+' bằng '+$user+' thành công (chưa lưu; bấm Kết nối máy in để lưu).')}
+            if($code -eq 0){
+                $loggedOn=$true;$session=[string]$before.State -ceq 'Absent'
+                $checks+=New-DeployPrinterCheck Ok ('Đăng nhập '+$server+' bằng '+$user+' thành công (chưa lưu; bấm Kết nối máy in để lưu).')
+                if([string]$before.State -ceq 'Present'){$checks+=New-DeployPrinterCheck Info ('Máy này đã có sẵn kết nối \\'+$server+'\IPC$ từ trước; app không đóng kết nối không phải do app tạo.')}
+                elseif(-not $session){$checks+=New-DeployPrinterCheck Warn ('Không xác định được kết nối \\'+$server+'\IPC$ có từ trước hay không (mã '+[int]$before.Code+'), nên app không đóng phiên kiểm tra; nó có thể còn tới khi đăng xuất Windows.')}
+            }
             else{$checks+=New-DeployPrinterCheck Fail (Get-DeployShareLogonError $code)}
         }
-    }elseif($saved){$checks+=New-DeployPrinterCheck Ok ('Đã lưu mật khẩu cho '+$server+' (tài khoản '+$saved+').')}
+    }elseif($saved){
+        $savedProblem='';try{[void](Assert-DeployPrinterAccount $saved)}catch{$savedProblem=$_.Exception.Message}
+        if($savedProblem){$checks+=New-DeployPrinterCheck Fail ('Mật khẩu đã lưu cho '+$server+' thuộc tài khoản '+$saved+': '+$savedProblem+' Chưa đọc máy chủ.')}
+        else{
+        $checks+=New-DeployPrinterCheck Ok ('Đã lưu mật khẩu cho '+$server+' (tài khoản '+$saved+').')
+        $loggedOn=[bool]$smb
+        if(-not $smb){$checks+=New-DeployPrinterCheck Info 'Chưa đọc máy chủ vì không vào được cổng 445.'}
+        }
+    }
     else{$checks+=New-DeployPrinterCheck Info ('Nhập mật khẩu tài khoản trên máy chủ (ví dụ print) rồi bấm Kiểm tra kết nối để thử đăng nhập và đọc driver máy chủ; app không lưu ở bước kiểm tra, không dùng Guest.')}
-    $remote='';$remoteError=''
+    $info=$null;$closeCode=$null;$closeError=''
     try{
-        if($smb -and $loggedOn){try{$remote=[string](Get-DeployRemotePrinterDriver $server $target.Share)}catch{$remoteError=$_.Exception.GetBaseException().Message}}
-    }finally{if($session){try{Close-DeployServerSession $server}catch{}}}
-    if($loggedOn -and $remoteError){$checks+=New-DeployPrinterCheck Warn ('Đăng nhập được nhưng chưa đọc được máy in trên '+$server+': '+$remoteError)}
-    elseif($loggedOn -and -not $remote){$checks+=New-DeployPrinterCheck Warn ('Máy chủ '+$server+' không có máy in chia sẻ tên '+$target.Share+'. Kiểm tra tên chia sẻ (Printer properties → Sharing).')}
-    if($remote){
-        $local=@();try{$local=@(Get-DeployInstalledPrinterDrivers)}catch{}
-        $checks+=New-DeployPrinterCheck Ok ('Máy chủ dùng driver: '+$remote+'.')
-        $checks+=if($local -ccontains $remote){New-DeployPrinterCheck Ok 'Máy này đã có driver cùng tên: kết nối không cần tải driver.'}else{New-DeployPrinterCheck Warn ('Máy này chưa có driver '+$remote+'. Windows sẽ thử lấy driver từ máy chủ; nếu lỗi (0x00000bcb / 0x000003eb), bấm Chọn thư mục driver… và chọn bộ driver có đúng model này.')}
+        if($loggedOn){$info=Get-DeployRemotePrinterInfo $server $target.Share}
+    }finally{
+        if($session){try{$closeCode=Close-DeployServerSession $server}catch{$closeError=$_.Exception.GetBaseException().Message}}
+    }
+    if($info){
+        $state=switch([string]$info.Status){'Found'{'Ok'}default{'Warn'}}
+        $checks+=New-DeployPrinterCheck $state (Get-DeployRemoteQueryText $server $target.Share $info)
+    }
+    if($session){
+        $checks+=if($closeError){New-DeployPrinterCheck Fail ('Lỗi khi đóng phiên kiểm tra tới '+$server+': '+$closeError)}else{Get-DeployPrinterSessionCloseCheck $server $closeCode}
+    }
+    $local=@();$localProblem=''
+    try{$local=@(Get-DeployInstalledPrinterDrivers)}catch{$localProblem=$_.Exception.GetBaseException().Message}
+    $arch=Get-DeployPrinterArchitecture
+    if($info -and $info.Status -eq 'Found'){
+        $remote=[string]$info.Driver
+        $checks+=if($localProblem){New-DeployPrinterCheck Warn ('Không đọc được driver trên máy này: '+$localProblem)}
+            elseif($local -ccontains $remote){New-DeployPrinterCheck Ok ('Máy này đã có driver cùng tên ('+(Get-DeployPrinterEnvironment $arch)+'): kết nối không cần tải driver.')}
+            else{New-DeployPrinterCheck Warn ('Máy này chưa có driver '+$remote+' ('+(Get-DeployPrinterEnvironment $arch)+'). Windows sẽ thử lấy driver từ máy chủ; nếu lỗi (0x00000bcb / 0x000003eb), bấm Chọn thư mục driver… và chọn bộ driver có đúng model này.')}
     }
     $view=Get-DeployPrinterRpcView
     $checks+=New-DeployPrinterCheck $(if($view.Build -ge 22621 -and -not $view.Enabled -and -not $rpc){'Warn'}else{'Info'}) ('Cách kết nối máy chủ in: '+$view.Text)
-    try{if(@(Get-Printer -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $target.Path}).Count){$checks+=New-DeployPrinterCheck Info ('Tài khoản này đã kết nối '+$target.Path+'.')}}catch{}
+    try{
+        $existing=@(Find-DeploySharedPrinterConnection $target $(if($info){[string]$info.Name}else{''}))
+        if($existing.Count){$checks+=New-DeployPrinterCheck Info ('Tài khoản này đã kết nối '+$target.Path+' ('+(@($existing | ForEach-Object {$_.Name}) -join ', ')+').')}
+    }catch{$checks+=New-DeployPrinterCheck Warn ('Không đọc được danh sách máy in trên máy này: '+$_.Exception.GetBaseException().Message)}
     $spooler=Get-DeploySpoolerState
     if($spooler -ne 'Running'){$checks+=New-DeployPrinterCheck Fail ('Dịch vụ Print Spooler trên máy này đang '+$(if($spooler){$spooler}else{'không đọc được'})+'.')}
     $checks
@@ -564,11 +676,19 @@ function Get-DeploySharePrinterDiagnosis([string]$Path,[string]$Account='',[Secu
 function Get-DeployPrinterLogonDecision($Test) {
     $logon=[int]$Test.LogonCode
     $cleanup=$null;$class='NOT_ATTEMPTED'
-    if($Test.CleanupAttempted){
+    # B04 R1-01: a connection the test did not prove it created is left open and reported, never closed.
+    $ownership=0;$preExisting=$false
+    if($null -ne $Test){
+        if($Test.PSObject.Properties['OwnershipCode']){$ownership=[int]$Test.OwnershipCode}
+        if($Test.PSObject.Properties['PreExisting']){$preExisting=[bool]$Test.PreExisting}
+    }
+    if($logon -eq 0 -and $preExisting){$class='PRESERVED/PRE_EXISTING'}
+    elseif($logon -eq 0 -and $ownership){$class='PRESERVED/OWNERSHIP_UNKNOWN';$cleanup=$ownership}
+    elseif($Test.CleanupAttempted){
         $cleanup=[int]$Test.CleanupCode
         $class=switch($cleanup){0{'SUCCESS'}2250{'NO_ACTIVE_CONNECTION'}2401{'ATTENTION/OPEN_FILES'}2404{'ATTENTION/DEVICE_IN_USE'}default{'FAILURE/UNCLASSIFIED'}}
     }
-    $go=$logon -eq 0 -and $class -cin 'SUCCESS','NO_ACTIVE_CONNECTION','ATTENTION/OPEN_FILES','ATTENTION/DEVICE_IN_USE'
+    $go=$logon -eq 0 -and $class -cin 'SUCCESS','NO_ACTIVE_CONNECTION','ATTENTION/OPEN_FILES','ATTENTION/DEVICE_IN_USE','PRESERVED/PRE_EXISTING','PRESERVED/OWNERSHIP_UNKNOWN'
     [pscustomobject]@{LogonCode=$logon;CleanupCode=$cleanup;CleanupClass=$class;SaveCredential=$go;ContinueSetup=$go}
 }
 function Get-DeployPrinterCleanupError([string]$Server,$Code) {
@@ -703,70 +823,125 @@ function Add-DeployIpPrinter([string]$Address,$Port,[string]$Name,[string]$Drive
     if($problems.Count){$lines+='! Máy in '+$queue+' đã tạo và xác nhận được giữ lại; chỉ các mục ✗ ở trên chưa hoàn tất (thành công một phần).'}
     [pscustomobject]@{Message=($lines -join "`n");Kind=$(if($problems.Count){'Attention'}else{'Success'});Log=$LogPath}
 }
-function Get-DeployPrinterContext([string]$RemoteDriver='',[bool]$LocalDriver=$false) {
+function Get-DeployPrinterContext([string]$RemoteDriver='',[bool]$LocalDriver=$false,[string]$RemoteQuery='') {
+    $arch='';try{$arch=Get-DeployPrinterArchitecture}catch{}
     $view=$null;try{$view=Get-DeployPrinterRpcView}catch{}
-    if(-not $view){return [pscustomobject]@{Build=0;RpcNamedPipes=$false;RemoteDriver=$RemoteDriver;LocalDriver=$LocalDriver}}
-    [pscustomobject]@{Build=$view.Build;RpcNamedPipes=$view.Enabled;RemoteDriver=$RemoteDriver;LocalDriver=$LocalDriver}
+    if(-not $view){return [pscustomobject]@{Build=0;Architecture=$arch;RpcNamedPipes=$false;RemoteDriver=$RemoteDriver;LocalDriver=$LocalDriver;RemoteQuery=$RemoteQuery}}
+    [pscustomobject]@{Build=$view.Build;Architecture=$arch;RpcNamedPipes=$view.Enabled;RemoteDriver=$RemoteDriver;LocalDriver=$LocalDriver;RemoteQuery=$RemoteQuery}
+}
+# B04-AC08: what this run changed and still keeps on the computer. Nothing here is rolled back: Credential Manager cannot return the
+# old secret, and a driver or connection made by this run is kept.
+function Get-DeploySharePartialText($Done) {
+    $kept=@()
+    if($Done.Credential){$kept+=$Done.Credential}
+    if($Done.Driver){$kept+=$Done.Driver}
+    if($Done.Connection){$kept+=$Done.Connection}
+    if(-not $kept.Count){return 'Lần chạy này chưa thay đổi gì trên máy (chưa lưu mật khẩu, chưa cài driver, chưa kết nối máy in).'}
+    return ('Đã hoàn thành và vẫn còn trên máy (app không hoàn tác): '+($kept -join '; ')+'.')
+}
+function New-DeploySharePrinterFailure($Lines,[string]$Failure,$Problems,$Done) {
+    ((@($Lines)+@('✗ '+$Failure)+@($Problems | ForEach-Object {'✗ '+$_})+@('! '+(Get-DeploySharePartialText $Done))) -join "`n")
 }
 function Connect-DeploySharedPrinter([string]$Path,[string]$Account,[Security.SecureString]$Password,[string]$Driver,[string]$InfPath,[bool]$Default,[bool]$TestPage,[string]$LogPath) {
-    if(-not (Test-DeployPrinterAdmin)){throw 'Mở TechMaster Deploy bằng quyền Administrator để cài driver và kết nối máy in.'}
+    # ---- Preflight (no network, nothing written) ----
     $target=ConvertFrom-DeployPrinterShare $Path
+    if(-not (Test-DeployPrinterAdmin)){throw 'Mở TechMaster Deploy bằng quyền Administrator để cài driver và kết nối máy in.'}
     Assert-DeployConnectUser
     $user=([string]$Account).Trim()
     $hasPassword=$Password -and $Password.Length -gt 0
-    Write-DeployWindowsToolsLog $LogPath 'share-request' @{Path=$target.Path;User=$user;NewPassword=[bool]$hasPassword;Driver=$Driver;Inf=$InfPath;Default=$Default;TestPage=$TestPage}
-    $lines=@();$problems=@()
+    if($hasPassword){$user=Assert-DeployPrinterAccount $user}
+    $arch=Get-DeployPrinterArchitecture
+    $build=0;try{$build=[int](Get-DeployPrinterRpcView).Build}catch{}
+    Write-DeployWindowsToolsLog $LogPath 'share-request' @{Path=$target.Path;Server=$target.Server;Share=$target.Share;User=$user;NewPassword=[bool]$hasPassword;Driver=$Driver;Inf=$InfPath;Default=$Default;TestPage=$TestPage;Build=$build;Architecture=$arch}
+    $lines=@();$problems=@();$done=[pscustomobject]@{Credential='';Driver='';Connection=''}
+    # ---- SMB 445 (B04-AC02): no answer, no logon, nothing saved ----
+    $smb=Test-DeployTcpPort $target.Server 445
+    Write-DeployWindowsToolsLog $LogPath 'share-smb' @{Server=$target.Server;Port=445;Reachable=[bool]$smb}
+    if(-not $smb){throw ('Không vào được cổng 445 (SMB) của '+$target.Server+'; chưa kết luận máy chủ đang tắt: tên máy / IP có thể sai, máy chưa cùng mạng hoặc tường lửa chặn File and Printer Sharing. Chưa thử đăng nhập, chưa lưu mật khẩu, chưa cài driver, chưa kết nối máy in.')}
+    # ---- Account (B04-AC03) ----
     if($hasPassword){
-        if(-not $user){throw 'Nhập tài khoản trên máy chủ in (ví dụ print).'}
         $decision=Get-DeployPrinterLogonDecision (Test-DeployServerLogon $target.Server $user $Password)
         # Recorded before anything is saved; a log that cannot be written stops the flow here.
         Write-DeployWindowsToolsLog $LogPath 'logon-test' @{Server=$target.Server;User=$user;LogonCode=$decision.LogonCode;CleanupCode=$decision.CleanupCode;CleanupClass=$decision.CleanupClass;SaveCredential=$decision.SaveCredential;ContinueSetup=$decision.ContinueSetup}
         if($decision.LogonCode -ne 0){throw (Get-DeployShareLogonError $decision.LogonCode)}
         if(-not $decision.SaveCredential){throw (Get-DeployPrinterCleanupError $target.Server $decision.CleanupCode)}
+        $previous='';try{$previous=[string](Get-DeployShareCredentialUser $target.Server)}catch{}
         Save-DeployShareCredential $target.Server $user $Password
-        if([string](Get-DeployShareCredentialUser $target.Server) -cne $user){throw 'Windows chưa xác nhận mật khẩu đã lưu.'}
-        $lines+=('✓ Đăng nhập '+$target.Server+' bằng '+$user+' thành công; đã lưu mật khẩu vào Credential Manager của '+[Security.Principal.WindowsIdentity]::GetCurrent().Name+'.')
+        if([string](Get-DeployShareCredentialUser $target.Server) -cne $user){throw ('Windows chưa xác nhận mật khẩu đã lưu cho '+$target.Server+'; chưa cài driver, chưa kết nối máy in. Mật khẩu cũ (nếu có) không đọc lại được nên không khôi phục được; kiểm tra Credential Manager.')}
+        $done.Credential='mật khẩu '+$user+' cho '+$target.Server+' trong Credential Manager'+$(if($previous){' (thay cho tài khoản đã lưu '+$previous+')'}else{''})
+        $lines+=('✓ Đăng nhập '+$target.Server+' bằng '+$user+' thành công; đã lưu mật khẩu vào Credential Manager của '+(Get-DeployCurrentUserName)+'.')
+        if($decision.CleanupClass -like 'ATTENTION/*'){$lines+=('! Kết nối thử tới '+$target.Server+' vẫn đang được dùng bởi ổ đĩa mạng / tệp đang mở (mã '+$decision.CleanupCode+'); app không ép ngắt nên kết nối đó vẫn còn.')}
+        if($decision.CleanupClass -ceq 'PRESERVED/PRE_EXISTING'){$lines+=('! Máy này đã có sẵn kết nối \\'+$target.Server+'\IPC$ từ trước; app không đóng kết nối không phải do app tạo.')}
+        if($decision.CleanupClass -ceq 'PRESERVED/OWNERSHIP_UNKNOWN'){$lines+=('! Không xác định được kết nối \\'+$target.Server+'\IPC$ có từ trước hay không (mã '+$decision.CleanupCode+'), nên app không đóng nó; kết nối thử có thể vẫn còn tới khi đăng xuất Windows.')}
         # The save is already verified and is not rolled back (the old password cannot be restored). A record that
         # cannot be written is reported to the user instead of aborting a setup that is partly done.
-        try{Write-DeployWindowsToolsLog $LogPath 'credential-saved' @{Server=$target.Server;User=$user}}
+        try{Write-DeployWindowsToolsLog $LogPath 'credential-saved' @{Server=$target.Server;User=$user;Replaced=$previous}}
         catch{$problems+=('Không ghi được nhật ký lưu mật khẩu ('+$_.Exception.GetBaseException().Message+'). Mật khẩu mới đã lưu và được giữ, không hoàn tác; việc kết nối máy in vẫn tiếp tục.')}
     }else{
         $saved=[string](Get-DeployShareCredentialUser $target.Server)
         if(-not $saved){throw ('Chưa có mật khẩu đã lưu cho '+$target.Server+'. Nhập tài khoản có mật khẩu trên máy chủ (ví dụ print, tạo ở Mạng LAN & chia sẻ → Tài khoản chia sẻ LAN). App không kết nối kiểu Guest / không mật khẩu.')}
+        # B04 R1-03: the saved account obeys the same rule as a typed one; a saved Guest is not used and nothing is changed.
+        try{[void](Assert-DeployPrinterAccount $saved)}catch{throw ('Mật khẩu đã lưu cho '+$target.Server+' thuộc tài khoản '+$saved+': '+$_.Exception.Message+' Chưa đọc máy chủ, chưa lưu, chưa kết nối máy in.')}
         $lines+=('✓ Dùng mật khẩu đã lưu cho '+$target.Server+' (tài khoản '+$saved+').')
     }
-    $remote='';try{$remote=[string](Get-DeployRemotePrinterDriver $target.Server $target.Share);Write-DeployWindowsToolsLog $LogPath 'remote-driver' @{Driver=$remote}}catch{Write-DeployWindowsToolsLog $LogPath 'remote-driver-failed' $_.Exception.GetBaseException().Message}
-    if($remote){$lines+=('✓ Máy chủ dùng driver '+$remote+'.')}else{$lines+='– Chưa đọc được tên driver trên máy chủ.'}
+    # ---- Server printer and driver (B04-AC05) ----
+    $info=Get-DeployRemotePrinterInfo $target.Server $target.Share
+    Write-DeployWindowsToolsLog $LogPath 'remote-query' @{Server=$target.Server;Share=$target.Share;Status=$info.Status;Driver=$info.Driver;Name=$info.Name;Code=$(if($info.Code){Format-DeployPrinterCode $info.Code}else{''});Kind=$info.Kind;Error=$info.Error}
+    $queryText=Get-DeployRemoteQueryText $target.Server $target.Share $info
+    if($info.Status -eq 'NotFound'){throw (New-DeploySharePrinterFailure $lines $queryText $problems $done)}
+    $remote=[string]$info.Driver
+    if($remote){$lines+=('✓ Máy chủ dùng driver '+$remote+'.')}else{$lines+=('! '+$queryText)}
     $model=([string]$Driver).Trim()
-    if($remote -and $model -and $model -cne $remote){throw ('Máy chủ dùng driver '+$remote+', khác driver đã chọn ('+$model+'). Kết nối máy in share cần đúng tên driver như máy chủ: chọn Tự động hoặc model '+$remote+'.')}
+    if($remote -and $model -and $model -cne $remote){throw (New-DeploySharePrinterFailure $lines ('Máy chủ dùng driver '+$remote+', khác driver đã chọn ('+$model+'). Kết nối máy in share cần đúng tên driver như máy chủ: chọn Tự động hoặc model '+$remote+'. Chưa cài driver, chưa kết nối máy in.') $problems $done)}
     if(-not $model){$model=$remote}
+    $installed=@()
+    try{$installed=@(Get-DeployInstalledPrinterDrivers)}catch{throw (New-DeploySharePrinterFailure $lines ('Không đọc được danh sách driver của Print Spooler ('+$_.Exception.GetBaseException().Message+'); chưa cài driver, chưa kết nối máy in.') $problems $done)}
     $hasLocal=$false
     if($model){
-        if($InfPath -or @(Get-DeployInstalledPrinterDrivers) -ccontains $model){
+        if($installed -ccontains $model){$hasLocal=$true;$lines+=('✓ Máy này đã có driver '+$model+'.')}
+        elseif($InfPath){
+            # A driver is installed only when it is the one the server was read to use (B04-AC05); never on a guess.
+            if(-not $remote){throw (New-DeploySharePrinterFailure $lines ('Chưa đọc được driver trên máy chủ nên không xác minh được '+$model+' là driver máy chủ dùng; app không cài driver theo phỏng đoán. Bấm Kiểm tra kết nối, khắc phục lỗi đọc máy chủ rồi thử lại. Chưa cài driver, chưa kết nối máy in.') $problems $done)}
+            try{$driverResult=Install-DeployPrinterDriver $model $InfPath $LogPath}
+            catch{
+                $why=$_.Exception.GetBaseException().Message
+                Write-DeployWindowsToolsLog $LogPath 'share-driver-failed' @{Stage='DriverInstall';Driver=$model;Inf=$InfPath;Error=$why}
+                throw (New-DeploySharePrinterFailure $lines ('Bước cài driver (B05): '+$why+' Chưa kết nối máy in.') $problems $done)
+            }
             $hasLocal=$true
-            $driverResult=Install-DeployPrinterDriver $model $InfPath $LogPath
+            if($driverResult.Installed){$done.Driver='driver '+$model+' đã cài bằng quyền Administrator'}
             $lines+=('✓ '+$driverResult.Message)
         }else{$lines+=('– Máy này chưa có driver '+$model+'; Windows lấy driver từ máy chủ bằng quyền Administrator của app.')}
     }
-    $already=@(Get-Printer -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $target.Path}).Count -gt 0
-    if($already){$lines+=('✓ Tài khoản này đã kết nối '+$target.Path+'.')}
+    # ---- Connection (B04-AC06): read back exactly one connection; an existing one is never replaced ----
+    $existing=@(Find-DeploySharedPrinterConnection $target $info.Name)
+    if($existing.Count -gt 1){throw (New-DeploySharePrinterFailure $lines ('Máy này đã có '+$existing.Count+' máy in trỏ tới '+$target.Path+' ('+(@($existing | ForEach-Object {$_.Name}) -join ', ')+'); app không xoá hay tạo thêm. Kiểm tra trong Printers & scanners.') $problems $done)}
+    if($existing.Count -eq 1){$lines+=('✓ Tài khoản này đã kết nối '+$target.Path+' ('+$existing[0].Name+'); không tạo lại.')}
     else{
         try{Add-Printer -ConnectionName $target.Path -ErrorAction Stop}
         catch{
             $code=Get-DeployPrinterErrorCode $_
-            Write-DeployWindowsToolsLog $LogPath 'connect-failed' @{Path=$target.Path;Code=$code;Error=$_.Exception.GetBaseException().Message;RemoteDriver=$remote;LocalDriver=$hasLocal}
+            $context=Get-DeployPrinterContext $remote $hasLocal $(if($info.Status -eq 'Failed'){[string]$info.Kind+$(if($info.Code){' '+(Format-DeployPrinterCode $info.Code)}else{''})}else{''})
+            Write-DeployWindowsToolsLog $LogPath 'connect-failed' @{Stage='AddPrinter';Path=$target.Path;Code=$code;Hex=(Format-DeployPrinterCode $code);Error=$_.Exception.GetBaseException().Message;Smb=[bool]$smb;RemoteQuery=$info.Status;RemoteQueryCode=$info.Code;RemoteDriver=$remote;LocalDriver=$hasLocal;Build=$context.Build;Architecture=$context.Architecture;RpcNamedPipes=$context.RpcNamedPipes}
             # Keep what already worked (password, driver) on screen above the failure.
-            throw ((@($lines)+@('✗ '+(Get-DeployPrinterErrorText $code (Get-DeployPrinterContext $remote $hasLocal)))+@($problems | ForEach-Object {'✗ '+$_})) -join "`n")
+            throw (New-DeploySharePrinterFailure $lines ('Bước kết nối máy in (Add-Printer): '+(Get-DeployPrinterErrorText $code $context)) $problems $done)
         }
-        if(@(Get-Printer -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $target.Path}).Count -ne 1){throw 'Windows chưa xác nhận đã kết nối máy in.'}
-        Write-DeployWindowsToolsLog $LogPath 'connected' @{Path=$target.Path}
+        $back=@(Find-DeploySharedPrinterConnection $target $info.Name)
+        if($back.Count -ne 1){
+            Write-DeployWindowsToolsLog $LogPath 'connect-readback-mismatch' @{Stage='ReadBack';Path=$target.Path;Found=@($back | ForEach-Object {[string]$_.Name})}
+            $done.Connection='kết nối '+$target.Path+' có thể đã được Windows tạo'
+            throw (New-DeploySharePrinterFailure $lines ('Windows chưa xác nhận đúng một kết nối '+$target.Path+' (tìm thấy '+$back.Count+'). Không xoá gì; kiểm tra trong Printers & scanners.') $problems $done)
+        }
+        $done.Connection='kết nối '+$back[0].Name
+        Write-DeployWindowsToolsLog $LogPath 'connected' @{Path=$target.Path;Name=[string]$back[0].Name}
         $lines+=('✓ Đã kết nối '+$target.Path+' cho tài khoản Windows đang dùng máy.')
     }
     # Windows keeps its own spelling of the connection name; later steps match the queue exactly.
-    $queue=[string]@(Get-Printer -ErrorAction Stop | Where-Object {[string]$_.Name -ieq $target.Path})[0].Name
-    $done=Complete-DeployPrinterSetup $queue $false $Default $TestPage $LogPath
-    $lines+=$done.Lines;$problems+=$done.Problems
+    $queue=[string]@(Find-DeploySharedPrinterConnection $target $info.Name)[0].Name
+    $done2=Complete-DeployPrinterSetup $queue $false $Default $TestPage $LogPath
+    $lines+=$done2.Lines;$problems+=$done2.Problems
     $lines+=@($problems | ForEach-Object {'✗ '+$_})
+    if($problems.Count){$lines+=('! Máy in '+$queue+' đã kết nối và xác nhận được giữ lại; chỉ các mục ✗ ở trên chưa hoàn tất (thành công một phần).')}
     [pscustomobject]@{Message=($lines -join "`n");Kind=$(if($problems.Count){'Attention'}else{'Success'});Log=$LogPath}
 }
 
