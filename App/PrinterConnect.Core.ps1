@@ -705,13 +705,14 @@ function Get-DeployPrinterLogonError([string]$Server,[int]$Code) {
     if($Code -ne 1219){return (Get-DeployShareLogonError $Code)}
     return ('Xung đột tài khoản trên cùng máy chủ (1219): Windows đang có kết nối khác tới '+$Server+' bằng thông tin đăng nhập khác (ví dụ ổ đĩa mạng hoặc tệp đang mở ở một thư mục chia sẻ khác), nên chưa kiểm tra được mật khẩu vừa nhập. Chưa lưu mật khẩu, chưa cài driver, chưa thêm máy in; app giữ nguyên các kết nối hiện có. Chỉ khi chắc chắn kết nối đó không còn được dùng, ngắt nó bằng công cụ thông thường của Windows rồi thử lại.')
 }
-# B04-F1 amendment A: what Apply says when the session state makes the typed account unverifiable.
-function Get-DeployPrinterSkippedLogonError([string]$Server,$Decision) {
-    $notDone=' Tài khoản và mật khẩu vừa nhập CHƯA được kiểm tra và lần này KHÔNG được lưu. Chưa cài driver, chưa thêm máy in.'
-    if($Decision.CleanupClass -ceq 'VALIDATION_SKIPPED/PRE_EXISTING'){
+# B04-F1 amendment A: what Apply says when IPC$ is not Absent, for a typed or a saved password.
+function Get-DeployPrinterSessionBlockError([string]$Server,[bool]$Present,[int]$Code,[bool]$Typed) {
+    $account=if($Typed){' Tài khoản và mật khẩu vừa nhập CHƯA được kiểm tra và lần này KHÔNG được lưu.'}else{' Mật khẩu đã lưu cho '+$Server+' CHƯA được kiểm tra; app giữ nguyên, không sửa, không xoá.'}
+    $notDone=$account+' Chưa cài driver, chưa thêm máy in.'
+    if($Present){
         return ('PRE_EXISTING / VALIDATION_SKIPPED: Windows đã có sẵn một kết nối SMB tới máy chủ '+$Server+' trong phiên đăng nhập Windows này.'+$notDone+' Bạn có thể đóng các ứng dụng / tệp đang dùng thư mục chia sẻ trên máy chủ đó; chỉ khi chắc chắn kết nối không còn được dùng, ngắt kết nối hiện có bằng công cụ thông thường của Windows rồi thử lại. App không tự đóng kết nối đó.')
     }
-    return ('OWNERSHIP_UNKNOWN / VALIDATION_SKIPPED: không xác định được máy này đã có kết nối SMB tới máy chủ '+$Server+' hay chưa (mã '+[int]$Decision.OwnershipCode+').'+$notDone+' App không tự đóng hay thay đổi kết nối nào. Thử lại; nếu vẫn lỗi, đăng xuất rồi đăng nhập lại Windows.')
+    return ('OWNERSHIP_UNKNOWN / VALIDATION_SKIPPED: không xác định được máy này đã có kết nối SMB tới máy chủ '+$Server+' hay chưa (mã '+$Code+').'+$notDone+' App không tự đóng hay thay đổi kết nối nào. Thử lại; nếu vẫn lỗi, đăng xuất rồi đăng nhập lại Windows.')
 }
 function Get-DeployPrinterCleanupError([string]$Server,$Code) {
     $detail=if($null -eq $Code){'không có mã đóng kết nối'}else{'mã '+[int]$Code+': '+([ComponentModel.Win32Exception]::new([int]$Code)).Message}
@@ -880,12 +881,17 @@ function Connect-DeploySharedPrinter([string]$Path,[string]$Account,[Security.Se
     $smb=Test-DeployTcpPort $target.Server 445
     Write-DeployWindowsToolsLog $LogPath 'share-smb' @{Server=$target.Server;Port=445;Reachable=[bool]$smb}
     if(-not $smb){throw ('Không vào được cổng 445 (SMB) của '+$target.Server+'; chưa kết luận máy chủ đang tắt: tên máy / IP có thể sai, máy chưa cùng mạng hoặc tường lửa chặn File and Printer Sharing. Chưa thử đăng nhập, chưa lưu mật khẩu, chưa cài driver, chưa kết nối máy in.')}
+    # ---- Session state (B04-F1-AC03): with a typed or a saved password, Apply goes on only when IPC$ is Absent ----
+    $before=$null;try{$before=Get-DeployServerSessionState $target.Server}catch{$before=[pscustomobject]@{State='Unknown';Code=(Get-DeployPrinterErrorCode $_)}}
+    Write-DeployWindowsToolsLog $LogPath 'session-gate' @{Stage='SessionGate';Server=$target.Server;CredentialSource=$(if($hasPassword){'Typed'}else{'Saved'});State=[string]$before.State;Code=[int]$before.Code}
+    if([string]$before.State -cne 'Absent'){throw (Get-DeployPrinterSessionBlockError $target.Server ([string]$before.State -ceq 'Present') ([int]$before.Code) ([bool]$hasPassword))}
     # ---- Account (B04-AC03) ----
     if($hasPassword){
         $decision=Get-DeployPrinterLogonDecision (Test-DeployServerLogon $target.Server $user $Password)
         # Recorded before anything is saved; a log that cannot be written stops the flow here.
         Write-DeployWindowsToolsLog $LogPath 'logon-test' @{Stage='Logon';Server=$target.Server;User=$user;LogonAttempted=$decision.LogonAttempted;LogonCode=$decision.LogonCode;CleanupCode=$decision.CleanupCode;CleanupClass=$decision.CleanupClass;OwnershipCode=$decision.OwnershipCode;SaveCredential=$decision.SaveCredential;ContinueSetup=$decision.ContinueSetup}
-        if(-not $decision.LogonAttempted){throw (Get-DeployPrinterSkippedLogonError $target.Server $decision)}
+        # The native gate checks the state again right before connecting.
+        if(-not $decision.LogonAttempted){throw (Get-DeployPrinterSessionBlockError $target.Server ($decision.CleanupClass -ceq 'VALIDATION_SKIPPED/PRE_EXISTING') $decision.OwnershipCode $true)}
         if($decision.LogonCode -ne 0){throw (Get-DeployPrinterLogonError $target.Server $decision.LogonCode)}
         if(-not $decision.SaveCredential){throw (Get-DeployPrinterCleanupError $target.Server $decision.CleanupCode)}
         $previous='';try{$previous=[string](Get-DeployShareCredentialUser $target.Server)}catch{}
