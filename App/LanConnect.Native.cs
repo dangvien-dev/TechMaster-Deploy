@@ -15,12 +15,13 @@ namespace TechMaster {
     // closing the test connection and means something only when CleanupAttempted is true (a failed logon leaves nothing to close).
     // What each cleanup code allows is decided by the caller.
     public sealed class ServerLogonTestResult {
+        // B04-F1: false when the session-state gate skipped the logon. LogonCode is then -1, never a success.
+        public bool LogonAttempted;
         public int LogonCode;
         public bool CleanupAttempted;
         public int CleanupCode;
-        // B04 R1-01 ownership: the test closes only a connection it proved it created. PreExisting: the same remote name was
-        // already connected before the test, so it is left alone. OwnershipCode: Win32 error of the pre-check (0 = state known);
-        // when it is not 0 the state is unknown and the connection is left alone too.
+        // B04-F1: PreExisting means the same remote name was already connected; OwnershipCode is the Win32 error of the pre-check
+        // (0 = state known). In both cases nothing is added or closed, so the typed password is not validated.
         public bool PreExisting;
         public int OwnershipCode;
     }
@@ -276,19 +277,25 @@ namespace TechMaster {
         // The disconnect after a successful logon is not forced (B04): 2401 open files / 2404 device in use mean the connection is
         // still used by a mapped drive or open files of this account and is left alone on purpose. Its result is returned next to the
         // logon result, never merged with it.
-        // B04 R1-01: the remote name is looked up in this logon session's connections first. Only when it was proved absent is the
-        // test connection closed afterwards; a pre-existing or unknown one is left as it is and reported (PreExisting / OwnershipCode).
+        // B04-F1: the remote name is looked up in this logon session's connections first, and only an Absent one is connected.
+        // Connecting to a name that is already connected raises its reference count, which the app cannot safely give back.
+        // The check and the connect are two calls: a connection made by someone else between them is not detected (TOCTOU).
         public static ServerLogonTestResult TestConnection(string unc, string userName, SecureString password, int resourceType) {
             int state=ConnectionState(unc);
-            int cancelResult;
-            int logonResult=TestConnectionCore(unc, userName, password, resourceType, false, state==0, out cancelResult);
-            var outcome=ToServerTestResult(logonResult, cancelResult);
-            if(state!=0) {
-                outcome.CleanupAttempted=false;
-                outcome.CleanupCode=0;
-                outcome.PreExisting=state==1;
-                outcome.OwnershipCode=state<0 ? -state : 0;
-            }
+            return ServerLogonWhenAbsent(state, delegate {
+                int cancelResult;
+                int logonResult=TestConnectionCore(unc, userName, password, resourceType, false, state==0, out cancelResult);
+                return ToServerTestResult(logonResult, cancelResult);
+            });
+        }
+        // The gate, with the logon (connect and its cleanup) passed in so that every state can be exercised without SMB.
+        // state is what ConnectionState returned: 0 runs the logon once; 1 or a negative value never runs it.
+        public static ServerLogonTestResult ServerLogonWhenAbsent(int state, Func<ServerLogonTestResult> logon) {
+            if(state==0) return logon();
+            var outcome=new ServerLogonTestResult();
+            outcome.LogonCode=-1;
+            outcome.PreExisting=state==1;
+            outcome.OwnershipCode=state<0 ? -state : 0;
             return outcome;
         }
         // 1: the remote name is connected in this logon session (net use); 0: it is not; negative: -(Win32 error) of NetUseEnum,
@@ -318,12 +325,13 @@ namespace TechMaster {
         // TestConnectionCore disconnects only after a successful logon, so only then is cancelResult a Win32 result.
         public static ServerLogonTestResult ToServerTestResult(int logonResult, int cancelResult) {
             var outcome=new ServerLogonTestResult();
+            outcome.LogonAttempted=true;
             outcome.LogonCode=logonResult;
             outcome.CleanupAttempted=logonResult==0;
             outcome.CleanupCode=cancelResult;
             return outcome;
         }
-        // closeAfter false (B04 printer server test): the connection was not proved to be new, so it is not closed.
+        // closeAfter false: the connection is not closed (B04-F1: the printer server test only runs here with it true).
         // LAN Connect (disk) callers keep their unchanged behavior and pass true.
         private static int TestConnectionCore(string unc, string userName, SecureString password, int resourceType, bool forceDisconnect, bool closeAfter, out int cancelResult) {
             cancelResult=0;
