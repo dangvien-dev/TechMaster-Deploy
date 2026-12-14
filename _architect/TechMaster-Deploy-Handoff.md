@@ -21,7 +21,7 @@
 ## NEXT
 
 1. Architect: R2 (last round) on the exact head of PR #89.
-2. Lead: prepare the one-command field-validation block for #88 (mutating steps go to the Architect for review before the Founder runs it); anything needing files outside the allowlist goes to the Founder first.
+2. Architect: static review of `tools/B04-F1-Field.ps1` and `tools/profiles/B04-F1.psd1` (Founder-approved allowlist additions 15/12) before the Founder runs them; F6 Unknown is NOT RUN (no safe real trigger).
 3. Founder: run the block; Lead inspects the package and records classification; Architect issues the final disposition. Merge needs separate Founder approval.
 4. Lead: in the next work-item PR, record post-merge state of PR #89 (merge SHA) here; no reconciliation PR.
 
