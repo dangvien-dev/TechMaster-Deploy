@@ -704,6 +704,17 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     Assert (($script:calls -join '|') -ceq 'state:KE-TOAN' -and $d.Message -match 'OWNERSHIP_UNKNOWN' -and $d.Message -match 'mã 2138' -and $d.Kind -eq 'Error') 'B04-F1-AC03 a failing pre-check is an unknown state and fails closed'
     $r=Invoke-DeployPrinterConnectAction 'Diagnose' @{Mode='Share';Path='\\KE-TOAN\Canon2900';Account='print';Password=$password} $b04Log
     Assert (-not [IO.File]::ReadAllText($b04Log).Contains($secret) -and -not $r.Message.Contains($secret)) 'B04-F1-AC03 the skipped check puts no password in the log or the message'
+    # B04-F1-AC03: Diagnose with the saved password queries a Present or Absent session and fails closed on an Unknown one.
+    foreach($state in 'Present','Absent'){
+        Reset-B04;$script:sessionState=$state;$script:creds['KE-TOAN']='print'
+        $d=Diagnose-B04 '' $null
+        Assert (($script:calls -join '|') -ceq 'state:KE-TOAN|remote:KE-TOAN' -and $d.Message -match '✓ Máy chủ dùng driver' -and $d.Message -notmatch 'OWNERSHIP_UNKNOWN' -and $script:creds['KE-TOAN'] -ceq 'print') "B04-F1-AC03 saved password, ${state}: queried without a logon or a close ($($script:calls -join '|'))"
+    }
+    foreach($state in 'Unknown','Throw'){
+        Reset-B04;$script:sessionState=$state;$script:sessionStateCode=2138;$script:creds['KE-TOAN']='print'
+        $d=Diagnose-B04 '' $null
+        Assert (($script:calls -join '|') -ceq 'state:KE-TOAN' -and $d.Kind -eq 'Error' -and $d.Message -match 'OWNERSHIP_UNKNOWN / VALIDATION_SKIPPED' -and $d.Message -match 'mã 2138' -and $d.Message -notmatch 'Máy chủ dùng driver' -and $script:creds['KE-TOAN'] -ceq 'print') "B04-F1-AC03 saved password, ${state}: no logon, no remote query, the saved password is kept ($($script:calls -join '|'))"
+    }
     # Case D: IPC$ absent but another share of the same server is connected with other credentials.
     Reset-B04;$script:sessionCode=1219
     $d=Diagnose-B04

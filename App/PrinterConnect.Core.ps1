@@ -639,6 +639,14 @@ function Get-DeploySharePrinterDiagnosis([string]$Path,[string]$Account='',[Secu
         $checks+=New-DeployPrinterCheck Ok ('Đã lưu mật khẩu cho '+$server+' (tài khoản '+$saved+').')
         $loggedOn=[bool]$smb
         if(-not $smb){$checks+=New-DeployPrinterCheck Info 'Chưa đọc máy chủ vì không vào được cổng 445.'}
+        else{
+            # B04-F1-AC03: the query would use this logon session's connection, so an Unknown state is not queried. Present may be.
+            $before=$null;try{$before=Get-DeployServerSessionState $server}catch{$before=[pscustomobject]@{State='Unknown';Code=(Get-DeployPrinterErrorCode $_)}}
+            if([string]$before.State -cnotin 'Present','Absent'){
+                $loggedOn=$false
+                $checks+=New-DeployPrinterCheck Fail ('OWNERSHIP_UNKNOWN / VALIDATION_SKIPPED: không xác định được kết nối \\'+$server+'\IPC$ có sẵn hay không (mã '+[int]$before.Code+'). Chưa đọc máy chủ; mật khẩu đã lưu được giữ nguyên, app không thay đổi kết nối nào.')
+            }
+        }
         }
     }
     else{$checks+=New-DeployPrinterCheck Info ('Nhập mật khẩu tài khoản trên máy chủ (ví dụ print) rồi bấm Kiểm tra kết nối để thử đăng nhập và đọc driver máy chủ; app không lưu ở bước kiểm tra, không dùng Guest.')}
