@@ -20,7 +20,10 @@
 
     Safety:
       * Fail closed. If NetUseEnum cannot be read (IpcUseCount = -2), or the target server already has ANY connection in this
-        logon session, the case stops with INCONCLUSIVE (exit 3) before it changes anything.
+        logon session, the case stops with INCONCLUSIVE (exit 3) before it changes anything. The check is repeated immediately
+        before and after every connection this test creates; an ambiguous result registers nothing for cleanup.
+      * Residual race: ownership is inferred from snapshots (absent before, present after). Another process of the same logon
+        session connecting to the same UNC between them cannot be excluded: run on an isolated VM / otherwise idle session.
       * Only resources this process created are cleaned up. A connection that existed before the case is never closed.
       * No force-disconnect (every close is non-forced). No Credential Manager write, delete or replace: the harness
         replaces Save-DeployShareCredential, Install-DeployPrinterDriver and Add-Printer with recorders that throw, so a
@@ -29,6 +32,8 @@
         If it cannot be read, the result is INCONCLUSIVE, never PASS.
 
     Exit codes: 0 PASS | 1 FAIL (assertion failed or unexpected error) | 3 INCONCLUSIVE / precondition not met.
+    The runner compares the exit code with one expected value, so it lists exit 3 as FAIL. The step log ends with
+    'RESULT <case>: INCONCLUSIVE (exit 3)'; that line, not the runner's FAIL label, is the classification. It is never PASS.
     Evidence: stdout (captured by the runner) plus <EvidenceDir>\<Case>-<time>.json when B04F1_EVIDENCE_DIR is set.
 
     Inputs (environment, else prompted): B04F1_SERVER, B04F1_PRINTER_SHARE (printer share name), B04F1_PRINT_ACCOUNT,
@@ -86,7 +91,7 @@ namespace B04F1 {
     public static class NetUse {
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct USE_INFO_2 {
-            public string Local; public string Remote; public string Password;
+            public string Local; public string Remote; public IntPtr Password; /* opaque pointer: never dereferenced, so the password is never copied */
             public int Status; public int AsgType; public int RefCount; public int UseCount;
             public string UserName; public string DomainName;
         }
@@ -163,12 +168,31 @@ function Remove-DeployShareCredential([string]$Server) { [void]$script:Calls.Add
 function Install-DeployPrinterDriver([string]$Model, [string]$InfPath, [string]$LogPath) { [void]$script:Calls.Add('driver-install'); throw 'B04F1 harness: driver install refused' }
 function Add-Printer { [void]$script:Calls.Add('add-printer'); throw 'B04F1 harness: Add-Printer refused' }
 
-# A connection made by this process, with credentials. Native WNetAddConnection2 through the product API; never forced.
+# Ownership (Architect R1 finding 2). A connection is registered for cleanup only when the snapshot taken immediately before the
+# add shows the server holds no connection but those this process already created, and the snapshot taken immediately after shows
+# exactly those plus the new one. This is inference, not proof: a process of the same logon session connecting to the same UNC
+# between the two snapshots cannot be excluded, so run on an otherwise idle session / isolated VM. Ambiguous -> nothing is closed.
+function Get-ServerOfUnc([string]$Unc) { return (($Unc -split '\\') | Where-Object { $_ })[0] }
+function Get-ForeignEntries($Snapshot) {
+    $owned = @($created | Where-Object { $_.Kind -eq 'Connection' } | ForEach-Object { [string]$_.Name })
+    return @($Snapshot.Entries | Where-Object { $owned -notcontains $_.Remote })
+}
 function New-TestConnection([string]$Unc, [string]$User, [Security.SecureString]$Password) {
+    $server = Get-ServerOfUnc $Unc
+    $pre = Get-Snapshot $server
+    if (-not $pre.Ok) { Stop-Inconclusive ('NetUseEnum failed (error ' + $pre.Error + ') right before creating ' + $Unc + '; nothing was created') }
+    $foreignPre = Get-ForeignEntries $pre
+    if ($foreignPre.Count -gt 0) { Stop-Inconclusive ('right before creating ' + $Unc + ' the server already has connection(s) this test did not create (' + (($foreignPre | ForEach-Object { $_.Remote }) -join ', ') + '); nothing was created and nothing of those is closed') }
     $code = [int][TechMaster.LanConnectNative]::OpenConnection($Unc, $User, $Password)
     if ($code -ne 0) { Stop-Inconclusive ('could not create the test connection ' + $Unc + ' as ' + $User + ' (Win32 ' + $code + '); nothing else was changed') }
+    $post = Get-Snapshot $server
+    $hasNew = $post.Ok -and @($post.Entries | Where-Object { $_.Remote -ieq $Unc }).Count -ge 1
+    $foreignPost = $(if ($post.Ok) { Get-ForeignEntries $post | Where-Object { $_.Remote -ine $Unc } } else { @() })
+    if (-not $hasNew -or @($foreignPost).Count -gt 0) {
+        Stop-Inconclusive ('ownership of ' + $Unc + ' is ambiguous after creation (' + $(if ($post.Ok) { Format-Snapshot $post } else { 'NetUseEnum error ' + $post.Error }) + '); it is NOT registered for cleanup and is left in place, not forced')
+    }
     [void]$created.Add([pscustomobject]@{ Kind = 'Connection'; Name = $Unc })
-    Say ('SETUP created test connection ' + $Unc + ' as ' + $User)
+    Say ('SETUP created test connection ' + $Unc + ' as ' + $User + ' (ownership inferred: absent before, present after, no foreign entry; ' + (Format-Snapshot $post) + ')')
 }
 function New-TestDrive([string]$Letter, [string]$Unc) {
     $out = & net.exe use ($Letter + ':') $Unc 2>&1
@@ -184,6 +208,7 @@ function Get-FreeLetter() {
 
 $script:OpenFile = $null
 $script:OpenFilePath = ''
+$script:CleanupLeft = New-Object System.Collections.ArrayList
 function Open-TestFile([string]$Root) {
     $first = $null
     try { $first = Get-ChildItem -LiteralPath $Root -File -ErrorAction Stop | Select-Object -First 1 } catch { }
@@ -214,9 +239,11 @@ function Invoke-Cleanup() {
         try {
             if ($r.Kind -eq 'Drive') {
                 $out = & net.exe use $r.Name /delete 2>&1
+                if ($LASTEXITCODE -ne 0) { [void]$script:CleanupLeft.Add($r.Name) }
                 Say ('CLEANUP ' + $r.Name + ' ' + $(if ($LASTEXITCODE -eq 0) { 'REMOVED' } else { 'FAILED (left in place, not forced): ' + ($out -join ' ') }))
             } elseif ($r.Kind -eq 'Connection') {
                 $code = [int][TechMaster.LanConnectNative]::CloseConnection($r.Name)
+                if (-not ($code -eq 0 -or $code -eq 2250)) { [void]$script:CleanupLeft.Add($r.Name) }
                 Say ('CLEANUP ' + $r.Name + ' ' + $(if ($code -eq 0 -or $code -eq 2250) { 'REMOVED (Win32 ' + $code + ')' } else { 'FAILED (Win32 ' + $code + ', left in place, not forced)' }))
             } elseif ($r.Kind -eq 'TempFile') {
                 Say ('CLEANUP temporary test file removed with its handle (DeleteOnClose)')
@@ -232,6 +259,29 @@ function Assert-CleanBaseline([string]$Server) {
     if (-not $s.Ok) { Stop-Inconclusive ('NetUseEnum failed (error ' + $s.Error + ', IpcUseCount=-2): the state of the connections cannot be read, so no case runs') }
     if ($s.Entries.Count -gt 0) { Stop-Inconclusive ('the target server already has ' + $s.Entries.Count + ' connection(s) in this logon session; they are left untouched and not added to any cleanup list. Disconnect them yourself (not forced) and rerun') }
     return $s
+}
+
+# Credential identity (user name only, never the secret), installed printer drivers, and printer connections to the target.
+function Get-SystemState([string]$Server, $Target) {
+    $st = [pscustomobject]@{ Ok = $true; Error = ''; Saved = ''; Drivers = @(); Printers = @() }
+    try {
+        $st.Saved = [string](Get-DeployShareCredentialUser $Server)
+        $st.Drivers = @(Get-DeployInstalledPrinterDrivers | ForEach-Object { [string]$_ } | Sort-Object)
+        $st.Printers = @(Find-DeploySharedPrinterConnection $Target '' | ForEach-Object { [string]$_.Name } | Sort-Object)
+    } catch { $st.Ok = $false; $st.Error = $_.Exception.GetBaseException().Message }
+    return $st
+}
+function Format-SystemState($St) {
+    if (-not $St.Ok) { return ('unreadable: ' + $St.Error) }
+    return ('saved credential user=' + $(if ($St.Saved) { $St.Saved } else { 'none' }) + '; drivers=' + $St.Drivers.Count + ' [' + ($St.Drivers -join ' | ') + ']; printer connections=' + $St.Printers.Count + ' [' + ($St.Printers -join ' | ') + ']')
+}
+function Assert-StateUnchanged($Before, $After, [string]$Name) {
+    Say ('State after: ' + (Format-SystemState $After))
+    Check ($After.Ok) ($Name + ': system state readable after the case') $After.Error
+    if (-not $After.Ok) { return }
+    Check ($After.Saved -ceq $Before.Saved) ($Name + ': Credential Manager identity unchanged') ('before=' + $Before.Saved + ' after=' + $After.Saved)
+    Check ((($After.Drivers -join '|') -ceq ($Before.Drivers -join '|'))) ($Name + ': driver inventory unchanged') ('before=' + $Before.Drivers.Count + ' after=' + $After.Drivers.Count)
+    Check ((($After.Printers -join '|') -ceq ($Before.Printers -join '|'))) ($Name + ': printer connections unchanged') ('before=' + $Before.Printers.Count + ' after=' + $After.Printers.Count)
 }
 
 function Assert-NoSideEffects([string]$Name) {
@@ -275,11 +325,11 @@ function Invoke-Case() {
         return
     }
 
-    $savedUser = ''; try { $savedUser = [string](Get-DeployShareCredentialUser $server) } catch { }
-    $driversBefore = @(); try { $driversBefore = @(Get-DeployInstalledPrinterDrivers) } catch { }
     $targetObj = ConvertFrom-DeployPrinterShare $path
-    $printersBefore = @(); try { $printersBefore = @(Find-DeploySharedPrinterConnection $targetObj '' | ForEach-Object { [string]$_.Name }) } catch { }
-    Say ('State before: saved credential user=' + $(if ($savedUser) { $savedUser } else { 'none' }) + '; drivers=' + $driversBefore.Count + '; connections to ' + $path + '=' + $printersBefore.Count)
+    $stateBefore = Get-SystemState $server $targetObj
+    Say ('State before: ' + (Format-SystemState $stateBefore))
+    if (-not $stateBefore.Ok) { Stop-Inconclusive ('system state (Credential Manager user / driver inventory / printer connections) is not readable: ' + $stateBefore.Error) }
+    $savedUser = $stateBefore.Saved
 
     try {
         switch ($Case) {
@@ -295,7 +345,7 @@ function Invoke-Case() {
                 $t2 = Get-Date; $u2 = Get-Snapshot $server
                 Say ('QUERY result=' + $info.Status + ' kind=' + $info.Kind + ' code=' + $info.Code + ' start=' + $t1.ToString('o') + ' end=' + $t2.ToString('o'))
                 Say ('UseCount before query: ' + $u1.IpcUseCount + ' | after query: ' + $u2.IpcUseCount)
-                if (-not ($u1.Ok -and $u2.Ok) -or $u1.IpcUseCount -lt 0 -or $u2.IpcUseCount -lt 0) { Stop-Inconclusive 'UseCount could not be isolated (NetUseEnum failed around the query)' }
+                if (-not ($u1.Ok -and $u2.Ok -and $u1.IpcPresent -and $u2.IpcPresent) -or $u1.IpcUseCount -lt 0 -or $u2.IpcUseCount -lt 0) { Stop-Inconclusive ('UseCount could not be isolated: both snapshots must be readable with IPC$ Present (before: ' + (Format-Snapshot $u1) + ' | after: ' + (Format-Snapshot $u2) + ')') }
                 Check ($u2.IpcUseCount -eq $u1.IpcUseCount) 'C1: the remote query alone does not change IPC$ UseCount' ('before=' + $u1.IpcUseCount + ' after=' + $u2.IpcUseCount + ' refcount ' + $u1.IpcRefCount + '->' + $u2.IpcRefCount)
                 Check ($u2.IpcPresent) 'C1: IPC$ still Present after the query' ''
                 # Diagnose (typed password) on Present: reports PRE_EXISTING / VALIDATION_SKIPPED, no logon, no add/close.
@@ -381,33 +431,48 @@ function Invoke-Case() {
                 $dec = Get-DeployPrinterLogonDecision $r
                 Say ('decision: class=' + $dec.CleanupClass + ' save=' + $dec.SaveCredential + ' continue=' + $dec.ContinueSetup)
                 Check ($r.LogonAttempted -and [int]$r.LogonCode -eq 0) 'C5: authentication succeeded on an Absent IPC$' ('code=' + $r.LogonCode)
-                Check ($r.CleanupAttempted -and (@(0, 2250, 2401, 2404) -contains [int]$r.CleanupCode)) 'C5: exactly one non-forced cleanup, code in the 0/2250/2401/2404 semantics' ('code=' + $r.CleanupCode + ' class=' + $dec.CleanupClass)
+                $cc = [int]$r.CleanupCode
+                Check ($r.CleanupAttempted -and (@(0, 2250, 2401, 2404) -contains $cc)) 'C5: exactly one non-forced cleanup, code in the 0/2250/2401/2404 semantics' ('code=' + $cc + ' class=' + $dec.CleanupClass)
                 $after1 = Get-Snapshot $server
-                Check ($after1.Ok -and -not $after1.IpcPresent) 'C5: IPC$ Absent again after the logon test' (Format-Snapshot $after1)
-                # Diagnose with the typed password on Absent: open, query, close once.
-                $script:Calls.Clear()
-                $checks = @(Get-DeploySharePrinterDiagnosis $path $printAccount $pw)
-                $text = ($checks | ForEach-Object { [string]$_.Text }) -join ' || '
-                Check ((Count-Calls 'open:') -eq 1 -and (Count-Calls 'close:') -eq 1) 'C5: Diagnose opened and closed the session once each' ('calls=' + ($script:Calls -join ','))
-                $after2 = Get-Snapshot $server
-                Check ($after2.Ok -and -not $after2.IpcPresent) 'C5: IPC$ Absent again after Diagnose' (Format-Snapshot $after2)
-                Check ($text -match 'thành công') 'C5: Diagnose reports a successful logon' ''
-                if ($savedUser) {
+                if ($cc -eq 0 -or $cc -eq 2250) {
+                    Check ($after1.Ok -and -not $after1.IpcPresent) 'C5: cleanup 0/2250 -> IPC$ Absent again' (Format-Snapshot $after1)
+                    # Diagnose with the typed password on Absent: open, query, close once.
                     $script:Calls.Clear()
-                    $null = @(Get-DeploySharePrinterDiagnosis $path '' $null)
-                    Check ((Count-Calls 'open:') -eq 0 -and (Count-Calls 'close:') -eq 0) 'C5: saved-password Diagnose made no open/close' ('saved user=' + $savedUser)
+                    $checks = @(Get-DeploySharePrinterDiagnosis $path $printAccount $pw)
+                    $text = ($checks | ForEach-Object { [string]$_.Text }) -join ' || '
+                    Check ((Count-Calls 'open:') -eq 1 -and (Count-Calls 'close:') -eq 1) 'C5: Diagnose opened and closed the session once each' ('calls=' + ($script:Calls -join ','))
+                    $after2 = Get-Snapshot $server
+                    Check ($after2.Ok -and -not $after2.IpcPresent) 'C5: IPC$ Absent again after Diagnose' (Format-Snapshot $after2)
+                    Check ($text -match 'thành công') 'C5: Diagnose reports a successful logon' ''
+                    if ($savedUser) {
+                        $script:Calls.Clear()
+                        $null = @(Get-DeploySharePrinterDiagnosis $path '' $null)
+                        Check ((Count-Calls 'open:') -eq 0 -and (Count-Calls 'close:') -eq 0) 'C5: saved-password Diagnose made no open/close' ('saved user=' + $savedUser)
+                    } else {
+                        Say 'NOT RUN C5 saved-password path: no saved credential exists for this server and this harness never writes one'
+                    }
                 } else {
-                    Say 'NOT RUN C5 saved-password path: no saved credential exists for this server and this harness never writes one'
+                    # 2401/2404: Windows did not finish the disconnect because the connection is in use. That is the contract, not a failure.
+                    Check ($after1.Ok -and $after1.IpcPresent) 'C5: cleanup 2401/2404 -> the in-use IPC$ is preserved (Present), not forced' (Format-Snapshot $after1)
+                    Check ($dec.CleanupClass -like 'ATTENTION/*') 'C5: decision class is ATTENTION/*, never recorded as plain success' ('class=' + $dec.CleanupClass)
+                    if ($after1.Ok -and $after1.IpcPresent) {
+                        # The baseline was clean, so this session was left by the app's own test logon in this process; cleanup retries it, non-forced.
+                        [void]$created.Add([pscustomobject]@{ Kind = 'Connection'; Name = $ipcUnc })
+                    }
+                    Say 'NOT RUN C5 Diagnose/saved-path branches: they assume an Absent IPC$, which is not the state after 2401/2404'
                 }
                 Say 'NOT RUN C5 full Apply on Absent: it would write/replace a Credential Manager entry and add a printer on this machine; the Absent authentication contract above is what this case proves'
                 Assert-NoSideEffects 'C5'
             }
         }
+        Assert-StateUnchanged $stateBefore (Get-SystemState $server $targetObj) $Case
     } finally {
         Invoke-Cleanup
         $z = Get-Snapshot $server
         Say ('FINAL ' + (Format-Snapshot $z))
-        Check ($z.Ok -and $z.Entries.Count -eq 0) 'Final: no connection to the target server is left by this test' ''
+        $unexpected = @($z.Entries | Where-Object { ($script:CleanupLeft -notcontains $_.Remote) -and ($script:CleanupLeft -notcontains $_.Local) })
+        if ($z.Ok -and $z.Entries.Count -gt $unexpected.Count) { Say ('NOTE ' + ($z.Entries.Count - $unexpected.Count) + ' connection(s) remain because a non-forced close was refused; they are reported above and left in place') }
+        Check ($z.Ok -and $unexpected.Count -eq 0) 'Final: no unexpected connection to the target server is left by this test' ''
     }
 }
 

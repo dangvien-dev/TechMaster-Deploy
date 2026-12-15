@@ -1,8 +1,9 @@
 ﻿# FOUNDER-TEST-01 profile: B04-F1 (Issue #88, PR #89) Windows field validation of the IPC$ session gate. Data only.
 # Run from an ELEVATED Windows PowerShell 5.1 (the field steps need Administrator):
 #   & <runner checkout>\tools\Founder-Test.ps1 -WorkItem B04-F1 -RepoRoot <clone under test> -AllowMutating
-# Layer of every field step: REAL_MACHINE (or WINDOWS_VM if run on a VM). A step that cannot isolate its measurement or whose
-# baseline is not clean exits 3 (INCONCLUSIVE): the runner records it as FAIL with the exit code, never as PASS.
+# Layer of every field step: REAL_MACHINE (or WINDOWS_VM if run on a VM). A step that cannot isolate its measurement, whose
+# baseline is not clean or whose ownership is ambiguous exits 3 = INCONCLUSIVE. The runner compares one expected exit code, so it
+# lists exit 3 as FAIL; the step log's last line 'RESULT <case>: INCONCLUSIVE (exit 3)' is the classification (never PASS, not a product FAIL).
 # Steps already proven at the exact head by CI (Test-PrinterConnect / Test-LanConnect / Test-PrinterConnectWpf) are not repeated here.
 # Inputs are read from B04F1_SERVER, B04F1_PRINTER_SHARE, B04F1_PRINT_ACCOUNT, B04F1_DATA_SHARE, B04F1_SHARE_ACCOUNT or prompted;
 # passwords are prompted as SecureString per step and are never logged.
@@ -57,7 +58,7 @@
             Kind = 'Manual'; Mode = 'Mutating'; Elevation = 'Admin'; Required = $true; Layer = 'REAL_MACHINE'
             Impact = 'Would require making NetUseEnum fail, which needs the Windows Workstation (LanmanWorkstation) service stopped: that breaks every network connection on the machine.'
             Disposition = 'NOT RUN'; Owner = 'Founder'
-            Reason = 'no safe way to reproduce a real NetUseEnum failure; stopping a core Windows service is not requested. Needs a new Founder risk decision (Unknown remains covered by mock/CI only).'
+            Reason = 'environment limitation: no safe way to reproduce a real NetUseEnum failure (it needs the Workstation service stopped, which drops every network connection). The Unknown branch is proven by mock/CI only until a safe method exists.'
             Reference = 'https://github.com/dangvien-dev/TechMaster-Deploy/pull/89#issuecomment-7701225902 (item 6)'
         }
         @{
