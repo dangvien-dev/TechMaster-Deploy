@@ -47,7 +47,12 @@ $script:Failures = New-Object System.Collections.ArrayList
 $script:Calls = New-Object System.Collections.ArrayList
 $script:Inconclusive = $null
 
-function Say([string]$Text) { [void]$script:Rows.Add($Text); Write-Host $Text }
+# The runner reads this process through a pipe, where Vietnamese text does not survive the console code page: fold it to ASCII.
+function ConvertTo-AsciiText([string]$Text) {
+    $d = $Text.Replace([string][char]0x0111, 'd').Replace([string][char]0x0110, 'D').Normalize([Text.NormalizationForm]::FormD)
+    return (($d -replace '\p{Mn}', '') -replace '[^\x09\x0A\x0D\x20-\x7E]', '?')
+}
+function Say([string]$Text) { $line = ConvertTo-AsciiText $Text; [void]$script:Rows.Add($line); Write-Host $line }
 function Check([bool]$Ok, [string]$Name, [string]$Detail = '') {
     $line = $(if ($Ok) { 'PASS ' } else { 'FAIL ' }) + $Name + $(if ($Detail) { ' | ' + $Detail } else { '' })
     Say $line
@@ -140,7 +145,7 @@ $created = New-Object System.Collections.ArrayList     # resources THIS process 
 $script:LogPath = Join-Path ([IO.Path]::GetTempPath()) ('b04f1-' + $Case + '-' + $stamp + '.jsonl')
 function Read-AppLog() {
     if (-not (Test-Path -LiteralPath $script:LogPath)) { return @() }
-    @(Get-Content -LiteralPath $script:LogPath | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
+    @(Get-Content -LiteralPath $script:LogPath -Encoding UTF8 | Where-Object { $_ } | ForEach-Object { $_ | ConvertFrom-Json })
 }
 function Count-Calls([string]$Prefix) { @($script:Calls | Where-Object { $_ -like ($Prefix + '*') }).Count }
 
@@ -170,16 +175,29 @@ function New-TestConnection([string]$Unc, [string]$User, [Security.SecureString]
     [void]$created.Add([pscustomobject]@{ Kind = 'Connection'; Name = $Unc })
     Say ('SETUP created test connection ' + $Unc + ' as ' + $User)
 }
+# Windows PowerShell 5.1: with ErrorActionPreference=Stop, redirected stderr of a native command throws. Judge by exit code.
+function Invoke-Native([string]$File, [string[]]$ArgumentList) {
+    $ErrorActionPreference = 'Continue'
+    $all = @(& $File @ArgumentList 2>&1)
+    $code = $LASTEXITCODE
+    [pscustomobject]@{
+        Code = $code
+        Out = (@($all | Where-Object { $_ -isnot [Management.Automation.ErrorRecord] } | ForEach-Object { [string]$_ }) -join ' ')
+        Text = (@($all | ForEach-Object { [string]$_ }) -join ' ')
+    }
+}
 function New-TestDrive([string]$Letter, [string]$Unc) {
-    $out = & net.exe use ($Letter + ':') $Unc 2>&1
-    if ($LASTEXITCODE -ne 0) { Stop-Inconclusive ('could not map ' + $Letter + ': to ' + $Unc + ' (' + ($out -join ' ') + ')') }
+    $r = Invoke-Native 'net.exe' @('use', ($Letter + ':'), $Unc, '/persistent:no')
+    if ($r.Code -ne 0) { Stop-Inconclusive ('could not map ' + $Letter + ': to ' + $Unc + ' (' + $r.Text + ')') }
     [void]$created.Add([pscustomobject]@{ Kind = 'Drive'; Name = $Letter + ':' })
     Say ('SETUP created test mapped drive ' + $Letter + ': -> ' + $Unc)
 }
 function Get-FreeLetter() {
     $used = @([IO.DriveInfo]::GetDrives() | ForEach-Object { $_.Name.Substring(0, 1).ToUpperInvariant() })
-    foreach ($l in 'Z', 'Y', 'X', 'W', 'V') { if ($used -notcontains $l) { return $l } }
-    Stop-Inconclusive 'no free drive letter among Z..V'
+    # A remembered mapping (HKCU:\Network) may be invisible to this elevated session: never reuse its letter.
+    $used += @(Get-ChildItem -LiteralPath 'HKCU:\Network' -ErrorAction SilentlyContinue | ForEach-Object { $_.PSChildName.ToUpperInvariant() })
+    foreach ($l in 'V', 'W', 'X', 'Y', 'Z') { if ($used -notcontains $l) { return $l } }
+    Stop-Inconclusive 'no free drive letter among V..Z'
 }
 
 $script:OpenFile = $null
@@ -213,8 +231,8 @@ function Invoke-Cleanup() {
         $r = $created[$i]
         try {
             if ($r.Kind -eq 'Drive') {
-                $out = & net.exe use $r.Name /delete 2>&1
-                Say ('CLEANUP ' + $r.Name + ' ' + $(if ($LASTEXITCODE -eq 0) { 'REMOVED' } else { 'FAILED (left in place, not forced): ' + ($out -join ' ') }))
+                $n = Invoke-Native 'net.exe' @('use', $r.Name, '/delete')
+                Say ('CLEANUP ' + $r.Name + ' ' + $(if ($n.Code -eq 0) { 'REMOVED' } else { 'FAILED (left in place, not forced): ' + $n.Text }))
             } elseif ($r.Kind -eq 'Connection') {
                 $code = [int][TechMaster.LanConnectNative]::CloseConnection($r.Name)
                 Say ('CLEANUP ' + $r.Name + ' ' + $(if ($code -eq 0 -or $code -eq 2250) { 'REMOVED (Win32 ' + $code + ')' } else { 'FAILED (Win32 ' + $code + ', left in place, not forced)' }))
@@ -244,6 +262,17 @@ function Assert-NoSideEffects([string]$Name) {
     }
 }
 
+# Names only, never a secret. 'unreadable' is kept apart from 'none' so it can never compare as unchanged.
+function Get-MachineState([string]$Server, $Target) {
+    $cred = 'unreadable'; try { $u = [string](Get-DeployShareCredentialUser $Server); $cred = $(if ($u) { $u } else { 'none' }) } catch { }
+    $drivers = 'unreadable'; try { $drivers = @(Get-DeployInstalledPrinterDrivers | Sort-Object) -join ';' } catch { }
+    $printers = 'unreadable'; try { $printers = @(Find-DeploySharedPrinterConnection $Target '' | ForEach-Object { [string]$_.Name } | Sort-Object) -join ';' } catch { }
+    [pscustomobject]@{ Credential = $cred; Drivers = $drivers; Printers = $printers }
+}
+function Format-MachineState($M) {
+    return ('saved credential user=' + $M.Credential + ' | drivers=[' + $M.Drivers + '] | printer connections=[' + $M.Printers + ']')
+}
+
 # ---------------------------------------------------------------- cases
 function Invoke-Case() {
     $server = Get-Input 'B04F1_SERVER' 'Target server' 'KY-THUAT'
@@ -255,8 +284,8 @@ function Invoke-Case() {
 
     # identity / environment
     Say ('B04F1 ' + $Case + ' ' + $stamp + ' | ' + $env:COMPUTERNAME + ' | PS ' + $PSVersionTable.PSVersion + ' | server ' + $server)
-    $head = (& git -C $repo rev-parse HEAD 2>&1) -join ''
-    $dirty = ((& git -C $repo status --porcelain 2>&1) -join '').Length -gt 0
+    $head = (Invoke-Native 'git' @('-C', $repo, 'rev-parse', 'HEAD')).Out
+    $dirty = (Invoke-Native 'git' @('-C', $repo, 'status', '--porcelain')).Out.Length -gt 0
     Say ('Repo HEAD ' + $head + ' | working tree ' + $(if ($dirty) { 'dirty' } else { 'clean' }))
     $admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     Say ('Elevated: ' + $admin + ' | OS ' + [Environment]::OSVersion.Version)
@@ -275,11 +304,10 @@ function Invoke-Case() {
         return
     }
 
-    $savedUser = ''; try { $savedUser = [string](Get-DeployShareCredentialUser $server) } catch { }
-    $driversBefore = @(); try { $driversBefore = @(Get-DeployInstalledPrinterDrivers) } catch { }
     $targetObj = ConvertFrom-DeployPrinterShare $path
-    $printersBefore = @(); try { $printersBefore = @(Find-DeploySharedPrinterConnection $targetObj '' | ForEach-Object { [string]$_.Name }) } catch { }
-    Say ('State before: saved credential user=' + $(if ($savedUser) { $savedUser } else { 'none' }) + '; drivers=' + $driversBefore.Count + '; connections to ' + $path + '=' + $printersBefore.Count)
+    $before = Get-MachineState $server $targetObj
+    Say ('State before: ' + (Format-MachineState $before))
+    $savedUser = $(if (@('none', 'unreadable') -contains $before.Credential) { '' } else { $before.Credential })
 
     try {
         switch ($Case) {
@@ -304,6 +332,7 @@ function Invoke-Case() {
                 $checks = @(Get-DeploySharePrinterDiagnosis $path $account $typed)
                 $d1 = Get-Snapshot $server
                 $text = ($checks | ForEach-Object { [string]$_.Text }) -join ' || '
+                Say ('DIAGNOSE message: ' + $text)
                 Check ($text -match 'PRE_EXISTING / VALIDATION_SKIPPED') 'C1: Diagnose reports PRE_EXISTING / VALIDATION_SKIPPED' ''
                 Check ((Count-Calls 'open:') -eq 0 -and (Count-Calls 'close:') -eq 0 -and (Count-Calls 'logon:') -eq 0) 'C1: Diagnose made no open/close/logon call' ('calls=' + ($script:Calls -join ','))
                 Check ($d1.IpcPresent -and $d1.IpcUseCount -eq $d0.IpcUseCount) 'C1: Diagnose left IPC$ and UseCount unchanged' ('before=' + $d0.IpcUseCount + ' after=' + $d1.IpcUseCount)
@@ -325,9 +354,19 @@ function Invoke-Case() {
                 Check ((Test-Path -LiteralPath ($letter + ':\')) -and (Test-OpenFileUsable)) 'C3 setup: drive reachable and handle usable' ''
                 if (-not ($a0.Ok -and $a0.IpcPresent)) { return }
                 $typed = Read-Secret 'Typed password for the Diagnose/Apply attempts (must NOT be tested or saved)'
-                $null = @(Get-DeploySharePrinterDiagnosis $path $account $typed)
+                # Amendment C: the query alone again, now with the mapped drive and the open handle present.
+                $q0 = Get-Snapshot $server
+                $info = Get-DeployRemotePrinterInfo $server $printerShare
+                $q1 = Get-Snapshot $server
+                Say ('QUERY result=' + $info.Status + ' code=' + $info.Code + ' at=' + (Get-Date).ToString('o') + ' | UseCount before=' + $q0.IpcUseCount + ' after=' + $q1.IpcUseCount)
+                if (-not ($q0.Ok -and $q1.Ok)) { Stop-Inconclusive 'UseCount could not be isolated (NetUseEnum failed around the query)' }
+                Check ($q1.IpcPresent -and $q1.IpcUseCount -eq $q0.IpcUseCount) 'C3: the remote query alone does not change IPC$ UseCount' ''
+                Check ((Test-Path -LiteralPath ($letter + ':\')) -and (Test-OpenFileUsable)) 'C3: drive and handle usable after the query' ''
+                $checks = @(Get-DeploySharePrinterDiagnosis $path $account $typed)
+                Say ('DIAGNOSE message: ' + (($checks | ForEach-Object { [string]$_.Text }) -join ' || '))
                 $thrown = ''
                 try { [void](Connect-DeploySharedPrinter $path $account $typed '' '' $false $false $script:LogPath) } catch { $thrown = $_.Exception.GetBaseException().Message }
+                Say ('APPLY message: ' + $thrown)
                 $a1 = Get-Snapshot $server
                 Say ('After: ' + (Format-Snapshot $a1))
                 Check ($thrown -match 'PRE_EXISTING / VALIDATION_SKIPPED') 'C3: Apply stopped with PRE_EXISTING / VALIDATION_SKIPPED' ''
@@ -354,6 +393,7 @@ function Invoke-Case() {
                 $ppw = Read-Secret ('Password of ' + $printAccount + ' (typed for the Apply attempt)')
                 $thrown = ''
                 try { [void](Connect-DeploySharedPrinter $path $printAccount $ppw '' '' $false $false $script:LogPath) } catch { $thrown = $_.Exception.GetBaseException().Message }
+                Say ('APPLY message: ' + $thrown)
                 $c1 = Get-Snapshot $server
                 Say ('After: ' + (Format-Snapshot $c1))
                 $logon = @((Read-AppLog) | Where-Object { [string]$_.Event -eq 'logon-test' }) | Select-Object -First 1
@@ -388,13 +428,15 @@ function Invoke-Case() {
                 $script:Calls.Clear()
                 $checks = @(Get-DeploySharePrinterDiagnosis $path $printAccount $pw)
                 $text = ($checks | ForEach-Object { [string]$_.Text }) -join ' || '
+                Say ('DIAGNOSE message: ' + $text)
                 Check ((Count-Calls 'open:') -eq 1 -and (Count-Calls 'close:') -eq 1) 'C5: Diagnose opened and closed the session once each' ('calls=' + ($script:Calls -join ','))
                 $after2 = Get-Snapshot $server
                 Check ($after2.Ok -and -not $after2.IpcPresent) 'C5: IPC$ Absent again after Diagnose' (Format-Snapshot $after2)
                 Check ($text -match 'thành công') 'C5: Diagnose reports a successful logon' ''
                 if ($savedUser) {
                     $script:Calls.Clear()
-                    $null = @(Get-DeploySharePrinterDiagnosis $path '' $null)
+                    $saved = @(Get-DeploySharePrinterDiagnosis $path '' $null)
+                    Say ('DIAGNOSE saved message: ' + (($saved | ForEach-Object { [string]$_.Text }) -join ' || '))
                     Check ((Count-Calls 'open:') -eq 0 -and (Count-Calls 'close:') -eq 0) 'C5: saved-password Diagnose made no open/close' ('saved user=' + $savedUser)
                 } else {
                     Say 'NOT RUN C5 saved-password path: no saved credential exists for this server and this harness never writes one'
@@ -408,6 +450,14 @@ function Invoke-Case() {
         $z = Get-Snapshot $server
         Say ('FINAL ' + (Format-Snapshot $z))
         Check ($z.Ok -and $z.Entries.Count -eq 0) 'Final: no connection to the target server is left by this test' ''
+        $after = Get-MachineState $server $targetObj
+        Say ('State after: ' + (Format-MachineState $after))
+        foreach ($k in 'Credential', 'Drivers', 'Printers') {
+            if ($before.$k -ceq 'unreadable' -or $after.$k -ceq 'unreadable') {
+                Say ('INCONCLUSIVE Final: ' + $k + ' state could not be read')
+                if ($script:Failures.Count -eq 0) { $script:Inconclusive = $k + ' state unreadable' }
+            } else { Check ($before.$k -ceq $after.$k) ('Final: ' + $k + ' state unchanged') '' }
+        }
     }
 }
 
@@ -425,6 +475,7 @@ function Invoke-PresentApply([string]$Server, [string]$PrintAccount, [string]$Ip
             $arg = $(if ($mode -eq 'typed') { $typed } else { $null })
             $acct = $(if ($mode -eq 'typed') { $PrintAccount } else { '' })
             try { [void](Connect-DeploySharedPrinter $Path $acct $arg '' '' $false $false $script:LogPath) } catch { $thrown = $_.Exception.GetBaseException().Message }
+            Say ('APPLY message: ' + $thrown)
             $s = Get-Snapshot $Server
             Check ($thrown -match 'PRE_EXISTING / VALIDATION_SKIPPED') ($Name + ' round ' + $i + ' ' + $mode + ': Apply stopped before credential write, driver and Add-Printer') ''
             Check ($s.IpcPresent -and $s.IpcUseCount -eq $s0.IpcUseCount) ($Name + ' round ' + $i + ' ' + $mode + ': IPC$ still Present, UseCount unchanged') ('before=' + $s0.IpcUseCount + ' now=' + $s.IpcUseCount + ' refcount ' + $s0.IpcRefCount + '->' + $s.IpcRefCount)
@@ -443,6 +494,8 @@ try {
 } catch {
     if ($script:Inconclusive) { $exit = 3 } else { Say ('ERROR ' + $_.Exception.Message); $exit = 1 }
 } finally {
+    # Account, server and path names only; the app never logs a password.
+    try { if (Test-Path -LiteralPath $script:LogPath) { Get-Content -LiteralPath $script:LogPath -Encoding UTF8 | ForEach-Object { Say ('APPLOG ' + $_) } } } catch { Say ('APPLOG unreadable: ' + $_.Exception.Message) }
     $verdict = switch ($exit) { 0 { 'PASS' } 3 { 'INCONCLUSIVE' } default { 'FAIL' } }
     Say ''
     Say ('RESULT ' + $Case + ': ' + $verdict + ' (exit ' + $exit + ') | failures: ' + $(if ($script:Failures.Count) { $script:Failures -join '; ' } else { 'none' }))
