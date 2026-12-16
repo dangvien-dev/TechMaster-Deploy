@@ -21,7 +21,7 @@
 ## NEXT
 
 1. Architect: R2 (last round) on the exact head of PR #89.
-2. Narrow remediation (Founder, after Architect R2/2 NOT PASSED): R2-01/02/03 and F5/F6/exit-3 classification fixed in `tools/B04-F1-Field.ps1` + profile, self-test `tools/Test-B04-F1-Field.ps1`; no R3. F5 full Apply on Absent DEFERRED, F6 Unknown NOT RUN. Founder final static check, then real-machine run; not yet requested.
+2. Narrow remediation (Founder, after Architect R2/2 NOT PASSED): R2-01/02/03 and F5/F6/exit-3 classification fixed in `tools/B04-F1-Field.ps1` + profile, self-test `tools/Test-B04-F1-Field.ps1`; no R3. F5 full Apply on Absent DEFERRED, F6 Unknown NOT RUN. Founder-run field at `7f49979` (REAL_MACHINE, server = same host `DANGVIEN`): F0/F1/F2/F4/F5-ABSENT-AUTH-CLEANUP/F7 PASS via runner; F3 INCONCLUSIVE first (share permission), re-run of C3 alone PASS (transcript, no runner manifest). Still not claimed: F5 full Apply (DEFERRED), F6 Unknown (NOT RUN). Awaiting Architect/Founder review of this evidence.
 3. Founder: run the block; Lead inspects the package and records classification; Architect issues the final disposition. Merge needs separate Founder approval.
 4. Lead: in the next work-item PR, record post-merge state of PR #89 (merge SHA) here; no reconciliation PR.
 
