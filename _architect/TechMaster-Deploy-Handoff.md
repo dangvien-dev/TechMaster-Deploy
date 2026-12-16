@@ -1,4 +1,4 @@
-﻿# TechMaster Deploy — Current Handoff
+# TechMaster Deploy — Current Handoff
 
 **Updated:** 15/12/2026 — Cập nhật tại `0126ada`; trạng thái PR đọc trực tiếp từ GitHub nếu mới hơn.  
 **Authority:** Root [CLAUDE.md](../CLAUDE.md) is the sole operating rulebook. This file records current state and NEXT only.
@@ -21,7 +21,7 @@
 ## NEXT
 
 1. Architect: R2 (last round) on the exact head of PR #89.
-2. Architect: static review of `tools/B04-F1-Field.ps1` and `tools/profiles/B04-F1.psd1` (Founder-approved allowlist additions 15/12) before the Founder runs them; F6 Unknown is NOT RUN (no safe real trigger).
+2. Narrow remediation (Founder, after Architect R2/2 NOT PASSED): R2-01/02/03 and F5/F6/exit-3 classification fixed in `tools/B04-F1-Field.ps1` + profile, self-test `tools/Test-B04-F1-Field.ps1`; no R3. F5 full Apply on Absent DEFERRED, F6 Unknown NOT RUN. Founder final static check, then real-machine run; not yet requested.
 3. Founder: run the block; Lead inspects the package and records classification; Architect issues the final disposition. Merge needs separate Founder approval.
 4. Lead: in the next work-item PR, record post-merge state of PR #89 (merge SHA) here; no reconciliation PR.
 

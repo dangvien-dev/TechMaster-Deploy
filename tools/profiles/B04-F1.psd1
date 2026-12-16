@@ -48,17 +48,25 @@
             Impact = 'Creates a test-only connection to a data share with the second account, a mapped drive and an open handle, runs one Apply with the printer account, removes only what it created (non-forced).'
         }
         @{
-            Id = 'F5-ABSENT'; Title = 'Absent: typed-credential authentication, one non-forced cleanup, existing 0/2250/2401/2404 semantics (Founder item 5)'
+            Id = 'F5-ABSENT-AUTH-CLEANUP'; Title = 'Absent: typed-credential authentication and ONE non-forced cleanup, 0/2250/2401/2404 semantics; 2401/2404 are terminal (Founder item 5, partial: full Apply is F5-FULL-APPLY-ABSENT, DEFERRED)'
             Kind = 'Script'; Mode = 'Mutating'; Elevation = 'Admin'; Required = $true; Layer = 'REAL_MACHINE'
             Script = 'tools/B04-F1-Field.ps1'; Arguments = @('-Case', 'C5'); Interactive = $true
             Impact = 'Opens and closes a test IPC$ session twice with the printer account (logon test, then Diagnose). No Credential Manager write, no driver, no printer.'
+        }
+        @{
+            Id = 'F5-FULL-APPLY-ABSENT'; Title = 'Absent: full Apply on a real machine (credential write, driver, Add-Printer) - NOT RUN / DEFERRED for this phase'
+            Kind = 'Manual'; Mode = 'Mutating'; Elevation = 'Admin'; Required = $true; Layer = 'REAL_MACHINE'
+            Impact = 'Would write or replace a Credential Manager entry and add a printer connection on the machine; the harness refuses those calls by design.'
+            Disposition = 'DEFERRED'; Owner = 'Founder'
+            Reason = 'not part of this field-test phase; full Absent validation is NOT claimed complete. F5-ABSENT-AUTH-CLEANUP proves only the Absent authentication and cleanup contract.'
+            Reference = 'https://github.com/dangvien-dev/TechMaster-Deploy/pull/89#issuecomment-7701225902 (item 5)'
         }
         @{
             Id = 'F6-UNKNOWN'; Title = 'Unknown: pre-check failure forces no add/open/close/query/credential write/driver/Add-Printer; ownership code captured (Founder item 6)'
             Kind = 'Manual'; Mode = 'Mutating'; Elevation = 'Admin'; Required = $true; Layer = 'REAL_MACHINE'
             Impact = 'Would require making NetUseEnum fail, which needs the Windows Workstation (LanmanWorkstation) service stopped: that breaks every network connection on the machine.'
             Disposition = 'NOT RUN'; Owner = 'Founder'
-            Reason = 'environment limitation: no safe way to reproduce a real NetUseEnum failure (it needs the Workstation service stopped, which drops every network connection). The Unknown branch is proven by mock/CI only until a safe method exists.'
+            Reason = 'NOT RUN, environment limitation: no safe way to reproduce a real NetUseEnum failure; the LanmanWorkstation (Workstation) service is NOT stopped. The Unknown branch is proven by mock/CI only until a safe method exists.'
             Reference = 'https://github.com/dangvien-dev/TechMaster-Deploy/pull/89#issuecomment-7701225902 (item 6)'
         }
         @{

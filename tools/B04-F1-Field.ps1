@@ -41,8 +41,10 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)][ValidateSet('Preflight', 'C1', 'C2', 'C3', 'C4', 'C5', 'C7')][string]$Case
+    [ValidateSet('Preflight', 'C1', 'C2', 'C3', 'C4', 'C5', 'C7')][string]$Case,
+    [switch]$LoadOnly   # self-test only (tools/Test-B04-F1-Field.ps1): define the functions, run nothing
 )
+if (-not $LoadOnly -and -not $Case) { throw 'Specify -Case Preflight|C1|C2|C3|C4|C5|C7.' }
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -51,6 +53,10 @@ $script:Rows = New-Object System.Collections.ArrayList
 $script:Failures = New-Object System.Collections.ArrayList
 $script:Calls = New-Object System.Collections.ArrayList
 $script:Inconclusive = $null
+$script:InconclusiveReasons = New-Object System.Collections.ArrayList
+$script:NotRun = New-Object System.Collections.ArrayList
+$script:NativeCloseCalls = 0
+$script:TerminalCleanup = $false
 
 # The runner reads this process through a pipe, where Vietnamese text does not survive the console code page: fold it to ASCII.
 function ConvertTo-AsciiText([string]$Text) {
@@ -63,10 +69,66 @@ function Check([bool]$Ok, [string]$Name, [string]$Detail = '') {
     Say $line
     if (-not $Ok) { [void]$script:Failures.Add($Name) }
 }
-function Stop-Inconclusive([string]$Reason) {
-    $script:Inconclusive = $Reason
+# INCONCLUSIVE is recorded in one place so the exit code and the RESULT line can never disagree (exit 3 <=> a recorded reason and no FAIL).
+function Add-Inconclusive([string]$Reason) {
+    if (-not $script:Inconclusive) { $script:Inconclusive = $Reason }
+    [void]$script:InconclusiveReasons.Add($Reason)
     Say ('INCONCLUSIVE ' + $Reason)
+}
+function Stop-Inconclusive([string]$Reason) {
+    Add-Inconclusive $Reason
     throw 'INCONCLUSIVE'
+}
+function Add-NotRun([string]$Text) {
+    [void]$script:NotRun.Add($Text)
+    Say ('NOT RUN ' + $Text)
+}
+# A FAIL is a real defect and is never hidden behind INCONCLUSIVE; with no FAIL, any INCONCLUSIVE reason gives exit 3.
+function Get-ResultClass([int]$FailureCount, [int]$InconclusiveCount, [bool]$Errored = $false) {
+    if ($Errored -or $FailureCount -gt 0) { return [pscustomobject]@{ Verdict = 'FAIL'; Exit = 1 } }
+    if ($InconclusiveCount -gt 0) { return [pscustomobject]@{ Verdict = 'INCONCLUSIVE'; Exit = 3 } }
+    return [pscustomobject]@{ Verdict = 'PASS'; Exit = 0 }
+}
+function Format-ResultLine([string]$CaseName, $Class, $Failures, $Reasons, $NotRun) {
+    $line = 'RESULT ' + $CaseName + ': ' + $Class.Verdict + ' (exit ' + $Class.Exit + ') | failures: ' + $(if (@($Failures).Count) { @($Failures) -join '; ' } else { 'none' })
+    if (@($Reasons).Count) { $line += ' | inconclusive: ' + (@($Reasons) -join '; ') }
+    if (@($NotRun).Count) { $line += ' | NOT RUN: ' + (@($NotRun) -join '; ') }
+    return $line
+}
+
+# ---- snapshot judgement (R2-02, R2-03): Unreadable is never Absent and never Present
+function Get-IpcState($S) {
+    if (-not $S -or -not $S.Ok) { return 'Unreadable' }
+    if ($S.IpcPresent) { if ([int]$S.IpcUseCount -ge 0) { return 'Present' } else { return 'Unreadable' } }
+    return 'Absent'
+}
+function Describe-IpcRead($S) {
+    if (-not $S) { return 'no snapshot' }
+    if (-not $S.Ok) { return ('NetUseEnum error ' + $S.Error + ', IpcUseCount=-2') }
+    return ('IpcPresent=' + $S.IpcPresent + ' IpcUseCount=' + $S.IpcUseCount)
+}
+# IPC$ must be explicitly Absent: Absent PASS, Present FAIL, unreadable INCONCLUSIVE (stops the case) with the NetUseEnum status.
+function Assert-IpcAbsent($S, [string]$Name) {
+    $st = Get-IpcState $S
+    if ($st -eq 'Unreadable') { Stop-Inconclusive ($Name + ': IPC$ state is unreadable (' + (Describe-IpcRead $S) + '); never recorded as Absent') }
+    Check ($st -eq 'Absent') $Name ('state=' + $st)
+    return ($st -eq 'Absent')
+}
+# Isolation pair (before/after): both snapshots must be readable with IPC$ Present and a valid UseCount. Returns $true when the
+# UseCount comparison may be made. Not Present before, or unreadable either side, is INCONCLUSIVE; Present before and explicitly
+# Absent after is a FAIL (the session is gone), never a PASS.
+function Assert-PresentPair($Before, $After, [string]$Name) {
+    $b = Get-IpcState $Before; $a = Get-IpcState $After
+    if ($b -ne 'Present') { Stop-Inconclusive ($Name + ': the snapshot before is not a valid Present IPC$ (' + (Describe-IpcRead $Before) + ')') }
+    if ($a -eq 'Unreadable') { Stop-Inconclusive ($Name + ': the snapshot after is unreadable (' + (Describe-IpcRead $After) + ')') }
+    if ($a -eq 'Absent') { Check $false ($Name + ': IPC$ is still Present after the operation') ('after=' + (Describe-IpcRead $After)); return $false }
+    return $true
+}
+# R2-01: 2401/2404 are terminal for the app's own test cleanup. It was already attempted once; nothing may close that connection again.
+function Get-CleanupOutcome($LogonResult) {
+    $code = [int]$LogonResult.CleanupCode
+    $terminal = [bool]$LogonResult.CleanupAttempted -and ($code -eq 2401 -or $code -eq 2404)
+    [pscustomobject]@{ Code = $code; Terminal = $terminal; Done = ([bool]$LogonResult.CleanupAttempted -and ($code -eq 0 -or $code -eq 2250)); AppCleanupCalls = $(if ($LogonResult.CleanupAttempted) { 1 } else { 0 }) }
 }
 
 # ---------------------------------------------------------------- inputs
@@ -249,6 +311,21 @@ function Test-OpenFileUsable() {
     try { [void]$script:OpenFile.Seek(0, [IO.SeekOrigin]::Begin); [void]$script:OpenFile.ReadByte(); return $true } catch { return $false }
 }
 
+# R2-01: 2401/2404 are terminal. The app's own non-forced cleanup already ran once; the connection is left in place and reported, and it
+# is deliberately NOT registered in $created, so Invoke-Cleanup (and anything else) never issues a second close/disconnect for it.
+function Complete-TerminalCleanup($Outcome, $Decision, $After, [string]$IpcUnc) {
+    $script:TerminalCleanup = $true
+    Say ('C5 terminal outcome: cleanup code ' + $Outcome.Code + '; cleanup calls so far = ' + $Outcome.AppCleanupCalls + '; no further close/disconnect will be issued for ' + $IpcUnc)
+    if ((Get-IpcState $After) -eq 'Unreadable') { Stop-Inconclusive ('C5: IPC$ state after 2401/2404 is unreadable (' + (Describe-IpcRead $After) + ')') }
+    Check ((Get-IpcState $After) -eq 'Present') 'C5: cleanup 2401/2404 -> the in-use IPC$ is preserved (Present), not forced' (Format-Snapshot $After)
+    Check ($Decision.CleanupClass -like 'ATTENTION/*') 'C5: decision class is ATTENTION/*, never recorded as plain success' ('class=' + $Decision.CleanupClass)
+    [void]$script:CleanupLeft.Add($IpcUnc)
+    Add-NotRun 'C5 Diagnose/saved-path branches (they assume an Absent IPC$, not the state after 2401/2404)'
+}
+function Close-TestConnection([string]$Unc) {
+    $script:NativeCloseCalls++
+    return [int][TechMaster.LanConnectNative]::CloseConnection($Unc)
+}
 # Cleanup only what this process created, newest first, never forced.
 function Invoke-Cleanup() {
     if ($script:OpenFile) { try { $script:OpenFile.Dispose() } catch { }; $script:OpenFile = $null }
@@ -260,7 +337,7 @@ function Invoke-Cleanup() {
                 if ($n.Code -ne 0) { [void]$script:CleanupLeft.Add($r.Name) }
                 Say ('CLEANUP ' + $r.Name + ' ' + $(if ($n.Code -eq 0) { 'REMOVED' } else { 'FAILED (left in place, not forced): ' + $n.Text }))
             } elseif ($r.Kind -eq 'Connection') {
-                $code = [int][TechMaster.LanConnectNative]::CloseConnection($r.Name)
+                $code = Close-TestConnection $r.Name
                 if (-not ($code -eq 0 -or $code -eq 2250)) { [void]$script:CleanupLeft.Add($r.Name) }
                 Say ('CLEANUP ' + $r.Name + ' ' + $(if ($code -eq 0 -or $code -eq 2250) { 'REMOVED (Win32 ' + $code + ')' } else { 'FAILED (Win32 ' + $code + ', left in place, not forced)' }))
             } elseif ($r.Kind -eq 'TempFile') {
@@ -295,7 +372,7 @@ function Format-SystemState($St) {
 }
 function Assert-StateUnchanged($Before, $After, [string]$Name) {
     Say ('State after: ' + (Format-SystemState $After))
-    if (-not $After.Ok) { Say ('INCONCLUSIVE ' + $Name + ': system state not readable after the case: ' + $After.Error); if ($script:Failures.Count -eq 0) { $script:Inconclusive = 'system state unreadable after the case' }; return }
+    if (-not $After.Ok) { Add-Inconclusive ($Name + ': system state not readable after the case: ' + $After.Error); return }
     Check ($After.Saved -ceq $Before.Saved) ($Name + ': Credential Manager identity unchanged') ('before=' + $Before.Saved + ' after=' + $After.Saved)
     Check ((($After.Drivers -join '|') -ceq ($Before.Drivers -join '|'))) ($Name + ': driver inventory unchanged') ('before=' + $Before.Drivers.Count + ' after=' + $After.Drivers.Count)
     Check ((($After.Printers -join '|') -ceq ($Before.Printers -join '|'))) ($Name + ': printer connections unchanged') ('before=' + $Before.Printers.Count + ' after=' + $After.Printers.Count)
@@ -389,17 +466,17 @@ function Invoke-Case() {
                 Open-TestFile ($letter + ':\')
                 $a0 = Get-Snapshot $server
                 Say ('Before: ' + (Format-Snapshot $a0))
-                Check ($a0.Ok -and $a0.IpcPresent) 'C3 setup: IPC$ Present with mapped drive and open file' ''
+                if ((Get-IpcState $a0) -ne 'Present') { Stop-Inconclusive ('C3 setup: IPC$ is not a valid Present with mapped drive and open file (' + (Describe-IpcRead $a0) + ')') }
                 Check ((Test-Path -LiteralPath ($letter + ':\')) -and (Test-OpenFileUsable)) 'C3 setup: drive reachable and handle usable' ''
-                if (-not ($a0.Ok -and $a0.IpcPresent)) { return }
                 $typed = Read-Secret 'Typed password for the Diagnose/Apply attempts (must NOT be tested or saved)'
                 # Amendment C: the query alone again, now with the mapped drive and the open handle present.
                 $q0 = Get-Snapshot $server
                 $info = Get-DeployRemotePrinterInfo $server $printerShare
                 $q1 = Get-Snapshot $server
                 Say ('QUERY result=' + $info.Status + ' code=' + $info.Code + ' at=' + (Get-Date).ToString('o') + ' | UseCount before=' + $q0.IpcUseCount + ' after=' + $q1.IpcUseCount)
-                if (-not ($q0.Ok -and $q1.Ok)) { Stop-Inconclusive 'UseCount could not be isolated (NetUseEnum failed around the query)' }
-                Check ($q1.IpcPresent -and $q1.IpcUseCount -eq $q0.IpcUseCount) 'C3: the remote query alone does not change IPC$ UseCount' ''
+                if (Assert-PresentPair $q0 $q1 'C3 query') {
+                    Check ($q1.IpcUseCount -eq $q0.IpcUseCount) 'C3: the remote query alone does not change IPC$ UseCount' ('before=' + $q0.IpcUseCount + ' after=' + $q1.IpcUseCount)
+                }
                 Check ((Test-Path -LiteralPath ($letter + ':\')) -and (Test-OpenFileUsable)) 'C3: drive and handle usable after the query' ''
                 $checks = @(Get-DeploySharePrinterDiagnosis $path $account $typed)
                 Say ('DIAGNOSE message: ' + (($checks | ForEach-Object { [string]$_.Text }) -join ' || '))
@@ -409,7 +486,9 @@ function Invoke-Case() {
                 $a1 = Get-Snapshot $server
                 Say ('After: ' + (Format-Snapshot $a1))
                 Check ($thrown -match 'PRE_EXISTING / VALIDATION_SKIPPED') 'C3: Apply stopped with PRE_EXISTING / VALIDATION_SKIPPED' ''
-                Check ($a1.IpcPresent -and $a1.IpcUseCount -eq $a0.IpcUseCount) 'C3: IPC$ UseCount unchanged' ('before=' + $a0.IpcUseCount + ' after=' + $a1.IpcUseCount)
+                if (Assert-PresentPair $a0 $a1 'C3 Apply') {
+                    Check ($a1.IpcUseCount -eq $a0.IpcUseCount) 'C3: IPC$ UseCount unchanged' ('before=' + $a0.IpcUseCount + ' after=' + $a1.IpcUseCount)
+                }
                 Check ((Test-Path -LiteralPath ($letter + ':\')) -and (Test-OpenFileUsable)) 'C3: mapped drive and open handle still usable' ''
                 Check ((Count-Calls 'open:') -eq 0 -and (Count-Calls 'close:') -eq 0) 'C3: no app open/close' ('calls=' + ($script:Calls -join ','))
                 Check (-not ($script:Calls -like 'logon:*attempted=True*')) 'C3: no logon attempted' ''
@@ -427,8 +506,7 @@ function Invoke-Case() {
                 Open-TestFile ($letter + ':\')
                 $c0 = Get-Snapshot $server
                 Say ('Before: ' + (Format-Snapshot $c0))
-                Check ($c0.Ok -and -not $c0.IpcPresent) 'C4 setup: IPC$ Absent while another share is connected' ''
-                if (-not ($c0.Ok -and -not $c0.IpcPresent)) { return }
+                if (-not (Assert-IpcAbsent $c0 'C4 setup: IPC$ Absent while another share is connected')) { return }
                 $ppw = Read-Secret ('Password of ' + $printAccount + ' (typed for the Apply attempt)')
                 $thrown = ''
                 try { [void](Connect-DeploySharedPrinter $path $printAccount $ppw '' '' $false $false $script:LogPath) } catch { $thrown = $_.Exception.GetBaseException().Message }
@@ -445,26 +523,26 @@ function Invoke-Case() {
                 $dataBefore = @($c0.Entries | Where-Object { $_.Remote -ieq $dataUnc } | Select-Object -First 1)
                 $dataAfter = @($c1.Entries | Where-Object { $_.Remote -ieq $dataUnc } | Select-Object -First 1)
                 Check ($dataAfter.Count -eq 1 -and $dataAfter[0].User -ieq $dataBefore[0].User) 'C4: the other-share connection and its account are unchanged' ('before user=' + $dataBefore[0].User + ' after user=' + $(if ($dataAfter.Count) { $dataAfter[0].User } else { 'gone' }))
-                Check (-not $c1.IpcPresent) 'C4: no IPC$ left behind' ''
+                [void](Assert-IpcAbsent $c1 'C4: no IPC$ left behind')
                 Check ((Count-Calls 'close:') -eq 0) 'C4: the app closed no session' ''
                 Assert-NoSideEffects 'C4'
             }
             'C5' {
                 $pw = Read-Secret ('Password of ' + $printAccount + ' (typed credential, Absent path)')
                 $b = Get-Snapshot $server
-                Check ($b.Ok -and -not $b.IpcPresent) 'C5 setup: IPC$ Absent' (Format-Snapshot $b)
-                if (-not ($b.Ok -and -not $b.IpcPresent)) { return }
+                if (-not (Assert-IpcAbsent $b 'C5 setup: IPC$ Absent')) { return }
                 # Authentication + cleanup contract (no Credential Manager write is reachable from here).
                 $r = Test-DeployServerLogon $server $printAccount $pw
                 Say ('logon: attempted=' + $r.LogonAttempted + ' code=' + $r.LogonCode + ' cleanupAttempted=' + $r.CleanupAttempted + ' cleanupCode=' + $r.CleanupCode + ' preExisting=' + $r.PreExisting + ' ownership=' + $r.OwnershipCode)
                 $dec = Get-DeployPrinterLogonDecision $r
                 Say ('decision: class=' + $dec.CleanupClass + ' save=' + $dec.SaveCredential + ' continue=' + $dec.ContinueSetup)
                 Check ($r.LogonAttempted -and [int]$r.LogonCode -eq 0) 'C5: authentication succeeded on an Absent IPC$' ('code=' + $r.LogonCode)
-                $cc = [int]$r.CleanupCode
-                Check ($r.CleanupAttempted -and (@(0, 2250, 2401, 2404) -contains $cc)) 'C5: exactly one non-forced cleanup, code in the 0/2250/2401/2404 semantics' ('code=' + $cc + ' class=' + $dec.CleanupClass)
+                $out = Get-CleanupOutcome $r
+                $cc = $out.Code
+                Check ($r.CleanupAttempted -and (@(0, 2250, 2401, 2404) -contains $cc)) 'C5: exactly one non-forced cleanup, code in the 0/2250/2401/2404 semantics' ('code=' + $cc + ' class=' + $dec.CleanupClass + ' appCleanupCalls=' + $out.AppCleanupCalls)
                 $after1 = Get-Snapshot $server
-                if ($cc -eq 0 -or $cc -eq 2250) {
-                    Check ($after1.Ok -and -not $after1.IpcPresent) 'C5: cleanup 0/2250 -> IPC$ Absent again' (Format-Snapshot $after1)
+                if ($out.Done) {
+                    [void](Assert-IpcAbsent $after1 'C5: cleanup 0/2250 -> IPC$ Absent again')
                     # Diagnose with the typed password on Absent: open, query, close once.
                     $script:Calls.Clear()
                     $checks = @(Get-DeploySharePrinterDiagnosis $path $printAccount $pw)
@@ -472,7 +550,7 @@ function Invoke-Case() {
                     Say ('DIAGNOSE message: ' + $text)
                     Check ((Count-Calls 'open:') -eq 1 -and (Count-Calls 'close:') -eq 1) 'C5: Diagnose opened and closed the session once each' ('calls=' + ($script:Calls -join ','))
                     $after2 = Get-Snapshot $server
-                    Check ($after2.Ok -and -not $after2.IpcPresent) 'C5: IPC$ Absent again after Diagnose' (Format-Snapshot $after2)
+                    [void](Assert-IpcAbsent $after2 'C5: IPC$ Absent again after Diagnose')
                     Check ($text -match 'thành công') 'C5: Diagnose reports a successful logon' ''
                     if ($savedUser) {
                         $script:Calls.Clear()
@@ -480,30 +558,28 @@ function Invoke-Case() {
                         Say ('DIAGNOSE saved message: ' + (($saved | ForEach-Object { [string]$_.Text }) -join ' || '))
                         Check ((Count-Calls 'open:') -eq 0 -and (Count-Calls 'close:') -eq 0) 'C5: saved-password Diagnose made no open/close' ('saved user=' + $savedUser)
                     } else {
-                        Say 'NOT RUN C5 saved-password path: no saved credential exists for this server and this harness never writes one'
+                        Add-NotRun 'C5 saved-password path (no saved credential exists for this server and this harness never writes one)'
                     }
-                } else {
+                } elseif ($out.Terminal) {
                     # 2401/2404: Windows did not finish the disconnect because the connection is in use. That is the contract, not a failure.
-                    Check ($after1.Ok -and $after1.IpcPresent) 'C5: cleanup 2401/2404 -> the in-use IPC$ is preserved (Present), not forced' (Format-Snapshot $after1)
-                    Check ($dec.CleanupClass -like 'ATTENTION/*') 'C5: decision class is ATTENTION/*, never recorded as plain success' ('class=' + $dec.CleanupClass)
-                    if ($after1.Ok -and $after1.IpcPresent) {
-                        # The baseline was clean, so this session was left by the app's own test logon in this process; cleanup retries it, non-forced.
-                        [void]$created.Add([pscustomobject]@{ Kind = 'Connection'; Name = $ipcUnc })
-                    }
-                    Say 'NOT RUN C5 Diagnose/saved-path branches: they assume an Absent IPC$, which is not the state after 2401/2404'
+                    Complete-TerminalCleanup $out $dec $after1 $ipcUnc
+                } else {
+                    Check $false 'C5: cleanup result is outside the 0/2250/2401/2404 semantics' ('code=' + $cc + ' attempted=' + $r.CleanupAttempted)
                 }
-                Say 'NOT RUN C5 full Apply on Absent: it would write/replace a Credential Manager entry and add a printer on this machine; the Absent authentication contract above is what this case proves'
+                Add-NotRun 'C5 full Apply on Absent (F5 DEFERRED: it would write/replace a Credential Manager entry and add a printer on this machine); only the Absent authentication and cleanup contract is covered'
                 Assert-NoSideEffects 'C5'
             }
         }
         Assert-StateUnchanged $stateBefore (Get-SystemState $server $targetObj) $Case
     } finally {
         Invoke-Cleanup
+        if ($script:TerminalCleanup) { Check ($script:NativeCloseCalls -eq 0) 'C5: no second cleanup call after 2401/2404 (harness close calls = 0; app cleanup calls = 1)' ('harnessCloseCalls=' + $script:NativeCloseCalls) }
         $z = Get-Snapshot $server
         Say ('FINAL ' + (Format-Snapshot $z))
         $unexpected = @($z.Entries | Where-Object { ($script:CleanupLeft -notcontains $_.Remote) -and ($script:CleanupLeft -notcontains $_.Local) })
         if ($z.Ok -and $z.Entries.Count -gt $unexpected.Count) { Say ('NOTE ' + ($z.Entries.Count - $unexpected.Count) + ' connection(s) remain because a non-forced close was refused; they are reported above and left in place') }
-        Check ($z.Ok -and $unexpected.Count -eq 0) 'Final: no unexpected connection to the target server is left by this test' ''
+        if ($z.Ok) { Check ($unexpected.Count -eq 0) 'Final: no unexpected connection to the target server is left by this test' '' }
+        else { Add-Inconclusive ('Final: the connections to the target server cannot be read (' + (Describe-IpcRead $z) + ')') }
     }
 }
 
@@ -533,22 +609,24 @@ function Invoke-PresentApply([string]$Server, [string]$PrintAccount, [string]$Ip
 }
 
 # ---------------------------------------------------------------- main
+if ($LoadOnly) { return }
 $exit = 1
+$errored = $false
 try {
     Invoke-Case
-    if ($script:Inconclusive) { $exit = 3 } elseif ($script:Failures.Count -eq 0) { $exit = 0 } else { $exit = 1 }
 } catch {
-    if ($script:Inconclusive) { $exit = 3 } else { Say ('ERROR ' + $_.Exception.Message); $exit = 1 }
+    if ($_.Exception.Message -ne 'INCONCLUSIVE') { Say ('ERROR ' + $_.Exception.Message); $errored = $true }
 } finally {
+    $class = Get-ResultClass $script:Failures.Count $script:InconclusiveReasons.Count $errored
+    $exit = $class.Exit
     # Account, server and path names only; the app never logs a password.
     try { if (Test-Path -LiteralPath $script:LogPath) { Get-Content -LiteralPath $script:LogPath -Encoding UTF8 | ForEach-Object { Say ('APPLOG ' + $_) } } } catch { Say ('APPLOG unreadable: ' + $_.Exception.Message) }
-    $verdict = switch ($exit) { 0 { 'PASS' } 3 { 'INCONCLUSIVE' } default { 'FAIL' } }
     Say ''
-    Say ('RESULT ' + $Case + ': ' + $verdict + ' (exit ' + $exit + ') | failures: ' + $(if ($script:Failures.Count) { $script:Failures -join '; ' } else { 'none' }))
+    Say (Format-ResultLine $Case $class $script:Failures $script:InconclusiveReasons $script:NotRun)
     $dir = [Environment]::GetEnvironmentVariable('B04F1_EVIDENCE_DIR')
     if ($dir -and (Test-Path -LiteralPath $dir)) {
         try {
-            $obj = [ordered]@{ Case = $Case; Verdict = $verdict; Exit = $exit; Time = (Get-Date).ToString('o'); Machine = $env:COMPUTERNAME; Rows = @($script:Rows); AppLog = @(Read-AppLog) }
+            $obj = [ordered]@{ Case = $Case; Verdict = $class.Verdict; Exit = $exit; Time = (Get-Date).ToString('o'); Machine = $env:COMPUTERNAME; Rows = @($script:Rows); AppLog = @(Read-AppLog) }
             [IO.File]::WriteAllText((Join-Path $dir ($Case + '-' + $stamp + '.json')), ($obj | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($true)))
         } catch { Write-Host ('evidence file not written: ' + $_.Exception.Message) }
     }
