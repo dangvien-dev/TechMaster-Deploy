@@ -1,37 +1,29 @@
 # TechMaster Deploy — Current Handoff
 
-**Updated:** 14/12/2026  
+**Updated:** 16/12/2026; trạng thái PR đọc trực tiếp từ GitHub nếu mới hơn.  
 **Authority:** Root [CLAUDE.md](../CLAUDE.md) is the sole operating rulebook. This file records current state and NEXT only.
 
 ## Current state
 
-- **Current `main`:** `f75dd9709bd540f60df6d0326d9de7f4dc9db816` (verified 13/12/2026); `version.txt` = `2.2.33.0`; push CI run `49062171876` success. Merged: governance PR #83 (`c24dd24`: progressive verification, flexible WIP) and FOUNDER-TEST-01 PR #87 (`f75dd97`: `tools/Founder-Test.ps1`, `tools/profiles/B04.psd1`). Issue #86 is still open. The Architect R2/2 conclusion on PR #87 stands unchanged (NOT APPROVED; Founder-authorized narrow remediation, no R3).
+- **Current `main`:** `9ba3bc8` (index sync after PR #78 merge `ff4b03d`); `version.txt` = `2.2.33.0`. Governance PR #83 and FOUNDER-TEST-01 PR #87 are merged. Issue #86 is still open. The Architect R2/2 conclusion on PR #87 stands unchanged (NOT APPROVED; Founder-authorized narrow remediation, no R3).
 - **B05 (Issue #72) and B05-R2-01 (Issue #74):** both closed; PR #73 `f2ec210`, PR #76 `c339844`. Accepted B05 limitations stay recorded in PR #73 / Issue #72.
-- **B04 — Shared Printer (Issue #77, HIGH):** PR #78 OPEN / Draft. Founder approved baseline reconciliation Option A ([comment #7665593109](https://github.com/dangvien-dev/TechMaster-Deploy/pull/78#issuecomment-7665593109)): one normal merge of `main` `f75dd97` into `b04-shared-printer` (parents `7b02b83` and `f75dd97`); no rebase, no force-push, history kept. **Product code under test = `cca5c34541ce33d1f5a1bcae24c53412cd6421e2`**; `App/` and `update-source.json` are byte-identical to it; no version bump. The PR head SHA and the exact-head CI run are recorded in the PR #78 description (a commit cannot name its own CI run).
-- **B04 evidence at `cca5c34`:**
-  - **CI:** run `49065061818` success on merge head `d00daff` (pre-merge `48606206140` on `cca5c34`). The CI run for this handoff-only commit is recorded in the PR #78 report comment (a commit cannot name its own run).
-  - **Block A** (runner `B04-20261214-095611`, `DANGVIEN-LT`, Windows PowerShell 5.1 Desktop, non-elevated): A1 151/151, A2 481, A3 56, A4 451, A5 PASS; exit 4 INCOMPLETE by design. Layer: REPORTED until the package is inspected.
-  - **R1-01 on real machines** (Founder decision 14/12 replaces the VM):
-    - Setup: client `DANGVIEN-LT` → server `KY-THUAT`, share `TOSHIBA457`, account `print`; field script v2 combines NetUseEnum snapshots with the app's JSONL logs.
-    - Results: Case C/A/B PASS (C closes only its own session; A/B report `PRESERVED/PRE_EXISTING` and keep the session and the open handle). Layer: REAL_MACHINE, EXECUTION_VERIFIED. Evidence `evidence-B04-field-20261214-113418` is in PR #78.
-  - **Real printer** (Toshiba via `KY-THUAT`): remote query `0x6ba` and Add-Printer `0x709` on every attempt. `Get-Printer -ComputerName KY-THUAT` fails the same way outside the app, so the server's spooler RPC is not reachable (environment). AC05/AC06 field evidence: DEFERRED (owner Founder); server root cause UNVERIFIED; no security policy changed.
-  - **Architect review:** R1 = REQUEST FIXES ([comment #7594602794](https://github.com/dangvien-dev/TechMaster-Deploy/pull/78#issuecomment-7594602794)), fixes in `cca5c34`. R2 (last round) is pending on the exact head.
-- **B04 limitations and findings:**
-  - **F1** (HIGH, Issue #88): each app logon on a Present IPC$ session raises `UseCount` by 1 without releasing it. The session is never closed, and the owner can still close it cleanly.
-  - **F2:** when the remote query already failed with RPC, the `0x709` message points the user to the share name (backlog, with #81).
-  - **O1:** the `print` and `share` credentials for the same server replace each other on the client.
-  - **Mock-only:** 2401/2404, `0x11b`, `0x3eb`.
-  - **Unverified:** the `0x00000bcb` root cause.
-  - **Race:** the IPC$ check-then-connect race is not claimed eliminated.
+- **B04 — Shared Printer (Issue #77, HIGH):** PR #78 **MERGED** (`ff4b03d`); it is not changed by #88. Evidence stays in PR #78. AC05/AC06 field evidence DEFERRED (server spooler RPC unreachable; owner Founder).
+- **B04-F1 — Issue #88 (HIGH), in progress in PR #89 — **OPEN / Draft**, not merged** (branch `claude/b04-f1-ipc-session-gate`): product baseline `ff4b03d` (brief); actual branch point `9ba3bc8` (differs only in `update-source.json`). Architect R1 = REQUEST CHANGES; R2 (last) found R2-01/02/03; remediation completed by Lead; Architect static evaluation on the exact head completed with no further source blocker (no R3). Residual field limitations remain for Founder acceptance; this is not merge authorization. Policy: Apply (typed or saved password) goes on only when `\\server\IPC$` is Absent; Present/Unknown get no add, close, credential write, driver or Add-Printer. Diagnose (typed or saved password) does not query when the state is Unknown; on Present it reads the server over the existing session (Architect decision 14/12).
+  - **Local (Linux, PowerShell 7.4.6, temporary Windows-identity shim outside the repo, mock layer):** `Test-PrinterConnect.ps1` 531 PASS; `Test-Encoding.ps1` and `Build-UpdateIndex.ps1 -Check` PASS. `Test-LanConnect.ps1` NOT RUN locally. Exact-head Windows CI is recorded in PR #89.
+  - **`update-source.json`:** generated by the script under PowerShell 7, so the whole file is reformatted; `sync-index` regenerates it on `main`.
+  - **Field (Windows/SMB), Founder-run at `7f49979`, REAL_MACHINE** ([evidence](https://github.com/dangvien-dev/TechMaster-Deploy/pull/89#issuecomment-7775590941)): **PASS** F0, F1, F2, F4, F5-ABSENT-AUTH-CLEANUP, F7 (runner package) and F3 (C3 re-run alone after a share-permission fix; transcript, no runner manifest); F3 was **INCONCLUSIVE** in the runner run; **DEFERRED** F5 full Apply on Absent; **NOT RUN** F6 Unknown (mock/CI only). Not one "field passed" claim. **Environment limit:** client and server are the same test machine (`DANGVIEN`); this does not represent a separate remote server.
+  - **Founder decision (14/12, Option 1):** merge only after Windows field validation is completed and reviewed by the Architect; not a merge authorization. Operating improvements approved 14/12 (baseline line in PR description, one-command evidence package, handoff rules above).
+  - **Race:** the check-then-connect (TOCTOU) race is not eliminated.
+- **B04 other findings:** F2 (`0x709` text after an RPC query failure; backlog with #81); O1 (`print` and `share` credentials for one server replace each other); mock-only 2401/2404, `0x11b`, `0x3eb`; `0x00000bcb` root cause unverified.
 - **Office Rescue Phase 1 (Issue #82, MEDIUM):** PR #85 OPEN / Draft.
 - **Backlog (not scoped):** #75 Fix Driver wording / ambiguous INF / USB on build 26200; #80 clone duplicate-SID 1326; #81 `0xbcb` wording.
 
 ## NEXT
 
-1. Founder: attach the Block A package `B04-20261214-095611` (Lead inspects it to upgrade Block A from REPORTED).
-2. Architect: R2 on the exact final head — R1-01..03, F1/F2 classification and directly affected regressions only; no R3.
-3. Founder: decide B04 acceptance with the limitations above (F1 → #88, AC05/AC06 field DEFERRED, F2 backlog), then merge. PR #78 stays Draft until then.
-4. Founder: approve or revise the Issue #88 brief (stacked on PR #78).
+1. Architect: R2 static evaluation completed on the exact head; nothing further unless Founder requests.
+2. Lead (done): R2-01/02/03, F5/F6/exit-3 classification and V3-03 (app-log filter `^(driver-|rpc-|ip-|connect-)` plus exact side-effect names, cross-checked against events emitted by `App/PrinterConnect.Core.ps1`) fixed in `tools/B04-F1-Field.ps1`, `tools/profiles/B04-F1.psd1`, `tools/Test-B04-F1-Field.ps1`. No `App/` change.
+3. Founder: accept or narrow the remaining limits (F5 full Apply DEFERRED, F6 NOT RUN, same-machine environment, TOCTOU not eliminated) and decide merge separately. PR stays Draft until then.
+4. Lead: in the next work-item PR, record post-merge state of PR #89 (merge SHA) here; no reconciliation PR.
 
 ## Boundaries
 

@@ -84,8 +84,8 @@ function Open-DeployServerSession([string]$Server,[string]$User,[Security.Secure
     Initialize-DeployConnectNative
     [int][TechMaster.LanConnectNative]::OpenConnection(('\\'+$Server+'\IPC$'),$User,$Password)
 }
-# B04 R1-01: whether \\server\IPC$ is already connected in this logon session, before the app opens one.
-# Present / Absent are proved by NetUseEnum; Unknown carries its Win32 code. Only an Absent connection is the app's to close.
+# B04-F1: whether \\server\IPC$ is already connected in this logon session, before the app opens one.
+# Present / Absent are proved by NetUseEnum; Unknown carries its Win32 code. Only an Absent one may be opened, then closed.
 function Get-DeployServerSessionState([string]$Server) {
     Initialize-DeployConnectNative
     $r=[int][TechMaster.LanConnectNative]::ConnectionState(('\\'+$Server+'\IPC$'))
@@ -617,14 +617,20 @@ function Get-DeploySharePrinterDiagnosis([string]$Path,[string]$Account='',[Secu
         else{
             # B04 R1-01: record whether \\server\IPC$ existed before; only a session proved new is closed afterwards.
             $before=$null;try{$before=Get-DeployServerSessionState $server}catch{$before=[pscustomobject]@{State='Unknown';Code=(Get-DeployPrinterErrorCode $_)}}
-            $code=[int](Open-DeployServerSession $server $user $Password)
-            if($code -eq 0){
-                $loggedOn=$true;$session=[string]$before.State -ceq 'Absent'
-                $checks+=New-DeployPrinterCheck Ok ('Đăng nhập '+$server+' bằng '+$user+' thành công (chưa lưu; bấm Kết nối máy in để lưu).')
-                if([string]$before.State -ceq 'Present'){$checks+=New-DeployPrinterCheck Info ('Máy này đã có sẵn kết nối \\'+$server+'\IPC$ từ trước; app không đóng kết nối không phải do app tạo.')}
-                elseif(-not $session){$checks+=New-DeployPrinterCheck Warn ('Không xác định được kết nối \\'+$server+'\IPC$ có từ trước hay không (mã '+[int]$before.Code+'), nên app không đóng phiên kiểm tra; nó có thể còn tới khi đăng xuất Windows.')}
+            # B04-F1-AC03/AC04: connecting again to a Present session would raise its reference count, so only an Absent one is opened.
+            if([string]$before.State -ceq 'Present'){
+                $loggedOn=$true
+                $checks+=New-DeployPrinterCheck Warn ('PRE_EXISTING / VALIDATION_SKIPPED: Windows đã có sẵn kết nối \\'+$server+'\IPC$ trong phiên đăng nhập này. Mật khẩu vừa nhập chưa được kiểm tra và không được lưu. Máy chủ được đọc bằng kết nối có sẵn; app không đóng kết nối đó.')
+            }elseif([string]$before.State -ceq 'Absent'){
+                $code=[int](Open-DeployServerSession $server $user $Password)
+                if($code -eq 0){
+                    $loggedOn=$true;$session=$true
+                    $checks+=New-DeployPrinterCheck Ok ('Đăng nhập '+$server+' bằng '+$user+' thành công (chưa lưu; bấm Kết nối máy in để lưu).')
+                }
+                else{$checks+=New-DeployPrinterCheck Fail (Get-DeployPrinterLogonError $server $code)}
+            }else{
+                $checks+=New-DeployPrinterCheck Fail ('OWNERSHIP_UNKNOWN / VALIDATION_SKIPPED: không xác định được kết nối \\'+$server+'\IPC$ có sẵn hay không (mã '+[int]$before.Code+'). Chưa thử mật khẩu, chưa đọc máy chủ, chưa lưu gì; app không thay đổi kết nối nào.')
             }
-            else{$checks+=New-DeployPrinterCheck Fail (Get-DeployShareLogonError $code)}
         }
     }elseif($saved){
         $savedProblem='';try{[void](Assert-DeployPrinterAccount $saved)}catch{$savedProblem=$_.Exception.Message}
@@ -633,6 +639,14 @@ function Get-DeploySharePrinterDiagnosis([string]$Path,[string]$Account='',[Secu
         $checks+=New-DeployPrinterCheck Ok ('Đã lưu mật khẩu cho '+$server+' (tài khoản '+$saved+').')
         $loggedOn=[bool]$smb
         if(-not $smb){$checks+=New-DeployPrinterCheck Info 'Chưa đọc máy chủ vì không vào được cổng 445.'}
+        else{
+            # B04-F1-AC03: the query would use this logon session's connection, so an Unknown state is not queried. Present may be.
+            $before=$null;try{$before=Get-DeployServerSessionState $server}catch{$before=[pscustomobject]@{State='Unknown';Code=(Get-DeployPrinterErrorCode $_)}}
+            if([string]$before.State -cnotin 'Present','Absent'){
+                $loggedOn=$false
+                $checks+=New-DeployPrinterCheck Fail ('OWNERSHIP_UNKNOWN / VALIDATION_SKIPPED: không xác định được kết nối \\'+$server+'\IPC$ có sẵn hay không (mã '+[int]$before.Code+'). Chưa đọc máy chủ; mật khẩu đã lưu được giữ nguyên, app không thay đổi kết nối nào.')
+            }
+        }
         }
     }
     else{$checks+=New-DeployPrinterCheck Info ('Nhập mật khẩu tài khoản trên máy chủ (ví dụ print) rồi bấm Kiểm tra kết nối để thử đăng nhập và đọc driver máy chủ; app không lưu ở bước kiểm tra, không dùng Guest.')}
@@ -676,20 +690,37 @@ function Get-DeploySharePrinterDiagnosis([string]$Path,[string]$Account='',[Secu
 function Get-DeployPrinterLogonDecision($Test) {
     $logon=[int]$Test.LogonCode
     $cleanup=$null;$class='NOT_ATTEMPTED'
-    # B04 R1-01: a connection the test did not prove it created is left open and reported, never closed.
     $ownership=0;$preExisting=$false
     if($null -ne $Test){
         if($Test.PSObject.Properties['OwnershipCode']){$ownership=[int]$Test.OwnershipCode}
         if($Test.PSObject.Properties['PreExisting']){$preExisting=[bool]$Test.PreExisting}
     }
-    if($logon -eq 0 -and $preExisting){$class='PRESERVED/PRE_EXISTING'}
-    elseif($logon -eq 0 -and $ownership){$class='PRESERVED/OWNERSHIP_UNKNOWN';$cleanup=$ownership}
-    elseif($Test.CleanupAttempted){
+    # B04-F1-AC03: a Present or Unknown IPC$ session means no logon was tried, so nothing may be saved or set up.
+    if($preExisting -or $ownership){
+        $class=if($preExisting){'VALIDATION_SKIPPED/PRE_EXISTING'}else{'VALIDATION_SKIPPED/OWNERSHIP_UNKNOWN'}
+        return [pscustomobject]@{LogonAttempted=$false;LogonCode=$null;CleanupCode=$null;CleanupClass=$class;OwnershipCode=$ownership;SaveCredential=$false;ContinueSetup=$false}
+    }
+    if($Test.CleanupAttempted){
         $cleanup=[int]$Test.CleanupCode
         $class=switch($cleanup){0{'SUCCESS'}2250{'NO_ACTIVE_CONNECTION'}2401{'ATTENTION/OPEN_FILES'}2404{'ATTENTION/DEVICE_IN_USE'}default{'FAILURE/UNCLASSIFIED'}}
     }
-    $go=$logon -eq 0 -and $class -cin 'SUCCESS','NO_ACTIVE_CONNECTION','ATTENTION/OPEN_FILES','ATTENTION/DEVICE_IN_USE','PRESERVED/PRE_EXISTING','PRESERVED/OWNERSHIP_UNKNOWN'
-    [pscustomobject]@{LogonCode=$logon;CleanupCode=$cleanup;CleanupClass=$class;SaveCredential=$go;ContinueSetup=$go}
+    $go=$logon -eq 0 -and $class -cin 'SUCCESS','NO_ACTIVE_CONNECTION','ATTENTION/OPEN_FILES','ATTENTION/DEVICE_IN_USE'
+    [pscustomobject]@{LogonAttempted=$true;LogonCode=$logon;CleanupCode=$cleanup;CleanupClass=$class;OwnershipCode=0;SaveCredential=$go;ContinueSetup=$go}
+}
+# B04-F1 Case D: 1219 means this computer already uses other credentials for the same server, for example through another share
+# while IPC$ is absent. It says nothing about the typed password, and the app changes no existing connection to get around it.
+function Get-DeployPrinterLogonError([string]$Server,[int]$Code) {
+    if($Code -ne 1219){return (Get-DeployShareLogonError $Code)}
+    return ('Xung đột tài khoản trên cùng máy chủ (1219): Windows đang có kết nối khác tới '+$Server+' bằng thông tin đăng nhập khác (ví dụ ổ đĩa mạng hoặc tệp đang mở ở một thư mục chia sẻ khác), nên chưa kiểm tra được mật khẩu vừa nhập. Chưa lưu mật khẩu, chưa cài driver, chưa thêm máy in; app giữ nguyên các kết nối hiện có. Chỉ khi chắc chắn kết nối đó không còn được dùng, ngắt nó bằng công cụ thông thường của Windows rồi thử lại.')
+}
+# B04-F1 amendment A: what Apply says when IPC$ is not Absent, for a typed or a saved password.
+function Get-DeployPrinterSessionBlockError([string]$Server,[bool]$Present,[int]$Code,[bool]$Typed) {
+    $account=if($Typed){' Tài khoản và mật khẩu vừa nhập CHƯA được kiểm tra và lần này KHÔNG được lưu.'}else{' Mật khẩu đã lưu cho '+$Server+' CHƯA được kiểm tra; app giữ nguyên, không sửa, không xoá.'}
+    $notDone=$account+' Chưa cài driver, chưa thêm máy in.'
+    if($Present){
+        return ('PRE_EXISTING / VALIDATION_SKIPPED: Windows đã có sẵn một kết nối SMB tới máy chủ '+$Server+' trong phiên đăng nhập Windows này.'+$notDone+' Bạn có thể đóng các ứng dụng / tệp đang dùng thư mục chia sẻ trên máy chủ đó; chỉ khi chắc chắn kết nối không còn được dùng, ngắt kết nối hiện có bằng công cụ thông thường của Windows rồi thử lại. App không tự đóng kết nối đó.')
+    }
+    return ('OWNERSHIP_UNKNOWN / VALIDATION_SKIPPED: không xác định được máy này đã có kết nối SMB tới máy chủ '+$Server+' hay chưa (mã '+$Code+').'+$notDone+' App không tự đóng hay thay đổi kết nối nào. Thử lại; nếu vẫn lỗi, đăng xuất rồi đăng nhập lại Windows.')
 }
 function Get-DeployPrinterCleanupError([string]$Server,$Code) {
     $detail=if($null -eq $Code){'không có mã đóng kết nối'}else{'mã '+[int]$Code+': '+([ComponentModel.Win32Exception]::new([int]$Code)).Message}
@@ -858,12 +889,18 @@ function Connect-DeploySharedPrinter([string]$Path,[string]$Account,[Security.Se
     $smb=Test-DeployTcpPort $target.Server 445
     Write-DeployWindowsToolsLog $LogPath 'share-smb' @{Server=$target.Server;Port=445;Reachable=[bool]$smb}
     if(-not $smb){throw ('Không vào được cổng 445 (SMB) của '+$target.Server+'; chưa kết luận máy chủ đang tắt: tên máy / IP có thể sai, máy chưa cùng mạng hoặc tường lửa chặn File and Printer Sharing. Chưa thử đăng nhập, chưa lưu mật khẩu, chưa cài driver, chưa kết nối máy in.')}
+    # ---- Session state (B04-F1-AC03): with a typed or a saved password, Apply goes on only when IPC$ is Absent ----
+    $before=$null;try{$before=Get-DeployServerSessionState $target.Server}catch{$before=[pscustomobject]@{State='Unknown';Code=(Get-DeployPrinterErrorCode $_)}}
+    Write-DeployWindowsToolsLog $LogPath 'session-gate' @{Stage='SessionGate';Server=$target.Server;CredentialSource=$(if($hasPassword){'Typed'}else{'Saved'});State=[string]$before.State;Code=[int]$before.Code}
+    if([string]$before.State -cne 'Absent'){throw (Get-DeployPrinterSessionBlockError $target.Server ([string]$before.State -ceq 'Present') ([int]$before.Code) ([bool]$hasPassword))}
     # ---- Account (B04-AC03) ----
     if($hasPassword){
         $decision=Get-DeployPrinterLogonDecision (Test-DeployServerLogon $target.Server $user $Password)
         # Recorded before anything is saved; a log that cannot be written stops the flow here.
-        Write-DeployWindowsToolsLog $LogPath 'logon-test' @{Server=$target.Server;User=$user;LogonCode=$decision.LogonCode;CleanupCode=$decision.CleanupCode;CleanupClass=$decision.CleanupClass;SaveCredential=$decision.SaveCredential;ContinueSetup=$decision.ContinueSetup}
-        if($decision.LogonCode -ne 0){throw (Get-DeployShareLogonError $decision.LogonCode)}
+        Write-DeployWindowsToolsLog $LogPath 'logon-test' @{Stage='Logon';Server=$target.Server;User=$user;LogonAttempted=$decision.LogonAttempted;LogonCode=$decision.LogonCode;CleanupCode=$decision.CleanupCode;CleanupClass=$decision.CleanupClass;OwnershipCode=$decision.OwnershipCode;SaveCredential=$decision.SaveCredential;ContinueSetup=$decision.ContinueSetup}
+        # The native gate checks the state again right before connecting.
+        if(-not $decision.LogonAttempted){throw (Get-DeployPrinterSessionBlockError $target.Server ($decision.CleanupClass -ceq 'VALIDATION_SKIPPED/PRE_EXISTING') $decision.OwnershipCode $true)}
+        if($decision.LogonCode -ne 0){throw (Get-DeployPrinterLogonError $target.Server $decision.LogonCode)}
         if(-not $decision.SaveCredential){throw (Get-DeployPrinterCleanupError $target.Server $decision.CleanupCode)}
         $previous='';try{$previous=[string](Get-DeployShareCredentialUser $target.Server)}catch{}
         Save-DeployShareCredential $target.Server $user $Password
@@ -871,8 +908,6 @@ function Connect-DeploySharedPrinter([string]$Path,[string]$Account,[Security.Se
         $done.Credential='mật khẩu '+$user+' cho '+$target.Server+' trong Credential Manager'+$(if($previous){' (thay cho tài khoản đã lưu '+$previous+')'}else{''})
         $lines+=('✓ Đăng nhập '+$target.Server+' bằng '+$user+' thành công; đã lưu mật khẩu vào Credential Manager của '+(Get-DeployCurrentUserName)+'.')
         if($decision.CleanupClass -like 'ATTENTION/*'){$lines+=('! Kết nối thử tới '+$target.Server+' vẫn đang được dùng bởi ổ đĩa mạng / tệp đang mở (mã '+$decision.CleanupCode+'); app không ép ngắt nên kết nối đó vẫn còn.')}
-        if($decision.CleanupClass -ceq 'PRESERVED/PRE_EXISTING'){$lines+=('! Máy này đã có sẵn kết nối \\'+$target.Server+'\IPC$ từ trước; app không đóng kết nối không phải do app tạo.')}
-        if($decision.CleanupClass -ceq 'PRESERVED/OWNERSHIP_UNKNOWN'){$lines+=('! Không xác định được kết nối \\'+$target.Server+'\IPC$ có từ trước hay không (mã '+$decision.CleanupCode+'), nên app không đóng nó; kết nối thử có thể vẫn còn tới khi đăng xuất Windows.')}
         # The save is already verified and is not rolled back (the old password cannot be restored). A record that
         # cannot be written is reported to the user instead of aborting a setup that is partly done.
         try{Write-DeployWindowsToolsLog $LogPath 'credential-saved' @{Server=$target.Server;User=$user;Replaced=$previous}}

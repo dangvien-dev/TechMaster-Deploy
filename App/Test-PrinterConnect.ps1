@@ -117,7 +117,7 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     function Invoke-DeployPrinterTestPage([string]$Name){[void]$script:calls.Add('testpage:'+$Name);if($script:testPageFail){throw $script:testPageFail}}
     function Assert-DeployConnectUser {}
     # Same shape as the native result: the test connection is only closed after a successful logon.
-    function Test-DeployServerLogon([string]$Server,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('logon:'+$Server+':'+$User);Assert ($Password -is [Security.SecureString]) 'The logon test receives the password only as SecureString';$ok=[int]$script:logon -eq 0;$owned=$ok -and -not $script:logonPreExisting -and -not $script:logonOwnership;[pscustomobject]@{LogonCode=[int]$script:logon;CleanupAttempted=$owned;CleanupCode=$(if($owned){[int]$script:cleanup}else{0});PreExisting=[bool]$script:logonPreExisting;OwnershipCode=[int]$script:logonOwnership}}
+    function Test-DeployServerLogon([string]$Server,[string]$User,[Security.SecureString]$Password){[void]$script:calls.Add('logon:'+$Server+':'+$User);Assert ($Password -is [Security.SecureString]) 'The logon test receives the password only as SecureString';$attempted=-not $script:logonPreExisting -and -not $script:logonOwnership;$code=$(if($attempted){[int]$script:logon}else{-1});$owned=$attempted -and $code -eq 0;[pscustomobject]@{LogonAttempted=$attempted;LogonCode=$code;CleanupAttempted=$owned;CleanupCode=$(if($owned){[int]$script:cleanup}else{0});PreExisting=[bool]$script:logonPreExisting;OwnershipCode=[int]$script:logonOwnership}}
     $script:logonPreExisting=$false;$script:logonOwnership=0;$script:sessionState='Absent';$script:sessionStateCode=0
     # B04 R1-01: the pre-call state of \\server\IPC$ in this logon session.
     function Get-DeployServerSessionState([string]$Server){[void]$script:calls.Add('state:'+$Server);if($script:sessionState -ceq 'Throw'){throw [ComponentModel.Win32Exception]::new(2138)};[pscustomobject]@{State=$script:sessionState;Code=[int]$script:sessionStateCode}}
@@ -338,11 +338,11 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     $script:remoteDriver='Canon LBP2900; Series';$before=$script:calls.Count
     $r=Connect-DeploySharedPrinter '\\KE-TOAN\Canon2900' 'print' $password '' '' $true $true $log
     $steps=@(Since $before)
-    Assert ($r.Kind -eq 'Success' -and ($steps -join '|') -ceq 'logon:KE-TOAN:print|save:KE-TOAN:print|connect:\\KE-TOAN\Canon2900|defaults:\\KE-TOAN\CANON2900:False:True|testpage:\\KE-TOAN\CANON2900') "The account is tested on the server, saved, then the printer is connected; later steps use the queue name Windows keeps ($($steps -join '|'))"
+    Assert ($r.Kind -eq 'Success' -and ($steps -join '|') -ceq 'state:KE-TOAN|logon:KE-TOAN:print|save:KE-TOAN:print|connect:\\KE-TOAN\Canon2900|defaults:\\KE-TOAN\CANON2900:False:True|testpage:\\KE-TOAN\CANON2900') "The account is tested on the server, saved, then the printer is connected; later steps use the queue name Windows keeps ($($steps -join '|'))"
     Assert ($r.Message -match 'lấy driver từ máy chủ bằng quyền Administrator') 'A driver the server provides is downloaded by the elevated app'
     $before=$script:calls.Count
     $r=Connect-DeploySharedPrinter '\\ke-toan\canon2900' '' (New-Object Security.SecureString) '' '' $false $false $log
-    Assert ($r.Kind -eq 'Success' -and (Since $before).Count -eq 0 -and $r.Message -match 'mật khẩu đã lưu' -and $r.Message -match 'đã kết nối') 'Without a password the saved one is used; an existing connection is matched case-insensitively'
+    Assert ($r.Kind -eq 'Success' -and (@(Since $before) -join '|') -ceq 'state:ke-toan' -and $r.Message -match 'mật khẩu đã lưu' -and $r.Message -match 'đã kết nối') 'Without a password the saved one is used; an existing connection is matched case-insensitively'
     $script:printers.Clear();$script:logon=1326;$before=$script:calls.Count
     Throws {Connect-DeploySharedPrinter '\\KE-TOAN\Canon2900' 'print' $password '' '' $false $false $log} 'A wrong password is reported' 'Sai tài khoản hoặc mật khẩu'
     Assert (@(Since $before | Where-Object {$_ -like 'save:*' -or $_ -like 'connect:*'}).Count -eq 0) 'A failed logon saves nothing and does not connect'
@@ -386,10 +386,10 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     $allowed=[ordered]@{0='SUCCESS';2250='NO_ACTIVE_CONNECTION';2401='ATTENTION/OPEN_FILES';2404='ATTENTION/DEVICE_IN_USE'}
     foreach($pair in $allowed.GetEnumerator()){
         $cleanupCode=[int]$pair.Key;$run=Connect-WithResult 0 $cleanupCode
-        Assert (-not $run.Failure -and $run.Result.Kind -eq 'Success' -and $run.Saved -ceq 'print' -and $run.Calls -ceq 'logon:KE-TOAN:print|save:KE-TOAN:print|remote:KE-TOAN|connect:\\KE-TOAN\Canon2900') "Cleanup $cleanupCode saves the password and connects the printer ($($run.Calls)) $($run.Failure)"
+        Assert (-not $run.Failure -and $run.Result.Kind -eq 'Success' -and $run.Saved -ceq 'print' -and $run.Calls -ceq 'state:KE-TOAN|logon:KE-TOAN:print|save:KE-TOAN:print|remote:KE-TOAN|connect:\\KE-TOAN\Canon2900') "Cleanup $cleanupCode saves the password and connects the printer ($($run.Calls)) $($run.Failure)"
         $d=$run.Test[0].Data
         Assert ($run.Test.Count -eq 1 -and $d.LogonCode -eq 0 -and $null -ne $d.CleanupCode -and $d.CleanupCode -eq $cleanupCode -and $d.CleanupClass -ceq $pair.Value -and $d.SaveCredential -eq $true -and $d.ContinueSetup -eq $true) "The log keeps cleanup code $cleanupCode as $($pair.Value) with both decisions"
-        Assert ($run.Order -ceq 'share-request|share-smb|logon-test|credential-saved|remote-query|connected') "The log follows the real order for cleanup ${cleanupCode}: SMB, test, save, query, connect ($($run.Order))"
+        Assert ($run.Order -ceq 'share-request|share-smb|session-gate|logon-test|credential-saved|remote-query|connected') "The log follows the real order for cleanup ${cleanupCode}: SMB, test, save, query, connect ($($run.Order))"
         $inUse=$run.Result.Message -match 'vẫn đang được dùng bởi ổ đĩa mạng / tệp đang mở \(mã '+$cleanupCode+'\)'
         Assert ($(if($cleanupCode -in 2401,2404){$inUse -and $run.Result.Message -match 'không ép ngắt'}else{-not $inUse})) "B04-AC03 cleanup $cleanupCode is shown as a connection still in use only for 2401 / 2404, never as a clean disconnect"
         Assert (-not $run.Text.Contains($secret)) "The password is not logged for cleanup $cleanupCode"
@@ -397,15 +397,15 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     foreach($cleanupCode in 5,999,1205,1206,1208,1219){
         $run=Connect-WithResult 0 $cleanupCode
         Assert ($run.Failure -match 'thành công nhưng' -and $run.Failure -match ('mã '+$cleanupCode+':') -and $run.Failure -match 'Chưa lưu' -and $run.Failure -notmatch 'Sai tài khoản|Sai mật khẩu') "Cleanup $cleanupCode is reported as a failed close, not as a failed logon ($($run.Failure))"
-        Assert ($run.Saved -ceq 'tai-khoan-cu' -and $run.Calls -ceq 'logon:KE-TOAN:print') "Cleanup $cleanupCode stops before saving, querying or connecting; the saved account is unchanged ($($run.Calls))"
+        Assert ($run.Saved -ceq 'tai-khoan-cu' -and $run.Calls -ceq 'state:KE-TOAN|logon:KE-TOAN:print') "Cleanup $cleanupCode stops before saving, querying or connecting; the saved account is unchanged ($($run.Calls))"
         $d=$run.Test[0].Data
-        Assert ($run.Order -ceq 'share-request|share-smb|logon-test' -and $d.LogonCode -eq 0 -and $d.CleanupCode -eq $cleanupCode -and $d.CleanupClass -ceq 'FAILURE/UNCLASSIFIED' -and $d.SaveCredential -eq $false -and $d.ContinueSetup -eq $false) "Cleanup $cleanupCode is logged as unclassified with its Win32 code ($($run.Order))"
+        Assert ($run.Order -ceq 'share-request|share-smb|session-gate|logon-test' -and $d.LogonCode -eq 0 -and $d.CleanupCode -eq $cleanupCode -and $d.CleanupClass -ceq 'FAILURE/UNCLASSIFIED' -and $d.SaveCredential -eq $false -and $d.ContinueSetup -eq $false) "Cleanup $cleanupCode is logged as unclassified with its Win32 code ($($run.Order))"
         Assert (-not $run.Text.Contains($secret)) "The password is not logged for cleanup $cleanupCode"
     }
     $run=Connect-WithResult 1326 0
-    Assert ($run.Failure -match 'Sai tài khoản hoặc mật khẩu' -and $run.Saved -ceq 'tai-khoan-cu' -and $run.Calls -ceq 'logon:KE-TOAN:print') "A failed logon saves nothing and keeps the saved account ($($run.Calls))"
+    Assert ($run.Failure -match 'Sai tài khoản hoặc mật khẩu' -and $run.Saved -ceq 'tai-khoan-cu' -and $run.Calls -ceq 'state:KE-TOAN|logon:KE-TOAN:print') "A failed logon saves nothing and keeps the saved account ($($run.Calls))"
     $d=$run.Test[0].Data
-    Assert ($run.Order -ceq 'share-request|share-smb|logon-test' -and $d.LogonCode -eq 1326 -and $d.PSObject.Properties['CleanupCode'] -and $null -eq $d.CleanupCode -and $d.CleanupClass -ceq 'NOT_ATTEMPTED' -and $d.SaveCredential -eq $false -and $d.ContinueSetup -eq $false) 'A failed logon is logged with its code and no invented cleanup result'
+    Assert ($run.Order -ceq 'share-request|share-smb|session-gate|logon-test' -and $d.LogonCode -eq 1326 -and $d.PSObject.Properties['CleanupCode'] -and $null -eq $d.CleanupCode -and $d.CleanupClass -ceq 'NOT_ATTEMPTED' -and $d.SaveCredential -eq $false -and $d.ContinueSetup -eq $false) 'A failed logon is logged with its code and no invented cleanup result'
     $d=Get-DeployPrinterLogonDecision ([pscustomobject]@{LogonCode=1326;CleanupAttempted=$true;CleanupCode=2250})
     Assert ($d.CleanupCode -eq 2250 -and $d.CleanupClass -ceq 'NO_ACTIVE_CONNECTION' -and -not $d.SaveCredential -and -not $d.ContinueSetup) 'A benign cleanup never turns a failed logon into success; a cleanup code that was reported is kept'
     $d=Get-DeployPrinterLogonDecision ([pscustomobject]@{LogonCode=0;CleanupAttempted=$false;CleanupCode=0})
@@ -416,7 +416,7 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
         function Write-DeployWindowsToolsLog([string]$Path,[string]$Event,$Data){if($Event -eq 'logon-test'){throw 'disk full'}}
         Throws {Connect-DeploySharedPrinter '\\KE-TOAN\Canon2900' 'print' $password '' '' $false $false $cleanupLog} 'A log that cannot be written is not swallowed' 'disk full'
     }finally{Set-Item Function:Write-DeployWindowsToolsLog $originalLog}
-    Assert ($script:creds['KE-TOAN'] -ceq 'tai-khoan-cu' -and (@(Since $before) -join '|') -ceq 'logon:KE-TOAN:print') 'Without the record of the decision nothing is saved or connected'
+    Assert ($script:creds['KE-TOAN'] -ceq 'tai-khoan-cu' -and (@(Since $before) -join '|') -ceq 'state:KE-TOAN|logon:KE-TOAN:print') 'Without the record of the decision nothing is saved or connected'
     # The record of a save that already happened is secondary: Credential Manager was verified, so the save is kept
     # (no rollback is claimed), setup continues, and the missing record is shown to the user.
     $script:logon=0;$script:cleanup=0;$script:printers.Clear();$script:creds.Clear();$script:creds['KE-TOAN']='tai-khoan-cu';$before=$script:calls.Count
@@ -428,7 +428,7 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     }finally{Set-Item Function:Write-DeployWindowsToolsLog $originalLog}
     Assert (-not $failure -and $result.Kind -ceq 'Attention') "A failed credential-saved record does not abort setup but is reported as Attention ($failure)"
     Assert ($result.Message -match 'nhật ký' -and $result.Message -match 'disk full' -and $result.Message -match 'không hoàn tác' -and $result.Message -match 'Đã kết nối') 'The message says the record is missing, why, that the save was kept and that the printer was connected'
-    Assert ($script:creds['KE-TOAN'] -ceq 'print' -and (@(Since $before) -join '|') -ceq 'logon:KE-TOAN:print|save:KE-TOAN:print|remote:KE-TOAN|connect:\\KE-TOAN\Canon2900') 'The verified credential stays and the printer connects'
+    Assert ($script:creds['KE-TOAN'] -ceq 'print' -and (@(Since $before) -join '|') -ceq 'state:KE-TOAN|logon:KE-TOAN:print|save:KE-TOAN:print|remote:KE-TOAN|connect:\\KE-TOAN\Canon2900') 'The verified credential stays and the printer connects'
     Assert (-not $result.Message.Contains($secret) -and -not [IO.File]::ReadAllText($cleanupLog).Contains($secret)) 'The password is in neither the message nor the log'
     # Same missing record, but Add-Printer then fails: the final error must carry both the connect failure and the record warning.
     $script:logon=0;$script:cleanup=0;$script:printers.Clear();$script:creds.Clear();$script:creds['KE-TOAN']='tai-khoan-cu';$before=$script:calls.Count
@@ -655,7 +655,7 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     Assert ($run.Failure -match 'Nhập tài khoản' -and $run.Calls -ceq '' -and -not $run.Log) 'B04-AC03 a password without an account is refused before anything is logged or tried'
     Reset-B04;$script:creds.Clear()
     $run=Apply-B04 -User '' -Pass (New-Object Security.SecureString)
-    Assert ($run.Failure -match 'Guest' -and $run.Calls -ceq '' -and $script:creds.Count -eq 0) 'B04-AC03 blank password with nothing saved: no credential write, no connect'
+    Assert ($run.Failure -match 'Guest' -and $run.Calls -ceq 'state:KE-TOAN' -and $script:creds.Count -eq 0) 'B04-AC03 blank password with nothing saved: no credential write, no connect'
     Reset-B04
     $d=Diagnose-B04 ''
     Assert ($d.Kind -eq 'Error' -and $d.Message -match 'Nhập tài khoản' -and $d.Message -match 'Chưa thử đăng nhập' -and $script:calls.Count -eq 0) 'B04-AC03 Diagnose with a password but no account does not log on as the current user'
@@ -665,7 +665,7 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     Assert ($script:creds['KE-TOAN'] -ceq 'tai-khoan-cu' -and @($script:calls | Where-Object {$_ -like 'save:*'}).Count -eq 0) 'B04-AC03 Diagnose saves no credential'
     Reset-B04;$script:logon=1326
     $run=Apply-B04
-    Assert ($run.Calls -ceq 'logon:KE-TOAN:print' -and $run.Saved -ceq 'tai-khoan-cu') 'B04-AC03 a wrong password reaches neither the credential write nor Add-Printer'
+    Assert ($run.Calls -ceq 'state:KE-TOAN|logon:KE-TOAN:print' -and $run.Saved -ceq 'tai-khoan-cu') 'B04-AC03 a wrong password reaches neither the credential write nor Add-Printer'
 
     # AC04 session cleanup (Diagnose)
     foreach($pair in @(@(0,'– Đã đóng phiên kiểm tra'),@(2250,'– Phiên kiểm tra tới KE-TOAN không còn mở'),@(2401,'! Kết nối tới KE-TOAN vẫn đang được dùng'),@(2404,'! Kết nối tới KE-TOAN vẫn đang được dùng'),@(5,'✗ Windows không đóng được phiên kiểm tra'),@(1205,'✗ Windows không đóng được phiên kiểm tra'))){
@@ -687,38 +687,97 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
     Assert (-not [IO.File]::ReadAllText($b04Log).Contains($secret)) 'B04-AC09 the diagnosis log holds no password'
 
     # ---------- B04 R1-01 / R1-02 / R1-03 (Architect review round 1) ----------
-    # R1-01 Diagnose: only a session proved new is closed.
+    # B04-F1-AC03/AC04 Diagnose: a Present IPC$ session is queried as it is; no logon, no close, however often it is checked.
     Reset-B04;$script:sessionState='Present'
-    $d=Diagnose-B04
-    Assert (($script:calls -join '|') -ceq 'state:KE-TOAN|open:KE-TOAN:print|remote:KE-TOAN' -and $d.Message -match 'đã có sẵn kết nối \\\\KE-TOAN\\IPC\$ từ trước; app không đóng' -and $d.Message -match '✓ Máy chủ dùng driver') "B04-R1-01 a pre-existing IPC$ connection is used for the check but never closed ($($script:calls -join '|'))"
+    foreach($round in 1,2,3){
+        $script:calls.Clear()
+        $d=Diagnose-B04
+        Assert (($script:calls -join '|') -ceq 'state:KE-TOAN|remote:KE-TOAN') "B04-F1-AC04 round ${round}: a Present session gets no logon and no close ($($script:calls -join '|'))"
+    }
+    Assert ($d.Message -match 'PRE_EXISTING / VALIDATION_SKIPPED' -and $d.Message -match 'chưa được kiểm tra' -and $d.Message -match 'không được lưu' -and $d.Message -notmatch 'Đăng nhập KE-TOAN bằng print thành công' -and $d.Message -match '✓ Máy chủ dùng driver' -and $d.Kind -eq 'Attention' -and $script:creds['KE-TOAN'] -ceq 'tai-khoan-cu') "B04-F1-AC03 Present: the typed password is reported as not tested and not saved ($($d.Message))"
+    # B04-F1-AC03 Diagnose: an unknown state fails closed, with its code, before the remote query.
     Reset-B04;$script:sessionState='Unknown';$script:sessionStateCode=2138
     $d=Diagnose-B04
-    Assert (@($script:calls | Where-Object {$_ -like 'close:*'}).Count -eq 0 -and $d.Message -match '! Không xác định được kết nối \\\\KE-TOAN\\IPC\$ có từ trước hay không \(mã 2138\)' -and $d.Kind -ne 'Error') 'B04-R1-01 unknown ownership: the session is left open and reported, not treated as closed'
+    Assert (($script:calls -join '|') -ceq 'state:KE-TOAN' -and $d.Message -match 'OWNERSHIP_UNKNOWN / VALIDATION_SKIPPED' -and $d.Message -match 'mã 2138' -and $d.Kind -eq 'Error') "B04-F1-AC03 Unknown: no logon, no remote query, no close; the pre-check code is shown ($($script:calls -join '|'))"
     Reset-B04;$script:sessionState='Throw'
     $d=Diagnose-B04
-    Assert (@($script:calls | Where-Object {$_ -like 'close:*'}).Count -eq 0 -and $d.Message -match 'Không xác định được kết nối') 'B04-R1-01 a failing pre-check is unknown ownership, never a reason to close'
+    Assert (($script:calls -join '|') -ceq 'state:KE-TOAN' -and $d.Message -match 'OWNERSHIP_UNKNOWN' -and $d.Message -match 'mã 2138' -and $d.Kind -eq 'Error') 'B04-F1-AC03 a failing pre-check is an unknown state and fails closed'
+    $r=Invoke-DeployPrinterConnectAction 'Diagnose' @{Mode='Share';Path='\\KE-TOAN\Canon2900';Account='print';Password=$password} $b04Log
+    Assert (-not [IO.File]::ReadAllText($b04Log).Contains($secret) -and -not $r.Message.Contains($secret)) 'B04-F1-AC03 the skipped check puts no password in the log or the message'
+    # B04-F1-AC03: Diagnose with the saved password queries a Present or Absent session and fails closed on an Unknown one.
+    foreach($state in 'Present','Absent'){
+        Reset-B04;$script:sessionState=$state;$script:creds['KE-TOAN']='print'
+        $d=Diagnose-B04 '' $null
+        Assert (($script:calls -join '|') -ceq 'state:KE-TOAN|remote:KE-TOAN' -and $d.Message -match '✓ Máy chủ dùng driver' -and $d.Message -notmatch 'OWNERSHIP_UNKNOWN' -and $script:creds['KE-TOAN'] -ceq 'print') "B04-F1-AC03 saved password, ${state}: queried without a logon or a close ($($script:calls -join '|'))"
+    }
+    foreach($state in 'Unknown','Throw'){
+        Reset-B04;$script:sessionState=$state;$script:sessionStateCode=2138;$script:creds['KE-TOAN']='print'
+        $d=Diagnose-B04 '' $null
+        Assert (($script:calls -join '|') -ceq 'state:KE-TOAN' -and $d.Kind -eq 'Error' -and $d.Message -match 'OWNERSHIP_UNKNOWN / VALIDATION_SKIPPED' -and $d.Message -match 'mã 2138' -and $d.Message -notmatch 'Máy chủ dùng driver' -and $script:creds['KE-TOAN'] -ceq 'print') "B04-F1-AC03 saved password, ${state}: no logon, no remote query, the saved password is kept ($($script:calls -join '|'))"
+    }
+    # Case D: IPC$ absent but another share of the same server is connected with other credentials.
+    Reset-B04;$script:sessionCode=1219
+    $d=Diagnose-B04
+    Assert (($script:calls -join '|') -ceq 'state:KE-TOAN|open:KE-TOAN:print' -and $d.Message -match 'Xung đột tài khoản' -and $d.Message -match '1219' -and $d.Message -notmatch 'Sai tài khoản|Kiểm tra lại mật khẩu') "B04-F1 Case D Diagnose reports a same-server credential conflict, not a wrong password ($($d.Message))"
     Reset-B04;$script:sessionState='Absent';$script:closeCode=2401
     $d=Diagnose-B04
     Assert (($script:calls -join '|') -ceq 'state:KE-TOAN|open:KE-TOAN:print|remote:KE-TOAN|close:KE-TOAN' -and $d.Message -match 'vẫn đang được dùng' -and $d.Message -match 'không ép ngắt') 'B04-R1-01 no prior session: the app closes its own session, non-forced, and 2401 stays a non-forced outcome'
-    Reset-B04;$script:sessionState='Present';$script:sessionCode=1219
-    $d=Diagnose-B04
-    Assert (@($script:calls | Where-Object {$_ -like 'close:*' -or $_ -like 'remote:*'}).Count -eq 0 -and $d.Message -match '1219') 'B04-R1-01 a pre-existing session with other credentials (1219) is neither used nor closed'
-    # R1-01 Apply: the logon test result carries ownership; preserved connections never block or close.
-    $pre=Get-DeployPrinterLogonDecision ([pscustomobject]@{LogonCode=0;CleanupAttempted=$false;CleanupCode=0;PreExisting=$true;OwnershipCode=0})
-    Assert ($pre.CleanupClass -ceq 'PRESERVED/PRE_EXISTING' -and $pre.SaveCredential -and $null -eq $pre.CleanupCode) 'B04-R1-01 a pre-existing connection is preserved and the verified logon still continues'
-    $unk=Get-DeployPrinterLogonDecision ([pscustomobject]@{LogonCode=0;CleanupAttempted=$false;CleanupCode=0;PreExisting=$false;OwnershipCode=2138})
-    Assert ($unk.CleanupClass -ceq 'PRESERVED/OWNERSHIP_UNKNOWN' -and $unk.CleanupCode -eq 2138 -and $unk.SaveCredential) 'B04-R1-01 unknown ownership is preserved with its code, not reported as SUCCESS'
-    $bad=Get-DeployPrinterLogonDecision ([pscustomobject]@{LogonCode=1326;CleanupAttempted=$false;CleanupCode=0;PreExisting=$true;OwnershipCode=0})
-    Assert (-not $bad.SaveCredential -and $bad.CleanupClass -ceq 'NOT_ATTEMPTED') 'B04-R1-01 a failed logon is never saved, whatever the prior state'
+    # B04-F1 Apply: a skipped logon never saves and never continues.
+    $pre=Get-DeployPrinterLogonDecision ([pscustomobject]@{LogonAttempted=$false;LogonCode=-1;CleanupAttempted=$false;CleanupCode=0;PreExisting=$true;OwnershipCode=0})
+    Assert ($pre.CleanupClass -ceq 'VALIDATION_SKIPPED/PRE_EXISTING' -and -not $pre.SaveCredential -and -not $pre.ContinueSetup -and -not $pre.LogonAttempted -and $null -eq $pre.LogonCode -and $null -eq $pre.CleanupCode) 'B04-F1-AC03 a Present session stops before the credential write'
+    $unk=Get-DeployPrinterLogonDecision ([pscustomobject]@{LogonAttempted=$false;LogonCode=-1;CleanupAttempted=$false;CleanupCode=0;PreExisting=$false;OwnershipCode=2138})
+    Assert ($unk.CleanupClass -ceq 'VALIDATION_SKIPPED/OWNERSHIP_UNKNOWN' -and $unk.OwnershipCode -eq 2138 -and -not $unk.SaveCredential -and -not $unk.ContinueSetup) 'B04-F1-AC03 an unknown state stops before the credential write and keeps its code'
     $legacy=Get-DeployPrinterLogonDecision ([pscustomobject]@{LogonCode=0;CleanupAttempted=$true;CleanupCode=0})
-    Assert ($legacy.CleanupClass -ceq 'SUCCESS') 'B04-R1-01 a result without ownership fields keeps the old classification'
+    Assert ($legacy.CleanupClass -ceq 'SUCCESS' -and $legacy.SaveCredential) 'B04-R1-01 a result without ownership fields keeps the old classification'
+    # B04-F1-AC03 (Architect R1-01): the state gate comes before both credential sources.
+    $noPass=New-Object Security.SecureString
+    foreach($case in @(@('Present',0,'PRE_EXISTING / VALIDATION_SKIPPED'),@('Unknown',2138,'OWNERSHIP_UNKNOWN / VALIDATION_SKIPPED'),@('Throw',2138,'OWNERSHIP_UNKNOWN / VALIDATION_SKIPPED'))){
+        foreach($typed in $true,$false){
+            Reset-B04;$script:sessionState=$case[0];$script:sessionStateCode=$case[1];$script:creds['KE-TOAN']='print'
+            $label=$case[0]+$(if($typed){' typed password'}else{' saved password'})
+            foreach($round in 1,2){
+                $script:calls.Clear()
+                $run=if($typed){Apply-B04 -Model 'Canon LBP2900; Series' -Inf $infPath}else{Apply-B04 -User '' -Pass $noPass -Model 'Canon LBP2900; Series' -Inf $infPath}
+                Assert ($run.Failure -and $run.Calls -ceq 'state:KE-TOAN' -and $run.Saved -ceq 'print' -and $script:printers.Count -eq 0 -and $script:drivers -notcontains 'Canon LBP2900; Series') "B04-F1-AC03 $label round ${round}: no logon, credential write, remote query, driver or Add-Printer ($($run.Calls)) ($($run.Failure))"
+            }
+            Assert ($run.Failure -match [regex]::Escape($case[2]) -and $run.Failure -match 'CHƯA được kiểm tra' -and $run.Failure -match 'Chưa cài driver, chưa thêm máy in' -and $run.Failure -match 'không tự đóng' -and $run.Failure -notmatch 'force|/delete|ép ngắt') "B04-F1-AC03 $label message states what was not done ($($run.Failure))"
+            if($typed){Assert ($run.Failure -match 'vừa nhập' -and $run.Failure -match 'KHÔNG được lưu') "B04-F1-AC03 $label says the typed password is not saved"}
+            else{Assert ($run.Failure -match 'Mật khẩu đã lưu cho KE-TOAN' -and $run.Failure -match 'không sửa, không xoá' -and $run.Failure -notmatch 'vừa nhập') "B04-F1-AC03 $label says the saved password is left as it is ($($run.Failure))"}
+            $g=@($run.Events | Where-Object {$_.Event -eq 'session-gate'})[-1].Data
+            Assert ($g.Stage -ceq 'SessionGate' -and $g.State -ceq $(if($case[0] -ceq 'Present'){'Present'}else{'Unknown'}) -and $g.Code -eq $case[1] -and $g.CredentialSource -ceq $(if($typed){'Typed'}else{'Saved'}) -and -not ($run.Order -match 'logon-test|remote-query|credential-saved') -and -not $run.Log.Contains($secret) -and -not $run.Failure.Contains($secret)) "B04-F1-AC03 $label logs the gate without the password"
+            if($case[1]){Assert ($run.Failure -match 'mã 2138') "B04-F1-AC03 $label shows the pre-check code"}
+        }
+    }
+    Reset-B04;$script:sessionState='Present'
+    $run=Apply-B04
+    Assert ($run.Failure -match 'đóng các ứng dụng / tệp' -and $run.Failure -match 'chỉ khi chắc chắn' -and $run.Failure -match 'công cụ thông thường của Windows') 'B04-F1 amendment A: the user is told how to retry safely'
+    # Absent keeps the saved-password path: no extra logon, no credential write.
+    Reset-B04;$script:creds['KE-TOAN']='print'
+    $run=Apply-B04 -User '' -Pass $noPass
+    Assert (-not $run.Failure -and $run.Calls -ceq 'state:KE-TOAN|remote:KE-TOAN|connect:\\KE-TOAN\Canon2900' -and $run.Saved -ceq 'print') "B04-F1-AC03 Absent: the saved password is used as before ($($run.Calls)) ($($run.Failure))"
+    # The native gate still stops a session that appears between the app's check and the logon.
     Reset-B04;$script:logonPreExisting=$true
-    $run=Apply-B04
+    $run=Apply-B04 -Model 'Canon LBP2900; Series' -Inf $infPath
     $t=@($run.Events | Where-Object {$_.Event -eq 'logon-test'})[0].Data
-    Assert (-not $run.Failure -and $t.CleanupClass -ceq 'PRESERVED/PRE_EXISTING' -and $run.Result.Message -match 'đã có sẵn kết nối \\\\KE-TOAN\\IPC\$ từ trước' -and $run.Saved -ceq 'print') "B04-R1-01 Apply keeps a pre-existing IPC$ connection and says so ($($run.Failure))"
-    Reset-B04;$script:logonOwnership=2138
-    $run=Apply-B04
-    Assert (-not $run.Failure -and $run.Result.Message -match 'Không xác định được kết nối \\\\KE-TOAN\\IPC\$ có từ trước hay không \(mã 2138\)') 'B04-R1-01 Apply reports an unknown ownership instead of claiming a clean close'
+    Assert ($run.Calls -ceq 'state:KE-TOAN|logon:KE-TOAN:print' -and $run.Saved -ceq 'tai-khoan-cu' -and -not $t.LogonAttempted -and -not $t.SaveCredential -and $run.Failure -match 'PRE_EXISTING / VALIDATION_SKIPPED') "B04-F1-AC03 a skipped native logon saves nothing ($($run.Calls))"
+    # Case D Apply: 1219 is a credential conflict; nothing is written and the raw code is logged.
+    Reset-B04;$script:logon=1219
+    $run=Apply-B04 -Model 'Canon LBP2900; Series' -Inf $infPath
+    $t=@($run.Events | Where-Object {$_.Event -eq 'logon-test'})[0].Data
+    Assert ($run.Calls -ceq 'state:KE-TOAN|logon:KE-TOAN:print' -and $run.Saved -ceq 'tai-khoan-cu' -and $run.Failure -match 'Xung đột tài khoản' -and $run.Failure -match '1219' -and $run.Failure -notmatch 'Sai tài khoản|Kiểm tra lại mật khẩu|không phản hồi|không có máy in' -and $t.LogonCode -eq 1219 -and $t.Stage -ceq 'Logon' -and -not $run.Log.Contains($secret)) "B04-F1 Case D Apply: 1219 stops before every side effect ($($run.Failure))"
+    # B04-F1-AC04 native gate: the only place that adds and closes the test connection runs for an Absent session only.
+    Initialize-DeployConnectNative
+    foreach($state in 1,-2138,-5){
+        $script:nativeRuns=0
+        $gate=[TechMaster.LanConnectNative]::ServerLogonWhenAbsent($state,[Func[TechMaster.ServerLogonTestResult]]{$script:nativeRuns++;[TechMaster.LanConnectNative]::ToServerTestResult(0,0)})
+        Assert ($script:nativeRuns -eq 0 -and -not $gate.LogonAttempted -and $gate.LogonCode -ne 0 -and -not $gate.CleanupAttempted -and $gate.PreExisting -eq ($state -eq 1) -and $gate.OwnershipCode -eq $(if($state -lt 0){-$state}else{0})) "B04-F1-AC04 state ${state}: no native add or close, and the result is not a success"
+    }
+    foreach($pair in @(@(0,0),@(0,2250),@(0,2401),@(0,2404),@(0,5),@(1219,0),@(1326,0))){
+        $script:nativeRuns=0;$script:pair=$pair
+        $gate=[TechMaster.LanConnectNative]::ServerLogonWhenAbsent(0,[Func[TechMaster.ServerLogonTestResult]]{$script:nativeRuns++;[TechMaster.LanConnectNative]::ToServerTestResult($script:pair[0],$script:pair[1])})
+        Assert ($script:nativeRuns -eq 1 -and $gate.LogonAttempted -and $gate.LogonCode -eq $pair[0] -and $gate.CleanupCode -eq $pair[1] -and $gate.CleanupAttempted -eq ($pair[0] -eq 0)) "B04-F1-AC04 Absent runs the logon once and keeps both codes ($($pair[0]) / $($pair[1]))"
+    }
+    Assert ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'LanConnect.Native.cs')) -match 'return ServerLogonWhenAbsent\(state,') 'B04-F1-AC04 the server logon test goes through the gate'
     if([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT){
         Initialize-DeployConnectNative
         $state=[TechMaster.LanConnectNative]::ConnectionState('\\techmaster-no-such-host-b04\IPC$')
@@ -748,13 +807,13 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
         $d=Diagnose-B04 '' $null
         Assert ($d.Kind -eq 'Error' -and $d.Message -match ('Mật khẩu đã lưu cho KE-TOAN thuộc tài khoản '+[regex]::Escape($guest)) -and $d.Message -match 'Guest' -and $script:calls.Count -eq 0) "B04-R1-03 Diagnose refuses a saved $guest before any server query ($($script:calls -join '|'))"
         $run=Apply-B04 -User '' -Pass (New-Object Security.SecureString)
-        Assert ($run.Failure -match 'Guest' -and $run.Failure -match 'Chưa đọc máy chủ, chưa lưu, chưa kết nối máy in' -and $run.Calls -ceq '' -and $run.Saved -ceq $guest -and -not ($run.Order -match 'remote-query|connected|credential-saved')) "B04-R1-03 Apply refuses a saved ${guest}: no remote query, credential write or Add-Printer ($($run.Calls))"
+        Assert ($run.Failure -match 'Guest' -and $run.Failure -match 'Chưa đọc máy chủ, chưa lưu, chưa kết nối máy in' -and $run.Calls -ceq 'state:KE-TOAN' -and $run.Saved -ceq $guest -and -not ($run.Order -match 'remote-query|connected|credential-saved')) "B04-R1-03 Apply refuses a saved ${guest}: no remote query, credential write or Add-Printer ($($run.Calls))"
     }
 
     # AC05 server driver
     Reset-B04;$script:remoteDriver=''
     $run=Apply-B04
-    Assert ($run.Failure -match 'không có máy in chia sẻ tên Canon2900' -and $run.Calls -ceq 'logon:KE-TOAN:print|save:KE-TOAN:print|remote:KE-TOAN' -and $run.Failure -match '! Đã hoàn thành và vẫn còn trên máy \(app không hoàn tác\): mật khẩu print cho KE-TOAN') "B04-AC05/AC08 share not on the server: stop before driver and Add-Printer; the saved password is reported as kept ($($run.Failure))"
+    Assert ($run.Failure -match 'không có máy in chia sẻ tên Canon2900' -and $run.Calls -ceq 'state:KE-TOAN|logon:KE-TOAN:print|save:KE-TOAN:print|remote:KE-TOAN' -and $run.Failure -match '! Đã hoàn thành và vẫn còn trên máy \(app không hoàn tác\): mật khẩu print cho KE-TOAN') "B04-AC05/AC08 share not on the server: stop before driver and Add-Printer; the saved password is reported as kept ($($run.Failure))"
     Reset-B04;$script:remoteFail=[Exception]::new('x',[ComponentModel.Win32Exception]::new(1722))
     $run=Apply-B04 -Model 'Canon LBP2900; Series' -Inf $infPath
     Assert ($run.Failure -match 'không cài driver theo phỏng đoán' -and @($script:calls | Where-Object {$_ -match '^(pnputil|driver|connect):'}).Count -eq 0 -and $script:drivers -notcontains 'Canon LBP2900; Series') "B04-AC05 an unread server driver is never replaced by a guessed install ($($run.Calls))"
