@@ -126,5 +126,21 @@ Check $true 'x'
 $pass = Format-ResultLine 'C5' (Get-ResultClass 0 0) $script:Failures $script:InconclusiveReasons @('C5 full Apply on Absent (F5 DEFERRED)')
 Assert ($pass -match 'PASS \(exit 0\)' -and $pass -match 'NOT RUN: C5 full Apply') 'a PASS line still lists what was NOT RUN'
 
+# ---------------- V3-03: the app-log filter is derived from the events the app source actually emits
+$coreText = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'App\PrinterConnect.Core.ps1'))
+$emitted = @([regex]::Matches($coreText, "(?:Write-DeployWindowsToolsLog|Write-DeployPrinterLogSafe)\s+\S+\s+'([^']+)'") | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+$neutral = @('session-gate', 'share-request', 'share-smb', 'logon-test', 'remote-query', 'scan', 'diagnosis')
+Assert ($emitted.Count -ge 30) ('source scan found the emitted event names (' + $emitted.Count + ')')
+foreach ($e in $emitted) {
+    $isForbidden = Test-ForbiddenAppEvent $e
+    $isNeutral = $neutral -contains $e
+    Assert ($isForbidden -ne $isNeutral) ('event ' + $e + ' is classified exactly once (forbidden XOR neutral); a new source event must be reviewed')
+}
+foreach ($n in 'driver-installed', 'driver-staged', 'rpc-done', 'ip-request', 'connect-failed', 'connect-readback-mismatch', 'connected', 'credential-saved', 'share-driver-failed', 'printer-added') {
+    Assert (Test-ForbiddenAppEvent $n) ('forbidden: ' + $n)
+}
+foreach ($n in $neutral) { Assert (-not (Test-ForbiddenAppEvent $n)) ('allowed: ' + $n) }
+Assert (-not (Test-ForbiddenAppEvent '')) 'empty event name is not forbidden'
+
 Write-Host ("B04-F1 field self-test: $checks checks PASS")
 exit 0

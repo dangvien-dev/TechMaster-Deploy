@@ -378,14 +378,22 @@ function Assert-StateUnchanged($Before, $After, [string]$Name) {
     Check ((($After.Printers -join '|') -ceq ($Before.Printers -join '|'))) ($Name + ': printer connections unchanged') ('before=' + $Before.Printers.Count + ' after=' + $After.Printers.Count)
 }
 
+# Events App/PrinterConnect.Core.ps1 can emit (cross-checked against 0126ada) that mean a side effect happened.
+# Families by prefix, plus the exact names outside those prefixes. Neutral events (not forbidden): session-gate, share-request,
+# share-smb, logon-test, remote-query, scan, diagnosis.
+$script:ForbiddenEventPattern = '^(driver-|rpc-|ip-|connect-)'
+$script:ForbiddenEventNames = @('credential-saved', 'share-driver-failed', 'connected', 'port-added', 'port-rollback', 'printer-added', 'queue-failed', 'readback-mismatch', 'test-page')
+function Test-ForbiddenAppEvent([string]$EventName) {
+    if (-not $EventName) { return $false }
+    return (($EventName -match $script:ForbiddenEventPattern) -or ($script:ForbiddenEventNames -contains $EventName))
+}
 function Assert-NoSideEffects([string]$Name) {
     Check ((Count-Calls 'credential-') -eq 0) ($Name + ': no Credential Manager write/delete') ('calls=' + (Count-Calls 'credential-'))
     Check ((Count-Calls 'driver-install') -eq 0) ($Name + ': no driver install') ''
     Check ((Count-Calls 'add-printer') -eq 0) ($Name + ': no Add-Printer') ''
     $events = @((Read-AppLog) | ForEach-Object { [string]$_.Event })
-    foreach ($forbidden in 'credential-saved', 'share-driver-failed', 'connected', 'connect-failed') {
-        Check (-not ($events -contains $forbidden)) ($Name + ': app log has no ' + $forbidden + ' event') ''
-    }
+    $hits = @($events | Where-Object { Test-ForbiddenAppEvent $_ } | Select-Object -Unique)
+    Check ($hits.Count -eq 0) ($Name + ': app log has no side-effect event (driver-*, rpc-*, ip-*, connect-*, credential-saved, share-driver-failed, connected, IP-printer path)') ($(if ($hits.Count -gt 0) { 'found: ' + ($hits -join ', ') } else { 'events seen: ' + (($events | Select-Object -Unique) -join ', ') }))
 }
 
 # ---------------------------------------------------------------- cases
