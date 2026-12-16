@@ -168,7 +168,7 @@ B04-F1 (PR #89, merged 16/12/2026) exposed additional lessons about field-eviden
 
 These lessons apply prospectively and proportionately. They do not retroactively alter B04-F1 acceptance, turn deferred field scenarios into PASS, create a new mandatory evidence package for unrelated work, or override the handoff/PR update rules in `CLAUDE.md`.
 
-## 13. Technical references
+## 14. Technical references
 
 Follow the repository's current technical and release requirements:
 - `DESIGN.md` for UI and system-safety constraints.
