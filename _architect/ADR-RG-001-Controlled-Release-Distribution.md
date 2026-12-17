@@ -130,18 +130,21 @@ Compatibility Bridge is P0: production source switching is blocked until the bri
 
 **Legacy-visible paths** are every path in the payload definition of section 3, plus `update-source.json`. Excluding a file from the index is not enough: the updater's API fallback reads the repository tree of `main` directly.
 
-While legacy clients can consume `main`:
+While any installed legacy client can consume `main`, apply all of the following:
 
-1. A change to any legacy-visible path may reach `main` only as a distribution to users. It must be release-equivalent: tested, and approved by the Founder for legacy distribution on the exact PR head SHA. The merged content of those paths must be identical to the approved content.
-2. Every other change to those paths is frozen out of `main`. Development-only or unapproved payload stays on feature branches.
-3. `sync-index` may only index content that already satisfies rules 1 and 2.
-4. Changes outside legacy-visible paths (for example `_architect/`, `.github/`, `.claude/`) follow the normal rules.
+1. **Distribution-only changes.** A change to any legacy-visible path may reach `main` only as a distribution to users. It must be release-equivalent, tested and explicitly approved by the Founder for legacy distribution on the exact PR head SHA. The merged bytes of every changed legacy-visible path must equal the bytes on that approved head.
+2. **Freeze all other payload.** Development-only or otherwise unapproved changes to legacy-visible paths must remain on feature branches. A PR that mixes such content with an approved distribution is not eligible to merge.
+3. **Index must be part of the approved candidate.** Whenever a PR changes any legacy-visible payload path other than `update-source.json`, that same PR must include the corresponding generated `update-source.json`. The Lead Developer must regenerate it from the PR candidate and run `App/Build-UpdateIndex.ps1 -Check`; the check must pass before Founder approval. The index and payload are therefore covered together by one exact PR head SHA. A standalone or post-merge index update is not an independently approved distribution.
+4. **Post-merge sync must be a no-op.** For an approved distribution, the post-merge `sync-index` operation is expected to find no index difference and must not create a bot commit. If index generation would change `update-source.json`, the operation must fail closed: do not commit or push the new index, do not treat the changed index as approved, and require reconciliation on a new candidate followed by fresh Founder approval bound to its exact PR head. No approval is inherited from the earlier PR.
+5. **Changes outside the legacy-visible set** (for example `_architect/`, `.github/`, `.claude/`) follow normal rules, provided they do not alter updater behavior or the effective legacy-visible payload through another path.
 
-**Owner:** Founder approves each distribution and any exception. The Lead Developer applies the policy to every PR and lists the legacy-visible paths it touches. The Architect checks it in review.
+**Interim enforcement limitation:** this ADR changes policy only; it does not modify the existing workflow. At the reviewed baseline, `sync-index` can create and push an index commit on `main`. Until RG-02 implements and validates fail-closed behavior, the Lead Developer must ensure before merge that the approved candidate already contains the correct generated index and that the post-merge sync is expected to be a no-op. If the existing job nevertheless creates a bot commit, treat that as a policy breach / unapproved distribution, stop further legacy-visible merges, and reconcile the resulting main state before any further distribution. Do not describe the current workflow as technically enforcing this invariant.
 
-**Effective:** when the Founder accepts and merges this ADR. **Enforcement:** until RG-02 this is a procedural control only, because `main` is not protected. RG-02 must add a required check on a protected `main` that fails a PR touching legacy-visible paths without the recorded approval, while still allowing the `sync-index` commit.
+**Owner:** Founder approves each distribution and any exception. The Lead Developer lists every legacy-visible path touched, generates and validates the index in the same PR, and confirms the post-merge no-op expectation. The Architect checks the exact candidate and evidence.
 
-**Exit:** the policy does not expire by date or by a version count. It ends only by a recorded Founder decision made after (a) the bridge is validated on a real installed version and RG-04 is accepted, and (b) a verified measure ensures legacy clients can no longer consume unapproved content from `main`. RG-03 must design that measure. Until then, legacy-visible paths on `main` stay under rules 1–3.
+**Effective:** when the Founder accepts and merges this ADR. **Enforcement:** procedural until RG-02; RG-02 must add a required check on a protected `main` that verifies the approval-bound candidate and index, and must change `sync-index` to fail closed rather than create an unapproved post-merge index commit.
+
+**Exit:** the policy does not expire by date or by a version count. It ends only by a recorded Founder decision made after (a) the bridge is validated on a real installed version and RG-04 is accepted, and (b) a verified measure ensures legacy clients can no longer consume unapproved content from `main`. RG-03 must design that measure. Until then, legacy-visible paths on `main` stay under rules 1–5.
 
 ## 8. Staged delivery
 
