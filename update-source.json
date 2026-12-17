@@ -1166,14 +1166,14 @@
                   {
                       "path":  "Office/Office-Rescue.Core.ps1",
                       "mode":  "100644",
-                      "size":  29955,
-                      "sha":  "06f272e49fff10a2033cf85dfb7c2cdfcf6edad1"
+                      "size":  30295,
+                      "sha":  "1147e101fbf5dc3afbd95e169601712268114bf8"
                   },
                   {
                       "path":  "Office/Office-Rescue.Engine.ps1",
                       "mode":  "100644",
-                      "size":  28208,
-                      "sha":  "7e897c6a9e174e903ca7303164a887509c2564a2"
+                      "size":  30442,
+                      "sha":  "0602a53f8a6f923f6deca59908057a01f20b5fb2"
                   },
                   {
                       "path":  "Office/Office-Rescue.ps1",
@@ -1190,8 +1190,8 @@
                   {
                       "path":  "Office/Test-OfficeRescue.ps1",
                       "mode":  "100644",
-                      "size":  60043,
-                      "sha":  "d00307f34ca0e44360c794f94ec78fb912848216"
+                      "size":  64247,
+                      "sha":  "32f28652a8c3ec64b004fe44ea6e1616ef551a3c"
                   },
                   {
                       "path":  "Office/Office-ODT.ps1",

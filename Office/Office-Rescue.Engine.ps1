@@ -18,9 +18,12 @@ function Get-OfficeRescueFileSnapshot([string]$Path) {
 
 function Get-OfficeRescueReparseAncestor([string]$Path) {
     # Walks every directory from the root down and checks each one before the next component is
-    # resolved, so no symlink / junction / volume mount point is ever traversed. Reparse points
-    # that are not links (OneDrive / cloud files, dedup) do not redirect and are allowed; the
-    # cloud-only file check happens later. Returns the first link directory, or '' when none.
+    # resolved, so a symlink / junction / volume mount point that is ALREADY in place is refused
+    # before the file is opened. This is a check by path followed by a later open by path, not a
+    # handle-based no-follow open: it does not stop a link swapped in after the check (TOCTOU; see
+    # Get-OfficeRescuePathRedirect). Reparse points that are not links (OneDrive / cloud files,
+    # dedup) do not redirect and are allowed; the cloud-only file check happens later. Returns the
+    # first link directory, or '' when none.
     $full = [IO.Path]::GetFullPath($Path)
     $root = [IO.Path]::GetPathRoot($full)
     $current = $root
@@ -31,6 +34,20 @@ function Get-OfficeRescueReparseAncestor([string]$Path) {
         $directory = Get-Item -LiteralPath $current -Force -ErrorAction Stop
         if (Test-OfficeRescueLink $directory) { return $current }
     }
+    return ''
+}
+
+function Get-OfficeRescuePathRedirect([string]$Path) {
+    # R2 P2 (TOCTOU) - DETECTION ONLY, never a race-free guard. Run right after the file was read:
+    # returns the first path that is a symlink / junction / mount point at this moment (an ancestor
+    # directory or the file itself), or '' when none is. The ancestors are checked by path and the
+    # file is then opened by path: Windows PowerShell 5.1 / .NET Framework has no managed no-follow
+    # or handle-based open, so a process that can modify the path may swap a link in between. This
+    # re-check only makes a swap that is STILL in place discard the read; a swap that is reverted
+    # before the re-check, or an open that already followed a link, is not detected.
+    $ancestor = Get-OfficeRescueReparseAncestor $Path
+    if ($ancestor) { return $ancestor }
+    if ((Get-OfficeRescueFileSnapshot $Path).IsLink) { return [IO.Path]::GetFullPath($Path) }
     return ''
 }
 
@@ -278,6 +295,17 @@ function Invoke-OfficeRescueDiagnosis {
             $checks.Add('Định danh tệp: kích thước, thời gian, thuộc tính, SHA-256 – đọc một lần qua handle chỉ đọc.')
             $source = Read-OfficeRescueSource $Path ([long]$snapshot.Length) $findings
             $file.Sha256 = $source.Sha256
+            if ($source.Sha256) {
+                # Anything read through a path that is now a link (or cannot be re-checked) is dropped
+                # before it is parsed, hashed into the report or classified. Detection only, see
+                # Get-OfficeRescuePathRedirect.
+                Set-OfficeRescueProgress $Progress 'Đang kiểm tra lại đường dẫn…'
+                $redirect = $null
+                try { $redirect = Get-OfficeRescuePathRedirect $Path }
+                catch { $findings.Add((New-OfficeRescueFinding File Limit 'File.PathCheck' ('Không kiểm tra lại được đường dẫn sau khi đọc tệp: ' + $_.Exception.GetBaseException().Message))) }
+                if ($redirect) { $findings.Add((New-OfficeRescueFinding File Limit 'File.PathChanged' 'Đường dẫn trở thành symlink / junction trong lúc đọc tệp: bỏ kết quả đọc, không phân tích.' $redirect)) }
+                if ($null -eq $redirect -or $redirect) { $source.Bytes = $null; $file.Sha256 = '' }
+            }
             if ($null -ne $source.Bytes) {
                 Set-OfficeRescueProgress $Progress 'Đang phân tích cấu trúc tài liệu…'
                 $checks.Add('Nhận diện định dạng theo cấu trúc (chữ ký CFB / ZIP), không theo phần mở rộng.')

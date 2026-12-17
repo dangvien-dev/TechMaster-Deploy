@@ -504,7 +504,7 @@ try {
     foreach ($code in 'Office.Install', 'Office.Running', 'Office.AddIns', 'File.Volume', 'File.Acl') { Assert (Test-Finding $report $code) "Environment field $code is present (value or explicit 'không có dữ liệu')" }
     Assert ((Format-OfficeRescueReport $report) -match 'MÔI TRƯỜNG OFFICE') 'Report has an Office environment section'
 
-    # ---- R1 P2: reparse-point ancestors are never traversed ----
+    # ---- R1 P2: symlink / junction ancestors that are already in place are refused ----
     $realFolder = Join-Path $temp 'real-folder'; $junction = Join-Path $temp 'junction-folder'
     New-Item -ItemType Directory -Path (Join-Path $realFolder 'sub') | Out-Null
     [IO.File]::WriteAllBytes((Join-Path $realFolder 'via.docx'), (New-TestDocx))
@@ -518,6 +518,48 @@ try {
         $report = Invoke-OfficeRescueDiagnosis -Path (Join-Path $realFolder 'sub\deep.docx') -AntivirusReader $NoDetections -SkipEnvironment
         Assert ($report.Classification -eq 'CLEAN' -and -not (Test-Finding $report 'File.ReparsePoint')) 'Same file through its real path is inspected (control)'
     } finally { if (Test-Path -LiteralPath $junction) { [IO.Directory]::Delete($junction) } }
+
+    # ---- R2 P2: a link swapped in WHILE the file is read is detected (DETECTION ONLY, not a race-free guard) ----
+    # The swap runs from the Progress.Stage setter, which the engine calls right after the read and
+    # before the re-check: the file is read through the original folder, then the folder is replaced.
+    # A swap that is reverted before the re-check, or an open that already followed a link, is NOT
+    # detected; that residual exposure is recorded in the PR / handoff, not asserted away here.
+    function New-SwapProgress([scriptblock]$Swap) {
+        $state = @{ Done = $false; Stage = ''; Swap = $Swap }
+        $progress = New-Object psobject
+        $progress | Add-Member -MemberType NoteProperty -Name State -Value $state
+        $progress | Add-Member -MemberType ScriptProperty -Name Stage -Value { $this.State.Stage } -SecondValue {
+            $this.State.Stage = [string]$args[0]
+            if (-not $this.State.Done -and $this.State.Stage -like '*kiểm tra lại đường dẫn*') { $this.State.Done = $true; & $this.State.Swap }
+        }
+        return $progress
+    }
+    $raceBase = Join-Path $temp 'race'
+    $raceDir = Join-Path $raceBase 'docs'; $raceAway = Join-Path $raceBase 'docs-moved'; $raceOther = Join-Path $raceBase 'other'
+    New-Item -ItemType Directory -Path $raceDir, $raceOther | Out-Null
+    $racePath = Join-Path $raceDir 'file.docx'
+    [IO.File]::WriteAllBytes($racePath, (New-TestDocx))
+    [IO.File]::WriteAllBytes((Join-Path $raceOther 'file.docx'), (New-TestDocx $WordMacro))
+    $moveAway = { for ($try = 0; $try -lt 20; $try++) { try { [IO.Directory]::Move($raceDir, $raceAway); break } catch { if ($try -eq 19) { throw }; Start-Sleep -Milliseconds 100 } } }
+    $report = Invoke-OfficeRescueDiagnosis -Path $racePath -Progress (New-SwapProgress { }) -AntivirusReader $NoDetections -SkipEnvironment
+    Assert ($report.Classification -eq 'CLEAN' -and $report.File.Sha256 -and -not (Test-Finding $report 'File.PathChanged') -and -not (Test-Finding $report 'File.PathCheck')) 'Stable path: no swap, still CLEAN with SHA-256 (control)'
+    try {
+        $progress = New-SwapProgress { & $moveAway; New-Item -ItemType Junction -Path $raceDir -Target $raceOther | Out-Null }
+        $report = Invoke-OfficeRescueDiagnosis -Path $racePath -Progress $progress -AntivirusReader $NoDetections -SkipEnvironment
+        Assert ($progress.State.Done -and (Test-OfficeRescueLink (Get-Item -LiteralPath $raceDir -Force))) 'Race fixture: the folder became a junction after the file was read'
+        Assert ((Test-Finding $report 'File.PathChanged' 'Limit') -and $report.Classification -eq 'UNKNOWN' -and -not $report.File.Sha256 -and -not @($report.Findings | Where-Object Area -eq 'Document').Count -and (Get-FindingText $report) -match '\\race\\docs') 'Junction swapped in after the read: bytes dropped, nothing parsed, hashed or classified, link path named'
+        Assert (((Get-OfficeRescueNextSteps $report) -join "`n") -match 'symlink / junction') 'Swap finding carries a path-specific next step'
+    } finally {
+        if (Test-Path -LiteralPath $raceDir) { if ((Get-Item -LiteralPath $raceDir -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { [IO.Directory]::Delete($raceDir) } }
+        if (Test-Path -LiteralPath $raceAway) { [IO.Directory]::Move($raceAway, $raceDir) }
+    }
+    try {
+        $progress = New-SwapProgress { & $moveAway }
+        $report = Invoke-OfficeRescueDiagnosis -Path $racePath -Progress $progress -AntivirusReader $NoDetections -SkipEnvironment
+        Assert ($progress.State.Done -and (Test-Finding $report 'File.PathCheck' 'Limit') -and $report.Classification -eq 'UNKNOWN' -and -not $report.File.Sha256) 'Folder gone after the read: path cannot be re-checked, fail closed to UNKNOWN without hash'
+    } finally { if (Test-Path -LiteralPath $raceAway) { [IO.Directory]::Move($raceAway, $raceDir) } }
+    $report = Invoke-OfficeRescueDiagnosis -Path $racePath -Progress (New-SwapProgress { }) -AntivirusReader $NoDetections -SkipEnvironment
+    Assert ($report.Classification -eq 'CLEAN' -and $report.File.Sha256) 'Race fixtures restored: same path is CLEAN again (control)'
 
     # ---- AV correlation (OR1-AC09) ----
     $avPath = New-Fixture 'detected.docm' (New-TestDocx $WordMacro $docmRels ([ordered]@{ 'word/vbaProject.bin' = $vbaBin }))

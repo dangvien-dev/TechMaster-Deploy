@@ -356,6 +356,7 @@ function Get-OfficeRescueNextSteps($Report) {
     if (& $has 'Encrypted') { $steps.Add('Tài liệu có mật khẩu: cần người dùng cung cấp mật khẩu và mở bằng Office để kiểm tra; tool không giải mã.') }
     if (& $has '^File\.Locked|^File\.InUse') { $steps.Add('Tệp đang được tiến trình khác giữ: đóng Word / Excel (kể cả tiến trình chạy ngầm) rồi kiểm tra lại.') }
     if (& $has '^File\.(NetworkPath|PathLength|ReadOnly|LowSpace|Offline|Cloud)') { $steps.Add('Sao chép tệp về ổ cục bộ có đủ dung lượng, đường dẫn ngắn rồi mở / lưu thử bản sao.') }
+    if (& $has '^File\.(ReparsePoint|PathChanged|PathCheck)') { $steps.Add('Đường dẫn đi qua symlink / junction hoặc đã thay đổi trong lúc kiểm tra: dùng đường dẫn thật của tệp (không qua liên kết), bảo đảm không chương trình nào đang đổi thư mục chứa tệp, rồi kiểm tra lại.') }
     if (@($codes | Where-Object { $_ -eq 'File.Internet' }).Count) { $steps.Add('Tệp tải từ Internet: Office mở ở Protected View và chặn macro; đây là bình thường.') }
     $loaded = @($Report.Findings | Where-Object { $_.Code -in 'Office.AddIns', 'Office.StartupFiles' -and $_.Evidence }).Count
     if ((& $has '^Office\.(NotResponding|NormalTemplate)') -or $loaded) { $steps.Add('Thử mở Word / Excel ở Safe Mode (winword /safe, excel /safe) để loại trừ add-in / template khởi động.') }
