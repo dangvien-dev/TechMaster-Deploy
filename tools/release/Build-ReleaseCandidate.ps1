@@ -49,6 +49,29 @@ function Assert-Commit([string]$commit) {
     if ((Get-GitText "cat-file -t $commit").Trim() -cne 'commit') { throw "Not a commit: $commit" }
 }
 
+# Git paths are case-sensitive, Windows names are not by default. Reject exact duplicates and any
+# file or folder that differs only by case, instead of letting one entry overwrite another.
+function Assert-NoPathCollision([string[]]$paths) {
+    $exact = New-Object 'Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+    $folded = New-Object 'Collections.Generic.Dictionary[string,object]' ([StringComparer]::OrdinalIgnoreCase)
+    foreach ($path in $paths) {
+        if (-not $path) { throw 'Empty path.' }
+        if (-not $exact.Add($path)) { throw "Duplicate path: '$path'" }
+        $parts = $path.Split('/')
+        $prefix = ''
+        for ($i = 0; $i -lt $parts.Length; $i++) {
+            if ($i) { $prefix += '/' + $parts[$i] } else { $prefix = $parts[0] }
+            $isFile = $i -eq $parts.Length - 1
+            $known = $null
+            if (-not $folded.TryGetValue($prefix, [ref]$known)) {
+                $folded.Add($prefix, [pscustomobject]@{ name = $prefix; isFile = $isFile; path = $path })
+            } elseif (-not [string]::Equals($known.name, $prefix, [StringComparison]::Ordinal) -or $known.isFile -or $isFile) {
+                throw "Windows path collision: '$($known.path)' and '$path'"
+            }
+        }
+    }
+}
+
 # Payload = update-source.json plus every tracked path the updater accepts. The rule is
 # taken from Assert-DeployPath at $definitionCommit, so it cannot drift from the updater.
 function Get-PayloadEntries([string]$commit, [string]$definitionCommit) {
@@ -59,16 +82,28 @@ function Get-PayloadEntries([string]$commit, [string]$definitionCommit) {
     if ($errors.Count -or $found.Count -ne 1) { throw 'Cannot read Assert-DeployPath from the approved commit.' }
     . ([scriptblock]::Create($found[0].Extent.Text))
 
-    $entries = @{}
-    foreach ($record in ((Get-GitText "ls-tree -r -z --full-tree $commit") -split [char]0)) {
+    $records = @(foreach ($record in ((Get-GitText "ls-tree -r -z --full-tree $commit") -split [char]0)) {
         if (-not $record) { continue }
         if ($record -cnotmatch '^(\d{6}) (\w+) ([0-9a-f]{40})\t(.+)$') { throw 'Unexpected ls-tree record.' }
-        $mode = $Matches[1]; $type = $Matches[2]; $blob = $Matches[3]; $path = $Matches[4]
-        if ($path -cne 'update-source.json') { try { Assert-DeployPath $path } catch { continue } }
-        if ($type -cne 'blob' -or $mode -cnotin '100644', '100755') { throw "Unsupported payload entry: $path ($mode)" }
-        $entries[$path] = [pscustomobject]@{ path = $path; mode = $mode; blob = $blob }
+        [pscustomobject]@{ mode = $Matches[1]; type = $Matches[2]; blob = $Matches[3]; path = $Matches[4] }
+    })
+    # The whole tree is checked: a release commit must be checkable out on Windows.
+    Assert-NoPathCollision @($records | ForEach-Object { $_.path })
+
+    $entries = New-Object 'Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
+    foreach ($record in $records) {
+        $path = $record.path
+        if ($path -cne 'update-source.json') {
+            # A rejected path is not payload; a broken rule must stop the build, not drop files.
+            try { Assert-DeployPath $path }
+            catch [Management.Automation.CommandNotFoundException] { throw }
+            catch { continue }
+        }
+        if ($record.type -cne 'blob' -or $record.mode -cnotin '100644', '100755') { throw "Unsupported payload entry: $path ($($record.mode))" }
+        $entries.Add($path, $record)
     }
-    $names = [string[]]@($entries.Keys)
+    $names = New-Object string[] $entries.Count
+    $entries.Keys.CopyTo($names, 0)
     [Array]::Sort($names, [StringComparer]::Ordinal)
     foreach ($name in $names) { $entries[$name] }
 }
@@ -77,7 +112,9 @@ function Read-ApprovedManifest {
     if ($ExpectedDigest -cnotmatch '^[0-9a-f]{64}$') { throw 'An expected manifest SHA-256 digest is required.' }
     [byte[]]$bytes = [IO.File]::ReadAllBytes((Join-Path $CandidateDirectory 'manifest.json'))
     if ((Get-Sha256 $bytes) -cne $ExpectedDigest) { throw 'Manifest digest does not match the expected digest.' }
-    return [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+    $manifest = [Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+    Assert-NoPathCollision @($manifest.files | ForEach-Object { $_.path })
+    return $manifest
 }
 
 if ($Mode -eq 'Candidate') {
@@ -111,9 +148,9 @@ if ($Mode -eq 'VerifyCandidate') {
     $CandidateDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($CandidateDirectory)
     $manifest = Read-ApprovedManifest
     $payload = Join-Path $CandidateDirectory 'payload'
-    $actual = @{}
+    $actual = New-Object 'Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
     foreach ($file in [IO.Directory]::GetFiles($payload, '*', [IO.SearchOption]::AllDirectories)) {
-        $actual[$file.Substring($payload.Length + 1).Replace('\', '/')] = $file
+        $actual.Add($file.Substring($payload.Length + 1).Replace('\', '/'), $file)
     }
     if ($actual.Count -ne @($manifest.files).Count) { throw 'Candidate has missing or extra files.' }
     foreach ($item in $manifest.files) {
@@ -129,12 +166,12 @@ if ($Mode -eq 'VerifyPublished') {
     $manifest = Read-ApprovedManifest
     Assert-Commit $PublishedCommit
     Assert-Commit $manifest.sourceCommit
-    $published = @{}
-    foreach ($entry in @(Get-PayloadEntries $PublishedCommit $manifest.sourceCommit)) { $published[$entry.path] = $entry }
+    $published = New-Object 'Collections.Generic.Dictionary[string,object]' ([StringComparer]::Ordinal)
+    foreach ($entry in @(Get-PayloadEntries $PublishedCommit $manifest.sourceCommit)) { $published.Add($entry.path, $entry) }
     if ($published.Count -ne @($manifest.files).Count) { throw 'Published commit has missing or extra payload files.' }
     foreach ($item in $manifest.files) {
-        $entry = $published[$item.path]
-        if (-not $entry -or $entry.path -cne $item.path) { throw "Published commit is missing: $($item.path)" }
+        $entry = $null
+        if (-not $published.TryGetValue($item.path, [ref]$entry)) { throw "Published commit is missing: $($item.path)" }
         [byte[]]$bytes = Invoke-GitBytes "cat-file blob $($entry.blob)"
         if ($entry.mode -cne $item.mode -or $bytes.Length -ne [long]$item.size -or (Get-Sha256 $bytes) -cne $item.sha256) {
             throw "Published content differs: $($item.path)"
