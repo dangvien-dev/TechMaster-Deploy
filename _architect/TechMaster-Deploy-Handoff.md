@@ -22,7 +22,8 @@
 ## NEXT
 
 1. Continue Office Rescue Phase 1 through PR #85 within its approved read-only triage scope; review its exact current head and required MEDIUM evidence before acceptance.
-2. Keep Issue #88 and Issue #86 open until their remaining tracking/closure requirements are explicitly resolved; do not infer closure from merged PRs.
+2. Review the documentation-only RG-01 ADR PR on branch `architect/rg-01-controlled-release-2026-12-17`; RG-02–RG-04 require separate Founder approval.
+3. Keep Issue #88 and Issue #86 open until their remaining tracking/closure requirements are explicitly resolved; do not infer issue closure from merged PRs.
 4. For B04-F1, preserve the accepted residual obligations as recorded above; do not claim remote-server validation, F5 full Apply, F6 Unknown or TOCTOU elimination.
 5. PR #90 is MERGED at `6fe08d976da00e269333f1fad53acbcea07c9005`; its handoff reconciliation is reflected in the verified repository snapshot.
 
