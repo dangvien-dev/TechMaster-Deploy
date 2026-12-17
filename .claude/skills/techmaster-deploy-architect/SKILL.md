@@ -153,7 +153,22 @@ B2-03 added lessons about native API contracts, staged side effects, compound fa
 
 These lessons apply prospectively and proportionately. They do not retroactively change B2-03 acceptance criteria, authorize scope expansion, or create a new mandatory test suite for unrelated work.
 
-## 13. Technical references
+## 13. B04-F1 lessons to apply when relevant
+
+B04-F1 (PR #89, merged 16/12/2026) exposed additional lessons about field-evidence granularity, harness assumptions, environment realism and post-merge state:
+
+- **Keep scenario outcomes separate:** do not collapse a mixed field run into a single PASS. Preserve each scenario's result (including PASS, INCONCLUSIVE, NOT RUN and DEFERRED), the exact run/SHA and the evidence artifact. A later isolated rerun may support only that scenario; it does not retroactively turn an earlier runner result into PASS or prove the full runner package passed.
+- **Distinguish a test transcript from a complete evidence package:** an isolated transcript without the runner manifest may support a narrowly described scenario result when its contents, SHA and environment are inspectable, but it does not prove package integrity or satisfy claims that depend on the manifest. State the limitation explicitly.
+- **Validate harness assumptions against the checkout:** do not hard-code a branch name such as `master` when a test may run on a PR branch or a repository whose default branch differs. A harness failure caused by an unavailable Git ref is not a product failure; classify it separately, fix the harness within its approved scope and rerun the affected check.
+- **Match field topology to the claim:** client and server roles running on the same machine do not establish behavior against a separate remote server. Record the actual topology and narrow the claim to what was exercised.
+- **Keep residual-risk acceptance distinct from verification:** Founder acceptance of a named limitation permits the explicitly approved disposition; it does not convert DEFERRED/NOT RUN/INCONCLUSIVE scenarios into PASS, eliminate the underlying risk or imply merge approval beyond the explicit decision.
+- **Track post-merge CI independently:** pre-merge PR CI and push-triggered CI on the merge commit are separate evidence. Verify the run against the exact SHA and report its conclusion; do not infer post-merge success from a green PR check.
+- **Do not silently close known race windows:** when a check-then-act (TOCTOU) race remains, preserve it as a residual risk and do not describe the guard as race-free unless a separately reviewed change actually closes and tests that window.
+- **Reconcile handoff state in the next work item:** after merge, update the canonical handoff with the merge SHA, accepted limitations and current NEXT in the next relevant work-item PR. Do not create a standalone reconciliation PR solely to repair stale handoff state.
+
+These lessons apply prospectively and proportionately. They do not retroactively alter B04-F1 acceptance, turn deferred field scenarios into PASS, create a new mandatory evidence package for unrelated work, or override the handoff/PR update rules in `CLAUDE.md`.
+
+## 14. Technical references
 
 Follow the repository's current technical and release requirements:
 - `DESIGN.md` for UI and system-safety constraints.
