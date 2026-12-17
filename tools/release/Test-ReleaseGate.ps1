@@ -26,9 +26,33 @@ function Save-Commit([string]$message) {
     return (& git -C $repo rev-parse HEAD).Trim()
 }
 
+# Commit a tree with extra entries through a private index, so case-only paths never touch NTFS.
+function New-TreeCommit([string]$base, [string[]]$paths, [string]$mode = '100644', [string]$blob = '') {
+    if (-not $blob) { $blob = (& git -C $repo rev-parse "${base}:App/Sample.ps1").Trim() }
+    $env:GIT_INDEX_FILE = Join-Path $work ('index-' + [guid]::NewGuid().ToString('N'))
+    try {
+        & git -C $repo read-tree $base
+        foreach ($path in $paths) {
+            & git -C $repo update-index --add --cacheinfo "$mode,$blob,$path"
+            if ($LASTEXITCODE -ne 0) { throw "Cannot add fixture entry $path" }
+        }
+        $tree = (& git -C $repo write-tree).Trim()
+        return (& git -C $repo -c user.name=rg02 -c user.email=rg02@example.invalid commit-tree $tree -p $base -m fixture).Trim()
+    } finally { Remove-Item Env:GIT_INDEX_FILE }
+}
+function New-Candidate([string]$commit, [string]$directory) {
+    return & $tool -Mode Candidate -RepoRoot $repo -SourceCommit $commit -ReleaseVersion '1.2.3.4' -CandidateDirectory $directory
+}
+function Assert-BuildRejected([string]$commit, [string]$pattern, [string]$name) {
+    $directory = Join-Path $work ('rejected-' + [guid]::NewGuid().ToString('N'))
+    Assert-Fails { New-Candidate $commit $directory } $pattern $name
+    Assert (-not (Test-Path -LiteralPath $directory)) "$name leaves no artifact"
+}
+
 try {
     [void][IO.Directory]::CreateDirectory((Join-Path $repo 'App'))
     & git -C $repo init -q
+    & git -C $repo config core.ignorecase false
     foreach ($path in '.gitattributes', 'App/Update.Core.ps1', 'App/Build-UpdateIndex.ps1') {
         Copy-Item -LiteralPath (Join-Path $root $path) -Destination (Join-Path $repo $path)
     }
@@ -51,6 +75,52 @@ try {
     Pass 'untouched candidate verifies'
     & $tool -Mode VerifyPublished -RepoRoot $repo -CandidateDirectory $first -ExpectedDigest $digest -PublishedCommit $source
     Pass 'identical published commit verifies'
+
+    # AC5: Git path identity and Windows collisions.
+    $collision = New-TreeCommit $source @('App/sample.ps1')
+    $listed = @(& git -C $repo ls-tree -r --name-only $collision)
+    Assert ($listed -ccontains 'App/Sample.ps1' -and $listed -ccontains 'App/sample.ps1') 'fixture tree holds both spellings'
+    Assert-BuildRejected $collision "Windows path collision: 'App/Sample\.ps1' and 'App/sample\.ps1'" 'case-only file collision is rejected'
+    $hidden = New-TreeCommit $source @('App/SAMPLE.ps1')
+    Assert-Fails { & $tool -Mode VerifyPublished -RepoRoot $repo -CandidateDirectory $first -ExpectedDigest $digest -PublishedCommit $hidden } 'Windows path collision' 'published case-only extra file is rejected'
+    Assert-BuildRejected (New-TreeCommit $source @('App/Module/Tool.ps1', 'App/module/Other.ps1')) 'Windows path collision' 'case-only directory collision is rejected'
+    Assert-BuildRejected (New-TreeCommit $source @('app/Other.ps1')) 'Windows path collision' 'case-only payload folder collision is rejected'
+
+    $many = New-TreeCommit $source @('App/Sample2.ps1', 'App/Sample.cs', 'Office/Sample.ps1')
+    $manyDirectory = Join-Path $work 'many'
+    $manyDigest = New-Candidate $many $manyDirectory
+    $manyPaths = @((Get-Content -LiteralPath (Join-Path $manyDirectory 'manifest.json') -Raw | ConvertFrom-Json).files | ForEach-Object { $_.path })
+    $expected = 'App/Build-UpdateIndex.ps1|App/Sample.cs|App/Sample.ps1|App/Sample2.ps1|App/Update.Core.ps1|Office/Sample.ps1|update-source.json|version.txt'
+    Assert (($manyPaths -join '|') -ceq $expected) 'manifest lists every payload path exactly'
+    & $tool -Mode VerifyCandidate -RepoRoot $repo -CandidateDirectory $manyDirectory -ExpectedDigest $manyDigest
+    Pass 'valid multi-file candidate verifies'
+
+    $manifestPath = Join-Path $manyDirectory 'manifest.json'
+    $valid = [IO.File]::ReadAllText($manifestPath)
+    $entry = [regex]::Match($valid, '\{"path":"App/Sample\.ps1"[^}]*\}').Value
+    foreach ($case in @(
+            @{ name = 'exact duplicate manifest path'; extra = $entry; pattern = 'Duplicate path' },
+            @{ name = 'case-only duplicate manifest path'; extra = $entry.Replace('App/Sample.ps1', 'App/sample.ps1'); pattern = 'Windows path collision' })) {
+        [IO.File]::WriteAllText($manifestPath, $valid.Replace($entry, "$entry,$($case.extra)"))
+        $bad = (Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        Assert-Fails { & $tool -Mode VerifyCandidate -RepoRoot $repo -CandidateDirectory $manyDirectory -ExpectedDigest $bad } $case.pattern "$($case.name) fails candidate check"
+        Assert-Fails { & $tool -Mode VerifyPublished -RepoRoot $repo -CandidateDirectory $manyDirectory -ExpectedDigest $bad -PublishedCommit $many } $case.pattern "$($case.name) fails published check"
+    }
+
+    Assert-BuildRejected (New-TreeCommit $source @('App/Link.ps1') '120000') 'Unsupported payload entry' 'symlink payload entry is rejected'
+    $brokenRule = Join-Path $work 'broken-rule.ps1'
+    [IO.File]::WriteAllText($brokenRule, 'function Assert-DeployPath([string]$path) { Invoke-MissingHelper $path }')
+    $brokenBlob = (& git -C $repo hash-object -w --no-filters $brokenRule).Trim()
+    Assert-BuildRejected (New-TreeCommit $source @('App/Update.Core.ps1') '100644' $brokenBlob) 'Invoke-MissingHelper' 'broken path rule does not silently drop files'
+
+    $childDirectory = Join-Path $work 'child'
+    $childOutput = & {
+        $ErrorActionPreference = 'Continue'
+        powershell.exe -NoProfile -ExecutionPolicy Bypass -File $tool -Mode Candidate -RepoRoot $repo -SourceCommit $collision -ReleaseVersion '1.2.3.4' -CandidateDirectory $childDirectory 2>&1
+    }
+    $childCode = $LASTEXITCODE
+    $childText = (@($childOutput) | ForEach-Object { "$_" }) -join ''
+    Assert ($childCode -ne 0 -and $childText -match 'collision' -and -not (Test-Path -LiteralPath $childDirectory)) 'rejected build exits non-zero without an artifact'
 
     Assert-Fails { & $tool -Mode Candidate -RepoRoot $repo -SourceCommit $source -ReleaseVersion '9.9.9.9' -CandidateDirectory (Join-Path $work 'c3') } 'does not match version' 'version mismatch fails'
     Assert-Fails { & $tool -Mode Candidate -RepoRoot $repo -SourceCommit 'HEAD' -ReleaseVersion '1.2.3.4' -CandidateDirectory (Join-Path $work 'c4') } '40-character' 'moving reference is refused'
