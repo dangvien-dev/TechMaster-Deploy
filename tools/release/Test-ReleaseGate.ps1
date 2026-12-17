@@ -79,7 +79,7 @@ try {
     Assert-Fails { & $tool -Mode VerifyPublished -RepoRoot $repo -CandidateDirectory $first -ExpectedDigest $digest -PublishedCommit $extra } 'missing or extra' 'partial or extended publication fails'
 
     # Same entries, different bytes: -Check accepts this, the byte comparison must not.
-    Remove-Item -LiteralPath (Join-Path $repo 'App/Added.ps1')
+    & git -C $repo rm -q -- App/Added.ps1
     & (Join-Path $repo 'App/Build-UpdateIndex.ps1')
     [IO.File]::AppendAllText((Join-Path $repo 'update-source.json'), "`n")
     [void](Save-Commit 'reformatted index')
