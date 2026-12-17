@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: wpf-${{ github.ref }}
@@ -21,6 +21,18 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          persist-credentials: false
+
+      # On pull requests this checks the merge result, so an index made stale by a newer main fails before merge.
+      - name: Update index byte identity
+        shell: powershell
+        run: |
+          & tools/release/Build-ReleaseCandidate.ps1 -Mode VerifyIndex
+
+      - name: tools/release/Test-ReleaseGate.ps1
+        shell: powershell
+        run: |
+          & tools/release/Test-ReleaseGate.ps1
 
       - name: PowerShell encoding validation
         shell: powershell
@@ -343,45 +355,16 @@ jobs:
             artifacts/*.zip
             artifacts/*.sha256
 
-  sync-index:
+  # Post-merge guard: verification only. It never stages, commits or pushes.
+  verify-index:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: wpf
     runs-on: windows-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: main
-          fetch-depth: 0
-      - name: Cập nhật và đồng bộ update-source.json
+          persist-credentials: false
+      - name: Kiểm tra update-source.json khớp từng byte
         shell: powershell
         run: |
-          git pull --rebase origin main
-          & App/Build-UpdateIndex.ps1
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add update-source.json
-          if ($LASTEXITCODE -ne 0) {
-            throw "Failed to stage update-source.json"
-          }
-          
-          git diff --staged --quiet
-          $diffExitCode = $LASTEXITCODE
-          
-          if ($diffExitCode -eq 0) {
-            Write-Host "Update index is already synchronized."
-          }
-          elseif ($diffExitCode -eq 1) {
-            git commit -m "chore: update update-source.json [skip ci]"
-            if ($LASTEXITCODE -ne 0) {
-              throw "Failed to commit update index."
-            }
-          
-            git push origin main
-            if ($LASTEXITCODE -ne 0) {
-              throw "Failed to push update index."
-            }
-          }
-          else {
-            throw "Failed to inspect staged changes."
-          }
-
+          & tools/release/Build-ReleaseCandidate.ps1 -Mode VerifyIndex
