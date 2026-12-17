@@ -15,6 +15,7 @@
   - **CI:** PR-head Windows WPF run `49834439703` succeeded on PR head `af0002a9587870a3404b54169195d820a2da15dc`. Post-merge Windows WPF run `49836051709` succeeded on merge SHA `c78a6021eaa7a9a705b0495768bd71ccef0a6ea9` ([run](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/49836051709)). This CI result does not upgrade deferred/unrun SMB field scenarios.
 - **B04 residual backlog:** F2 (`0x709` text after RPC query failure; Issue #81); O1 (print/share credentials for one server replace each other); mock-only 2401/2404, `0x11b`, `0x3eb`; `0x00000bcb` root cause unverified.
 - **Office Rescue Phase 1 (Issue #82, MEDIUM):** PR #85 remains OPEN / Draft.
+- **RG-02 — Release Gate (Issue #92, HIGH):** Draft PR #93, partial. Implementation `43bd8d143c0947132420f1917d4081e9e227b958`: read-only workflow, verify-only `verify-index` (replaces `sync-index`), candidate/provenance checks; CI `wpf` success with 20 release-gate tests (CI/INTEGRATION only). **Not implemented:** Founder approval gate and release publication (AC3, AC6). Blocker: automation and Founder use the same GitHub identity `vienkendo`; Environments/rulesets not configured or not readable. RG-01 ADR is PR #91 (unmerged). Compatibility Bridge remains P0.
 - **Other open issue:** Issue #86 remains OPEN although PR #87 is merged. Preserve its issue state until explicitly resolved.
 - **Architect Playbook:** B04-F1 lessons are added in PR #90 alongside this handoff reconciliation. Lessons are prospective and proportionate; they do not create a universal evidence gate or retroactively alter B04-F1 acceptance.
 
@@ -24,6 +25,8 @@
 2. Keep Issue #88 and Issue #86 open until their remaining tracking/closure requirements are explicitly resolved; do not infer closure from merged PRs.
 3. For B04-F1, preserve the accepted residual obligations as recorded above; do not claim remote-server validation, F5 full Apply, F6 Unknown or TOCTOU elimination.
 4. PR #90 is the focused documentation change carrying the B04-F1 Architect lessons and this handoff reconciliation. Its merge state and resulting main SHA must be verified directly from GitHub.
+
+RG-02 parallel NEXT: Founder separates the automation identity from the Founder identity; then complete AC3/AC6 and request Architect review of PR #93.
 
 ## Boundaries
 
