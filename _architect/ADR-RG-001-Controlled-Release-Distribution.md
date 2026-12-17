@@ -29,6 +29,18 @@ Separate development integration from release publication while retaining the cu
 
 This is a proposed architecture decision record for Founder review. It does not create branches/tags, configure repository protections, publish artifacts, authorize a release or authorize implementation of RG-02–RG-04.
 
+### 2.1 Release authority
+
+| Action | Who may do it | Conditions |
+|---|---|---|
+| Create a release candidate | Lead Developer or release automation | Selects an exact, tested `source_commit`; publishes nothing. |
+| Approve | Founder only | Authenticated action bound to the inputs in section 4. |
+| Publish | Dedicated release workflow only | Runs only after it has verified the approval. |
+| Revoke | Founder decides; release workflow executes | Recorded in the release record. The existing tag is never moved or reused. |
+| Roll back | Founder decides; release workflow executes | Needs its own approval. Publishes known-good content through the same provenance checks. |
+
+The revocation record format and the rollback versioning rule are RG-02 design items. The rollback rule must be checked against how installed clients compare versions and commits.
+
 ## 3. Release identities and provenance
 
 The release record must keep these identities distinct:
@@ -58,7 +70,9 @@ A field such as `approved_by: Founder` in a JSON file is not proof of authorizat
 The implementation design must evaluate these mechanisms:
 
 1. **GitHub Environment required reviewers**, only if verified as available and enforceable for this repository's plan, visibility and configuration. Approval must be recorded by GitHub and the workflow must re-check the exact source SHA and release inputs after approval.
-2. **Fallback if Environment protection is unavailable:** an authenticated Founder review/approval on a dedicated release-request PR or equivalent protected GitHub review action. The workflow must verify the approved review identity, the exact head/source SHA and that no new commit or input change occurred after approval.
+2. **Fallback if Environment protection is unavailable:** an authenticated Founder review/approval on a dedicated release-request PR or equivalent protected GitHub review action. The workflow must verify the approved review identity, the exact head/source SHA and that no new commit or input change occurred after approval. GitHub does not let a pull request author approve their own pull request, so a release-request PR must be opened by an identity other than the Founder's.
+
+Under either mechanism, automation and AI agents must not hold the Founder's token, session or other credential. If an approval cannot be told apart from an automated action taken with the Founder's identity, it is not valid and nothing is published.
 
 A workflow dispatch by itself, a Claude-authored comment, a self-authored JSON field, a label, or a green CI status is not sufficient. The allowlisted Founder identity and the repository's actual enforcement capabilities must be established before implementation. If the workflow cannot prove authorization or SHA binding, it must fail closed and publish nothing.
 
@@ -89,6 +103,8 @@ Exact workflow triggers, permissions, concurrency, branch protection/rulesets, t
 The existing `sync-index` workflow is a critical trust boundary. Its main-branch synchronization may update the development index, but it must never write to the production release branch, release manifest or protected version tags.
 
 The release path must independently generate and validate the release manifest from the approved source SHA. It must not promote the mutable `main` index by copying it without re-verifying every published payload file against the approved source.
+
+Observed at the baseline: `.github/workflows/windows-smoke.yml` grants `contents: write` at workflow level, so it applies to every job, including pull request runs (subject to the limits GitHub places on fork PR tokens). Its `sync-index` job commits `update-source.json` and pushes directly to `main`. Changing this is out of scope for RG-01.
 
 RG-02 must inspect the actual workflow YAML and token permissions, including any inherited `GITHUB_TOKEN` permissions, reusable workflows and actions. Do not assume branch-name separation alone prevents a workflow from writing to the release source.
 
@@ -142,6 +158,19 @@ This ADR does not:
 3. **Legacy client population:** no adoption/telemetry mechanism has been established in this ADR. Define a conservative migration completion criterion without assuming all clients have upgraded.
 4. **Main branch during migration:** because legacy clients consume `main`, the temporary policy for updater-visible files is a release-safety requirement, not an optional process note.
 5. **Payload scope:** define exactly which paths are executable/published and whether generated launchers or release packages are part of the manifest. Reuse the current updater allowlist only after reviewing its actual behavior.
+
+### 10.1 Verification status (17/12/2026)
+
+| Item | Status |
+|---|---|
+| Repository is public and owned by an organization | Verified through the GitHub REST API |
+| `main` is not protected; no `release` branch exists | Verified through the GitHub REST API |
+| Repository rulesets list is empty | Verified through the GitHub REST API |
+| Required reviewers are offered for public repositories | Stated in GitHub Docs; not tested on this repository |
+| Organization plan; Environments configuration | Unresolved |
+| Identity used by automation and AI agents | Unresolved |
+
+Until the unresolved items are settled, no release may rely on them.
 
 ## 11. Acceptance criteria for this ADR
 
