@@ -163,6 +163,18 @@ try {
     Assert ($workflow -notmatch 'git\s+(add|commit|push|tag)\b') 'workflow cannot mutate refs'
     Assert ([regex]::Matches($workflow, 'actions/checkout@').Count -eq [regex]::Matches($workflow, 'persist-credentials: false').Count) 'checkout keeps no token'
 
+    # Completeness on the real repository, not only on the fixture.
+    $realHead = (& git -C $root rev-parse HEAD).Trim()
+    $realVersion = [IO.File]::ReadAllText((Join-Path $root 'version.txt')).Trim()
+    $real = Join-Path $work 'real'
+    $realDigest = & $tool -Mode Candidate -RepoRoot $root -SourceCommit $realHead -ReleaseVersion $realVersion -CandidateDirectory $real
+    $realPaths = @((Get-Content -LiteralPath (Join-Path $real 'manifest.json') -Raw | ConvertFrom-Json).files | ForEach-Object { $_.path })
+    $indexPaths = @((Get-Content -LiteralPath (Join-Path $root 'update-source.json') -Raw | ConvertFrom-Json).files | ForEach-Object { $_.path })
+    $missing = @($indexPaths | Where-Object { $realPaths -cnotcontains $_ })
+    Assert ($indexPaths.Count -gt 0 -and -not $missing.Count -and $realPaths -ccontains 'update-source.json') "real repository manifest covers all $($indexPaths.Count) indexed files ($($realPaths.Count) entries)"
+    & $tool -Mode VerifyPublished -RepoRoot $root -CandidateDirectory $real -ExpectedDigest $realDigest -PublishedCommit $realHead
+    Pass 'real repository candidate verifies against its commit'
+
     Write-Host "Release gate tests passed: $script:passed"
 } finally {
     if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
