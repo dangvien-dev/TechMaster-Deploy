@@ -52,16 +52,19 @@ The release record must keep these identities distinct:
 | `release_version` | Product version represented by the release, validated against the approved release inputs. |
 | `manifest_digest` | SHA-256 digest of the canonical release manifest bytes. |
 
-Do not assume `source_commit == release_commit`. A release workflow may generate metadata or create a release commit after source approval. In that case, provenance must prove content equivalence for every executable/published file:
+Do not assume `source_commit == release_commit`. Provenance must instead prove that what was published is exactly what was approved.
 
-1. Enumerate the complete updater-visible executable payload from the approved `source_commit`.
-2. Compute and record a cryptographic content digest (SHA-256) for each path, plus path, size and file mode.
-3. Compare the actual bytes and metadata of every published payload file at `release_commit` against the approved source payload. Any missing, extra, renamed or differing executable file fails the release.
-4. Generate a deterministic manifest with a documented canonical serialization (UTF-8, stable key ordering, stable file ordering, no insignificant whitespace ambiguity).
-5. Compute `manifest_digest` over the exact canonical manifest bytes. Verify it again after publication.
-6. Preserve a machine-verifiable link from the authenticated approval to `source_commit`, `release_version`, the intended release operation and the resulting `release_commit` / `manifest_digest`.
+**Payload definition.** The payload is every path an installed client can consume: every path accepted by `Assert-DeployPath` in `App/Update.Core.ps1` (scripts, XML, C# sources, icons, manifests, documentation, `version.txt` and other metadata), plus any index or release metadata file a client reads. It is not limited to executable binaries. RG-02 must derive the list from the code at the approved SHA.
 
-Git blob IDs may be retained as supplementary provenance, but must not be confused with SHA-256 content digests. A manifest's self-digest must be defined over a canonical representation that excludes the digest field itself or uses a separate detached digest record.
+**Two-phase candidate flow.**
+
+1. **Build the candidate.** From the exact `source_commit`, assemble an immutable candidate: the complete payload, including any generated metadata, and a canonical manifest (UTF-8, stable key and file ordering, one defined serialization) listing `source_commit`, `release_version`, release target, and each path with size, file mode and SHA-256. Compute `manifest_digest` over the exact manifest bytes. Nothing is published.
+2. **Approve the candidate.** Founder approval is bound to `source_commit`, `release_version`, release target (branch and tag name), the complete payload identity and the candidate `manifest_digest`.
+3. **Publish that candidate.** The workflow publishes exactly the approved bytes. It must not rebuild, regenerate, add, remove or substitute any payload file or manifest input.
+4. **Verify the result.** Recompute the payload hashes and `manifest_digest` from `release_commit` and compare them with the approved candidate. Any missing, extra, renamed or differing path fails the release. Record `release_commit` in the release record, linked to the approval; it is not part of the approved manifest.
+5. **Invalidate on change.** Any change to the source SHA, version, target, payload or manifest inputs voids the approval and requires a new candidate and approval.
+
+Git blob IDs may be retained as supplementary provenance, but must not be confused with SHA-256 content digests. The manifest does not contain its own digest; the digest is kept in a detached record.
 
 ## 4. Authenticated Founder authorization
 
@@ -69,14 +72,14 @@ A field such as `approved_by: Founder` in a JSON file is not proof of authorizat
 
 The implementation design must evaluate these mechanisms:
 
-1. **GitHub Environment required reviewers**, only if verified as available and enforceable for this repository's plan, visibility and configuration. Approval must be recorded by GitHub and the workflow must re-check the exact source SHA and release inputs after approval.
-2. **Fallback if Environment protection is unavailable:** an authenticated Founder review/approval on a dedicated release-request PR or equivalent protected GitHub review action. The workflow must verify the approved review identity, the exact head/source SHA and that no new commit or input change occurred after approval. GitHub does not let a pull request author approve their own pull request, so a release-request PR must be opened by an identity other than the Founder's.
+1. **GitHub Environment required reviewers**, only if verified as available and enforceable for this repository's plan, visibility and configuration. Approval must be recorded by GitHub and the workflow must show the candidate `manifest_digest` to the reviewer before approval and re-check it, with the source SHA and release inputs, after approval.
+2. **Fallback if Environment protection is unavailable:** an authenticated Founder review/approval on a dedicated release-request PR or equivalent protected GitHub review action. The release-request PR must contain the candidate manifest, so the approved head SHA covers `source_commit`, version, target and every payload hash. The workflow must verify the approving identity, that exact head SHA, the candidate `manifest_digest` and that no new commit or input change occurred after approval. GitHub does not let a pull request author approve their own pull request, so a release-request PR must be opened by an identity other than the Founder's.
 
 Under either mechanism, automation and AI agents must not hold the Founder's token, session or other credential. If an approval cannot be told apart from an automated action taken with the Founder's identity, it is not valid and nothing is published.
 
 A workflow dispatch by itself, a Claude-authored comment, a self-authored JSON field, a label, or a green CI status is not sufficient. The allowlisted Founder identity and the repository's actual enforcement capabilities must be established before implementation. If the workflow cannot prove authorization or SHA binding, it must fail closed and publish nothing.
 
-Any change to the approved source SHA, release version, payload, manifest inputs or release target invalidates the prior approval and requires a new authenticated approval.
+The invalidation rule in section 3, step 5 applies to both mechanisms.
 
 ## 5. Development and release workflow separation
 
@@ -90,8 +93,8 @@ Any change to the approved source SHA, release version, payload, manifest inputs
 ### Release path
 
 - A separate, manually initiated release workflow consumes an explicitly selected source SHA.
-- It verifies the authenticated Founder approval, exact source SHA, tests, version, payload allowlist, provenance and manifest digest.
-- It prepares/publishes the payload on the controlled `release` branch and creates the protected version tag only after all required checks pass.
+- It builds and tests the immutable candidate, then stops for approval (section 3, steps 1–2).
+- After verifying the approval, it publishes exactly that candidate to the controlled `release` branch and creates the protected version tag (section 3, steps 3–4).
 - Only the release workflow receives the minimum write permissions needed for the release branch and tag operation. Prefer a narrowly scoped GitHub App or equivalent short-lived credential; do not reuse a broad development token.
 - The release workflow must not accept arbitrary artifact or manifest content that bypasses source-SHA verification.
 - Failure at any stage must leave the currently published release unchanged. Partial publication must be detectable and safely retried or rolled back without silently moving an existing tag.
@@ -116,12 +119,29 @@ Therefore:
 
 - Do not change `$script:DeployBranch`, public update source selection, API fallback validation or production index semantics in RG-01, RG-02 or RG-03.
 - Do not move, repurpose or stop maintaining the current `main` update path until an explicit compatibility transition has been designed and verified.
-- The bridge must first deliver a release-aware updater through a path that existing installed versions can consume safely.
-- During the bridge window, updater-visible content committed to `main` remains visible to legacy clients. The migration plan must therefore define a temporary policy for those paths (for example, freeze non-release changes to updater-visible files or require release-equivalent controls for every such change) until legacy clients can no longer consume unapproved development content.
+- The bridge (RG-03) must first deliver a release-aware capability through a path that existing installed versions can consume safely, without changing which source they select. That delivery is itself a distribution under section 7.1.
+- During the bridge window, everything updater-visible on `main` is distributed to legacy clients. The policy in section 7.1 is mandatory.
 - Define how legacy versions, bridge-capable versions, offline clients, failed migrations and rollback are handled. Do not assume telemetry or universal adoption unless an actual mechanism exists.
 - Test against a real existing installed version and preserve its ability to update and recover. Mock-only proof is insufficient for the compatibility claim.
 
 Compatibility Bridge is P0: production source switching is blocked until the bridge's acceptance criteria and real installed-version validation are complete and Founder-approved.
+
+### 7.1 Migration-window policy (invariant)
+
+**Legacy-visible paths** are every path in the payload definition of section 3, plus `update-source.json`. Excluding a file from the index is not enough: the updater's API fallback reads the repository tree of `main` directly.
+
+While legacy clients can consume `main`:
+
+1. A change to any legacy-visible path may reach `main` only as a distribution to users. It must be release-equivalent: tested, and approved by the Founder for legacy distribution on the exact PR head SHA. The merged content of those paths must be identical to the approved content.
+2. Every other change to those paths is frozen out of `main`. Development-only or unapproved payload stays on feature branches.
+3. `sync-index` may only index content that already satisfies rules 1 and 2.
+4. Changes outside legacy-visible paths (for example `_architect/`, `.github/`, `.claude/`) follow the normal rules.
+
+**Owner:** Founder approves each distribution and any exception. The Lead Developer applies the policy to every PR and lists the legacy-visible paths it touches. The Architect checks it in review.
+
+**Effective:** when the Founder accepts and merges this ADR. **Enforcement:** until RG-02 this is a procedural control only, because `main` is not protected. RG-02 must add a required check on a protected `main` that fails a PR touching legacy-visible paths without the recorded approval, while still allowing the `sync-index` commit.
+
+**Exit:** the policy does not expire by date or by a version count. It ends only by a recorded Founder decision made after (a) the bridge is validated on a real installed version and RG-04 is accepted, and (b) a verified measure ensures legacy clients can no longer consume unapproved content from `main`. RG-03 must design that measure. Until then, legacy-visible paths on `main` stay under rules 1–3.
 
 ## 8. Staged delivery
 
@@ -129,10 +149,20 @@ Compatibility Bridge is P0: production source switching is blocked until the bri
 |---|---|---|
 | RG-01 | This ADR and release governance specification | Documentation review and Founder acceptance |
 | RG-02 | Release Gate CI, workflow isolation, authenticated approval enforcement, protected refs and provenance checks | Separate approved brief; no updater source switch |
-| RG-03 | Compatibility Bridge for already-installed clients | Separate approved brief; existing-version migration and rollback tests |
-| RG-04 | Updater integration with the approved release source | Separate approved brief; only after RG-02 and RG-03 acceptance |
+| RG-03 | Compatibility Bridge: additive, backward-compatible ability to understand and validate release metadata. The default source and source-selection behavior stay as they are (`main`) | Separate approved brief; existing-version migration and rollback tests |
+| RG-04 | Production source-selection switch to the approved release source | Separate approved brief and Founder approval; only after RG-02 and RG-03 acceptance |
 
 No stage is automatically authorized by approval or merge of this ADR. Each requires its own locked scope, baseline, file allowlist, risk classification, measurable acceptance criteria and validation plan under root `CLAUDE.md` §10.1.
+
+### 8.1 RG-02 acceptance criteria: least privilege
+
+The RG-02 brief must include, and its validation must prove, at least:
+
+1. Every workflow defaults to read-only permissions at workflow level.
+2. Write scopes are granted only on the specific jobs that need them, with only the scopes they need.
+3. The effective `GITHUB_TOKEN` permissions of every job are audited, including reusable workflows and third-party actions.
+4. The `release` branch and version tags are protected separately (branch protection or rulesets). A different branch name is not a security boundary.
+5. A negative test shows that PR validation cannot publish, or create, move or delete protected release refs.
 
 ## 9. Invariants and non-goals
 
@@ -164,13 +194,21 @@ This ADR does not:
 | Item | Status |
 |---|---|
 | Repository is public and owned by an organization | Verified through the GitHub REST API |
-| `main` is not protected; no `release` branch exists | Verified through the GitHub REST API |
-| Repository rulesets list is empty | Verified through the GitHub REST API |
+| `main` is not protected; no `release` branch exists | Verified through the GitHub REST API (evidence below) |
+| Repository rulesets list is empty | Verified through the GitHub REST API (evidence below) |
 | Required reviewers are offered for public repositories | Stated in GitHub Docs; not tested on this repository |
 | Organization plan; Environments configuration | Unresolved |
 | Identity used by automation and AI agents | Unresolved |
 
 Until the unresolved items are settled, no release may rely on them.
+
+Evidence, retrieved 2026-12-17T04:28:28Z by Claude Code. It is a point-in-time reading and must be re-checked before use.
+
+| Endpoint (`repos/dangvien-dev/TechMaster-Deploy/…`) | Response (relevant fields) |
+|---|---|
+| `GET branches/main` | `"protected": false`, `"protection": {"enabled": false, "required_status_checks": {"enforcement_level": "off"}}`, `commit.sha` = `6fe08d976da00e269333f1fad53acbcea07c9005` |
+| `GET rulesets` | `[]` |
+| `GET branches/release` | HTTP 404, `"Branch not found"` |
 
 ## 11. Acceptance criteria for this ADR
 
@@ -178,7 +216,7 @@ Until the unresolved items are settled, no release may rely on them.
 - Founder authorization is an authenticated GitHub action bound to the exact source SHA and all release inputs; JSON self-assertion is explicitly rejected.
 - Development `sync-index` cannot publish to the production release source; RG-02 is tasked to inspect actual workflow permissions.
 - `source_commit`, `release_commit`, `release_version` and `manifest_digest` are distinct and their provenance relationship is verifiable.
-- Executable payload equivalence is verified file-by-file when source and release commits differ.
+- Payload equivalence (every updater-consumed path) is verified file-by-file against one approved candidate manifest digest.
 - Compatibility Bridge is P0 and blocks updater source switching; the legacy `main` behavior and migration-window risk are explicit.
 - GitHub plan/enforcement assumptions are either verified or clearly left open with a fail-closed fallback requirement.
 - No product code, updater, CI/CD, release metadata, branch protection, production branch or tag is changed by this ADR.
