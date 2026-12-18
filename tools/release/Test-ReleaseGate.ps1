@@ -160,9 +160,9 @@ try {
     $workflow = [IO.File]::ReadAllText((Join-Path $root '.github/workflows/windows-smoke.yml'))
     Assert ($workflow -match '(?m)^permissions:\r?\n  contents: read\r?$') 'workflow default is read-only'
     Assert ($workflow -notmatch ':\s*write\b') 'no job holds a write permission'
-    Assert ($workflow -notmatch 'git\s+(?:(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)\S+\s+|--\S+\s+)*(add|commit|push|tag|update-ref|branch|fetch|merge|reset)\b') 'workflow cannot mutate refs'
+    Assert ($workflow -notmatch 'git\s+(?:(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)(?:"[^"]*"|'[^']*'|\S+)\s+|--\S+\s+)*(add|commit|push|tag|update-ref|branch|fetch|merge|reset)\b') 'workflow cannot mutate refs'
     foreach ($sample in 'git push origin main', 'git -C repo push', 'git -c user.name=x -C ../r commit -m x', 'git --git-dir=.git tag v1', 'git -C "a b" update-ref refs/heads/x HEAD') {
-        Assert ($sample -match 'git\s+(?:(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)\S+\s+|--\S+\s+)*(add|commit|push|tag|update-ref|branch|fetch|merge|reset)\b') "ref-mutation detector flags: $sample"
+        Assert ($sample -match 'git\s+(?:(?:-C|-c|--git-dir|--work-tree)(?:\s+|=)(?:"[^"]*"|'[^']*'|\S+)\s+|--\S+\s+)*(add|commit|push|tag|update-ref|branch|fetch|merge|reset)\b') "ref-mutation detector flags: $sample"
     }
     Assert ([regex]::Matches($workflow, 'actions/checkout@').Count -eq [regex]::Matches($workflow, 'persist-credentials: false').Count) 'checkout keeps no token'
 
