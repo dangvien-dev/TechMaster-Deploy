@@ -23,7 +23,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # On pull requests this checks the merge result, so an index made stale by a newer main fails before merge.
+      # On pull requests this checks the merge result at the time CI last ran. It does not block merging: main has no branch
+      # protection, and a stale index is caught only if CI reruns after main moves. The Founder must confirm a fresh result.
       - name: Update index byte identity
         shell: powershell
         run: |
