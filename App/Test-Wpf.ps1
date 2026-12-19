@@ -88,7 +88,7 @@ foreach ($scale in 1.0,1.25,1.5) {
     $main.Content.Measure($size); $main.Content.Arrange((New-Object Windows.Rect($size))); $main.UpdateLayout()
     Assert ($main.FindName('headerUpdate').ActualHeight -gt 0 -and $main.FindName('headerUpdate').ActualHeight -eq $main.FindName('btnRefresh').ActualHeight) "Aligned header button height at scale $scale"
     Assert ($main.FindName('goWindows').ActualWidth -gt 150 -and $main.FindName('goDiagnostics').ActualHeight -ge 70 -and $main.FindName('ovWebCommand').ActualWidth -gt 200 -and $main.FindName('ovComputer').ActualWidth -gt 0) "Tổng quan tiles and command are laid out at scale $scale"
-    foreach ($button in 'chkAvDeep','btnAvDiagnostic','btnAvRepair','btnAvLastResult','avBar','lblAvProgress','avProgressPanel','btnDefaults','btnPrinterCleanup','btnPrinterIp','btnPrinterShare','btnDefaultApps','btnLanAccounts','btnLanShare','btnLanConnect','btnLanDiscovery','btnNetworkRun','btnLanCopyCommand','btnOverviewNetworkRun','btnOverviewCopyCommand','btnOverviewRefresh','btnOverviewCopy','btnOverviewChanges','btnOverviewGuide','btnPaintStore','btnDriverFix','btnDriverGuide','btnFormat','btnKeyboard','btnExport','bDl','btnWindowsIso','btnBasicAppInstall','checkUpdate','btnManageApps','btnQuickGuide','btnContact','btnResetIdentity','btnSaveIdentity','btnRemoveLogo','btnWindowsSetupKey','btnConfirmRetail','btnConfirmCompany') {
+    foreach ($button in 'btnOfficeRescue','chkAvDeep','btnAvDiagnostic','btnAvRepair','btnAvLastResult','avBar','lblAvProgress','avProgressPanel','btnDefaults','btnPrinterCleanup','btnPrinterIp','btnPrinterShare','btnDefaultApps','btnLanAccounts','btnLanShare','btnLanConnect','btnLanDiscovery','btnNetworkRun','btnLanCopyCommand','btnOverviewNetworkRun','btnOverviewCopyCommand','btnOverviewRefresh','btnOverviewCopy','btnOverviewChanges','btnOverviewGuide','btnPaintStore','btnDriverFix','btnDriverGuide','btnFormat','btnKeyboard','btnExport','bDl','btnWindowsIso','btnBasicAppInstall','checkUpdate','btnManageApps','btnQuickGuide','btnContact','btnResetIdentity','btnSaveIdentity','btnRemoveLogo','btnWindowsSetupKey','btnConfirmRetail','btnConfirmCompany') {
         Assert ($null -ne $main.FindName($button)) "$button exists at scale $scale"
     }
 }
@@ -241,6 +241,13 @@ $repair.Close()
 $root=Split-Path -Parent $PSScriptRoot
 $office= . (Join-Path $root 'Office/Office-Cleanup.ps1') -Mode Inspect -ValidateOnly
 Assert ($office -is [Windows.Window] -and $office.FindName('Keys').IsReadOnly -and -not $office.FindName('DeleteKeys').IsEnabled) 'Office inventory UI is read-only in Inspect mode'
+$rescue= . (Join-Path $root 'Office/Office-Rescue.ps1') -Path 'C:\Docs\a.docx' -ValidateOnly
+foreach($scale in 1.0,1.5){$size=New-Object Windows.Size((1000/$scale),(740/$scale));$rescue.Content.Measure($size);$rescue.Content.Arrange((New-Object Windows.Rect($size)));$rescue.UpdateLayout()
+    Assert ($rescue.FindName('Inspect').IsEnabled -and -not $rescue.FindName('Cancel').IsEnabled -and -not $rescue.FindName('CopyReport').IsEnabled -and -not $rescue.FindName('SaveReport').IsEnabled -and $rescue.FindName('Report').IsReadOnly) "Office Rescue opens idle and read-only at scale $scale"
+    # The 40 DIP input frame is applied at load time and checked by App/Test-DesignRules.ps1 for this window.
+    Assert ($rescue.FindName('FilePath').Text -eq 'C:\Docs\a.docx' -and $rescue.FindName('FilePath').Parent -is [Windows.Controls.Border] -and $null -eq $rescue.FindName('Browse')) "Office Rescue keeps the pasted path in a framed input and has no file picker at scale $scale"}
+$rescue.Close()
+& (Join-Path $root 'Office/Test-OfficeRescue.ps1')
 $ultra= . (Join-Path $root 'FixClone/UltraViewer-Reset.ps1') -ValidateOnly
 Assert ($ultra -is [Windows.Window] -and $null -ne $ultra.FindName('Restore')) 'UltraViewer UI loads with restore action; no identity mutation'
 $keyboard= . (Join-Path $root 'FixClone/Fix-BanPhim.ps1') -ValidateOnly
