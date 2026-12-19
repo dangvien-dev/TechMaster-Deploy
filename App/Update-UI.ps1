@@ -119,7 +119,8 @@ function Start-DeployUpdateInline([ValidateSet('Check', 'History', 'RollbackInfo
         $work = Join-Path $env:LOCALAPPDATA ('TechMaster Deploy/Update Inline/' + [guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $work -Force -ErrorAction Stop | Out-Null
         $script:updateInline.Work = $work; $script:updateInline.Operation = $operation
-        $startMessage = switch ($operation) { 'Check' { 'Đang kiểm tra phiên bản mới…' } 'History' { 'Đang đọc lịch sử cập nhật…' } default { 'Đang đọc thông tin khôi phục…' } }
+        # The progress bar is indeterminate: it shows "processing", not a download percentage.
+        $startMessage = switch ($operation) { 'Check' { 'Đang kiểm tra phiên bản mới (chỉ xử lý, chưa tải gói cập nhật)…' } 'History' { 'Đang đọc lịch sử cập nhật…' } default { 'Đang đọc thông tin khôi phục…' } }
         if ($operation -eq 'Check') { Set-DeployUpdateInlineView 'Checking' $startMessage '' '–' } else { Set-DeployUpdateInlineView 'Checking' $startMessage }
         $script:updateInline.Job = Start-DeployWork @'
 param($directory, $operation, $root, $work)
@@ -166,8 +167,23 @@ function Update-DeployUpdateInline {
     } finally { Remove-DeployUpdateInlineWork }
 }
 function Stop-DeployUpdateInline {
+    # Called when the main window closes, so the timer-driven Update-DeployUpdateInline will
+    # not run again. Cancel the worker, wait (bounded) until it has really stopped, then
+    # release its pipeline/runspace and remove only this step's own directory. If the worker
+    # has not stopped in time, leave both its runspace and its directory alone: deleting a
+    # directory under a live writer is worse than a small leftover folder.
     $updateInlineTimer.Stop()
-    if ($script:updateInline.Job) { Request-DeployWorkCancel $script:updateInline.Job }
+    $job = $script:updateInline.Job
+    if (-not $job) { return }
+    $script:updateInline.Job = $null
+    Request-DeployWorkCancel $job
+    $stopped = $job.Async.IsCompleted
+    if (-not $stopped) { $stopped = $job.Async.AsyncWaitHandle.WaitOne(3000) }
+    if (-not $stopped) { return }
+    # EndInvoke reports the stop we requested (PipelineStoppedException); Receive-DeployWork
+    # disposes the pipeline and runspace in its finally block either way.
+    try { $null = Receive-DeployWork $job } catch { if (-not $job.Cancelled) { throw } }
+    Remove-DeployUpdateInlineWork
 }
 $updateInlineTimer = New-DeployTimer 200 { Update-DeployUpdateInline }
 $form.Add_Closed({ Stop-DeployUpdateInline })

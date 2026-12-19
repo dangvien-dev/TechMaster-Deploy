@@ -596,8 +596,8 @@
                   {
                       "path":  "App/Test-Update.ps1",
                       "mode":  "100644",
-                      "size":  25020,
-                      "sha":  "29687512b2bb7efb0fa7aa173e00ab52ad8088b1"
+                      "size":  28012,
+                      "sha":  "7660ca0dfe345794715b21fe464006978901f097"
                   },
                   {
                       "path":  "App/Test-UpdateEngine.ps1",
@@ -698,8 +698,8 @@
                   {
                       "path":  "App/Update-UI.ps1",
                       "mode":  "100644",
-                      "size":  12403,
-                      "sha":  "c56c209a3845ef87b2020c11ee8b956494d734aa"
+                      "size":  13477,
+                      "sha":  "e90287a8bb300a28267e879906861b4a8c08130c"
                   },
                   {
                       "path":  "App/Windows.Tools.ps1",

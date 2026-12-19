@@ -218,13 +218,20 @@ try {
         function Show-DeployUpdater { $script:inlineShown++ }
         function Start-DeployWork([string]$code, [object[]]$arguments = @()) {
             $script:inlineCode = $code; $script:inlineArgs = $arguments; $script:inlineStarted++
-            $script:inlineAsync = @{ IsCompleted = $false }
+            $script:inlineAsync = [pscustomobject]@{ IsCompleted = $false; AsyncWaitHandle = [pscustomobject]@{} }
+            $script:inlineAsync.AsyncWaitHandle | Add-Member ScriptMethod WaitOne { param($milliseconds) $script:inlineWaitedMs = $milliseconds; if ($script:inlineWorkerStops) { $script:inlineAsync.IsCompleted = $true }; return [bool]$script:inlineWorkerStops }
             return @{ Async = $script:inlineAsync; Cancelled = $false }
         }
-        function Receive-DeployWork($work) { if ($script:inlineFail) { throw $script:inlineFail }; return @($script:inlineItems) }
-        function Request-DeployWorkCancel($work) { $script:inlineCancelled = $true }
+        function Receive-DeployWork($work) {
+            $script:inlineReceived++
+            if ($work.Cancelled) { throw 'pipeline stopped' }
+            if ($script:inlineFail) { throw $script:inlineFail }
+            return @($script:inlineItems)
+        }
+        function Request-DeployWorkCancel($work) { if (-not $work.Async.IsCompleted -and -not $work.Cancelled) { $work.Cancelled = $true; $script:inlineCancelled = $true } }
         $script:updateProcess = $null; $script:startedArguments = $null
         $script:updateInline = @{ Job = $null; Work = ''; Operation = ''; Release = $null; State = 'Idle' }
+        $script:inlineReceived = 0; $script:inlineWorkerStops = $true; $script:inlineWaitedMs = 0
         $script:inlineStarted = 0; $script:inlineShown = 0; $script:inlineFail = ''; $script:inlineCancelled = $false; $script:badgeCalls = @()
         $inlineBase = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'TechMaster Deploy/Update Inline'))
         function Complete-InlineFixture($result, [string]$current = '2.2.33.0') {
@@ -240,6 +247,7 @@ try {
         Assert ([IO.Path]::GetFullPath($inlineWork).StartsWith($inlineBase + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $inlineWork -PathType Container)) 'Inline work directory is private to the inline step'
         Assert ($null -eq $script:startedArguments -and $script:inlineCode -match 'Invoke-DeployUpdateTask' -and $script:inlineCode -notmatch 'Close-DeployForUpdate|Install-DeployUpdate|Undo-DeployUpdate') 'Inline worker uses the shared engine task and never launches or runs a transaction'
         Assert ($updateInlineTimer.Active -and $updInline.Visibility -ceq 'Visible' -and $updProgress.IsIndeterminate -and $script:updateInline.State -ceq 'Checking') 'Inline Check shows a visible busy state'
+        Assert ($updMessage.Text -match 'chưa tải' -and $updProgress.Value -eq 0) 'Indeterminate progress is a processing state, not a download percentage'
         Assert (-not $checkUpdate.IsEnabled -and -not $localUpdate.IsEnabled -and -not $historyUpdate.IsEnabled -and -not $rollbackUpdate.IsEnabled) 'Inline actions are blocked while a step is running'
         Start-DeployUpdateInline 'History'
         Assert ($script:inlineStarted -eq 1) 'A second inline step cannot overlap a running one'
@@ -278,6 +286,13 @@ try {
         Assert (-not (Test-Path -LiteralPath $failedWork) -and $checkUpdate.IsEnabled -and $null -eq $script:updateInline.Job) 'A failed inline step still cleans up and unlocks actions'
         $script:inlineFail = ''
 
+        # Retry after Error: actions are enabled again and a new private directory is used.
+        $startedBeforeRetry = $script:inlineStarted
+        Start-DeployUpdateInline 'Check'
+        Assert ($script:inlineStarted -eq $startedBeforeRetry + 1 -and $script:updateInline.State -ceq 'Checking' -and $updMessage.Kind -ceq 'Working' -and [string]$script:inlineArgs[3] -cne $failedWork) 'A failed step can be retried with a new private work directory'
+        Complete-InlineFixture ([pscustomobject]@{ state = 'Latest'; message = 'Đã kiểm tra lại.' })
+        Assert ($script:updateInline.State -ceq 'Latest') 'Retry replaces the earlier error with the new result'
+
         # Only read-only operations are accepted.
         $beforeStarts = $script:inlineStarted
         foreach ($blocked in 'Apply', 'Rollback', 'PrepareOnline', 'PrepareLocal') {
@@ -292,9 +307,25 @@ try {
         Start-DeployUpdateInline 'Check'
         Assert ($script:inlineShown -eq 1 -and $script:inlineStarted -eq $beforeStarts) 'An open updater window is recalled instead of starting an inline step'
         $script:updateProcess = $null
+
+        # Closing the window while the worker runs: cancel, wait for the stop, release the
+        # pipeline/runspace once, then remove only this step's own directory.
+        $script:inlineWorkerStops = $true; $script:inlineCancelled = $false; $receivedBefore = $script:inlineReceived
         Start-DeployUpdateInline 'Check'
+        $closeWork = [string]$script:inlineArgs[3]
+        Assert (Test-Path -LiteralPath $closeWork -PathType Container) 'Work directory exists while the worker runs'
         Stop-DeployUpdateInline
-        Assert ($script:inlineCancelled -and -not $updateInlineTimer.Active) 'Closing the main window cancels a running inline step'
+        Assert ($script:inlineCancelled -and -not $updateInlineTimer.Active -and $null -eq $script:updateInline.Job) 'Closing the main window cancels a running inline step'
+        Assert ($script:inlineReceived -eq $receivedBefore + 1) 'Closing the window releases the stopped worker pipeline and runspace exactly once'
+        Assert (-not (Test-Path -LiteralPath $closeWork) -and $script:updateInline.Work -ceq '') 'Closing the window removes the step directory after the worker stopped'
+
+        # A worker that has not stopped in time keeps its directory and is not disposed under it.
+        $script:inlineWorkerStops = $false; $script:inlineCancelled = $false; $receivedBefore = $script:inlineReceived; $script:inlineWaitedMs = 0
+        Start-DeployUpdateInline 'Check'
+        $busyWork = [string]$script:inlineArgs[3]
+        Stop-DeployUpdateInline
+        Assert ($script:inlineCancelled -and $script:inlineReceived -eq $receivedBefore -and (Test-Path -LiteralPath $busyWork -PathType Container)) 'A worker that has not stopped keeps its directory and runspace'
+        Assert ($script:inlineWaitedMs -gt 0 -and $script:inlineWaitedMs -le 5000) 'Waiting for the worker to stop is bounded'
     } finally { $env:LOCALAPPDATA = $savedInlineLocal }
 } finally { Remove-Item -LiteralPath $temp -Recurse -Force }
 Write-Host "PASS: $script:checks updater assertions; real ZIP, install, preservation and rollback transactions."

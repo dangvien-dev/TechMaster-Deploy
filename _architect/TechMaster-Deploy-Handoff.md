@@ -30,7 +30,7 @@
 3. For B04-F1, preserve the accepted residual obligations as recorded above; do not claim remote-server validation, F5 full Apply, F6 Unknown or TOCTOU elimination.
 4. PR #90 is the focused documentation change carrying the B04-F1 Architect lessons and this handoff reconciliation. Its merge state and resulting main SHA must be verified directly from GitHub.
 
-5. Issue #94: Architect review PR triển khai; nếu cần Tải/Chuẩn bị inline thì Founder duyệt allowlist thêm `App/Update-App.ps1` (nhận payload đã chuẩn bị và tự xác minh lại trước Apply).
+5. Issue #94 (scope A hiện tại, PR #96): Architect review vòng 2 (R1 cleanup khi đóng cửa sổ đã sửa); Founder VM/DPI. Ý tưởng NGOÀI scope, chỉ khi Founder duyệt allowlist riêng: mở rộng `App/Update-App.ps1` để Tải/Chuẩn bị inline (nhận payload chuẩn bị sẵn, tự xác minh lại trước Apply).
 
 ## Boundaries
 
