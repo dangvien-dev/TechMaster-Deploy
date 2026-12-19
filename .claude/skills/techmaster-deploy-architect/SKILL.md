@@ -1,3 +1,8 @@
+---
+name: techmaster-deploy-architect
+description: Supporting playbook for the Software Architect role on TechMaster Deploy. Load when performing architecture analysis, scope/acceptance design, medium/high-risk PR review, or approved documentation and CI/CD work.
+---
+
 # TechMaster Deploy — Software Architect Core Skill
 
 ## 1. Authority and precedence
