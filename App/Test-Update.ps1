@@ -190,5 +190,142 @@ try {
         Assert ($parseErrors.Count -eq 0 -and $form.IsEnabled -and -not $tabs.IsEnabled -and $header.IsEnabled -and -not $btnRefresh.IsEnabled -and $updateTimer.Active) 'Encoded updater command parses; controls are blocked while main window remains closable'
         Assert ($decoded.Contains("-CloseRequestPath '" + $script:updateCloseRequest.Replace("'", "''") + "'")) 'Updater receives the unique per-run close request path'
     } finally { $env:LOCALAPPDATA = $savedLocalAppData; $env:SystemRoot = $savedSystemRoot }
+
+    # Issue #94: read-only update steps run inline in the main window. Apply and
+    # Rollback must never be reachable there; they stay in the updater process.
+    $savedInlineLocal = $env:LOCALAPPDATA
+    try {
+        $env:LOCALAPPDATA = Join-Path $temp 'inline local'
+        New-Item -ItemType Directory -Path $env:LOCALAPPDATA -Force | Out-Null
+        $Root = Join-Path $temp 'inline root'
+        $inlineTokens = $null; $inlineErrors = $null
+        $inlineAst = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Update-UI.ps1'), [ref]$inlineTokens, [ref]$inlineErrors)
+        $inlineFunctions = @($inlineAst.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] }, $true))
+        foreach ($inlineName in 'Get-DeployUpdateInlineView', 'Set-DeployUpdateInlineView', 'Remove-DeployUpdateInlineWork', 'Start-DeployUpdateInline', 'Update-DeployUpdateInline', 'Stop-DeployUpdateInline') {
+            $inlineNode = @($inlineFunctions | Where-Object { $_.Name -ceq $inlineName })
+            Assert ($inlineNode.Count -eq 1) "Update-UI.ps1 defines $inlineName"
+            Invoke-Expression ($inlineNode[0].Extent.Text.Replace('$PSScriptRoot', ("'" + $PSScriptRoot.Replace("'", "''") + "'")))
+        }
+        function New-InlineControl { [pscustomobject]@{ Text = ''; Kind = ''; Visibility = 'Collapsed'; IsEnabled = $true; Tag = ''; Content = ''; Value = 0; IsIndeterminate = $false; ItemsSource = $null } }
+        foreach ($inlineControl in 'updInline', 'updHeading', 'updCurrent', 'updNew', 'updMessage', 'updProgress', 'updContinue', 'updHistoryBox', 'updHistory', 'checkUpdate', 'localUpdate', 'historyUpdate', 'rollbackUpdate') {
+            Set-Variable -Name $inlineControl -Value (New-InlineControl) -Scope Script
+        }
+        $updateInlineTimer = [pscustomobject]@{ Active = $false }
+        $updateInlineTimer | Add-Member ScriptMethod Start { $this.Active = $true }
+        $updateInlineTimer | Add-Member ScriptMethod Stop { $this.Active = $false }
+        function Set-DeployNotice($control, [string]$Text, [string]$Kind = 'Info') { $control.Text = $Text; $control.Kind = $Kind }
+        function Set-DeployUpdateAvailability([bool]$available, [string]$version = '') { $script:badgeCalls += , @($available, $version) }
+        function Show-DeployUpdater { $script:inlineShown++ }
+        function Start-DeployWork([string]$code, [object[]]$arguments = @()) {
+            $script:inlineCode = $code; $script:inlineArgs = $arguments; $script:inlineStarted++
+            $script:inlineAsync = [pscustomobject]@{ IsCompleted = $false; AsyncWaitHandle = [pscustomobject]@{} }
+            $script:inlineAsync.AsyncWaitHandle | Add-Member ScriptMethod WaitOne { param($milliseconds) $script:inlineWaitedMs = $milliseconds; if ($script:inlineWorkerStops) { $script:inlineAsync.IsCompleted = $true }; return [bool]$script:inlineWorkerStops }
+            return @{ Async = $script:inlineAsync; Cancelled = $false }
+        }
+        function Receive-DeployWork($work) {
+            $script:inlineReceived++
+            if ($work.Cancelled) { throw 'pipeline stopped' }
+            if ($script:inlineFail) { throw $script:inlineFail }
+            return @($script:inlineItems)
+        }
+        function Request-DeployWorkCancel($work) { if (-not $work.Async.IsCompleted -and -not $work.Cancelled) { $work.Cancelled = $true; $script:inlineCancelled = $true } }
+        $script:updateProcess = $null; $script:startedArguments = $null
+        $script:updateInline = @{ Job = $null; Work = ''; Operation = ''; Release = $null; State = 'Idle' }
+        $script:inlineReceived = 0; $script:inlineWorkerStops = $true; $script:inlineWaitedMs = 0
+        $script:inlineStarted = 0; $script:inlineShown = 0; $script:inlineFail = ''; $script:inlineCancelled = $false; $script:badgeCalls = @()
+        $inlineBase = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'TechMaster Deploy/Update Inline'))
+        function Complete-InlineFixture($result, [string]$current = '2.2.33.0') {
+            $script:inlineAsync.IsCompleted = $true; $script:inlineFail = ''
+            $script:inlineItems = @([pscustomobject]@{ Result = $result; Current = $current })
+            Update-DeployUpdateInline
+        }
+
+        # Check: busy state, own work directory, no updater process, no overlapping start.
+        Start-DeployUpdateInline 'Check'
+        $inlineWork = [string]$script:inlineArgs[3]
+        Assert ($script:inlineStarted -eq 1 -and $script:inlineArgs[1] -ceq 'Check' -and $script:inlineArgs[2] -ceq $Root) 'Inline Check starts one worker for the current application root'
+        Assert ([IO.Path]::GetFullPath($inlineWork).StartsWith($inlineBase + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $inlineWork -PathType Container)) 'Inline work directory is private to the inline step'
+        Assert ($null -eq $script:startedArguments -and $script:inlineCode -match 'Invoke-DeployUpdateTask' -and $script:inlineCode -notmatch 'Close-DeployForUpdate|Install-DeployUpdate|Undo-DeployUpdate') 'Inline worker uses the shared engine task and never launches or runs a transaction'
+        Assert ($updateInlineTimer.Active -and $updInline.Visibility -ceq 'Visible' -and $updProgress.IsIndeterminate -and $script:updateInline.State -ceq 'Checking') 'Inline Check shows a visible busy state'
+        Assert ($updMessage.Text -match 'chưa tải' -and $updProgress.Value -eq 0) 'Indeterminate progress is a processing state, not a download percentage'
+        Assert (-not $checkUpdate.IsEnabled -and -not $localUpdate.IsEnabled -and -not $historyUpdate.IsEnabled -and -not $rollbackUpdate.IsEnabled) 'Inline actions are blocked while a step is running'
+        Start-DeployUpdateInline 'History'
+        Assert ($script:inlineStarted -eq 1) 'A second inline step cannot overlap a running one'
+
+        # Available: shows current and new versions; hands off to the updater only on request.
+        Complete-InlineFixture ([pscustomobject]@{ state = 'Available'; message = 'Đã có phiên bản 9.0.0.0'; release = [pscustomobject]@{ version = '9.0.0.0' } })
+        Assert ($script:updateInline.State -ceq 'Available' -and $updCurrent.Text -ceq '2.2.33.0' -and $updNew.Text -ceq '9.0.0.0' -and $updMessage.Text -match '9\.0\.0\.0') 'Inline view shows the current and the new version separately'
+        Assert ($updContinue.Visibility -ceq 'Visible' -and $updContinue.Tag -ceq 'Online' -and $script:badgeCalls.Count -eq 1 -and $script:badgeCalls[0][0] -eq $true -and $script:badgeCalls[0][1] -ceq '9.0.0.0') 'Available result offers the updater window and lights the badge'
+        Assert (-not $updateInlineTimer.Active -and $null -eq $script:updateInline.Job -and $checkUpdate.IsEnabled -and $localUpdate.IsEnabled -and $historyUpdate.IsEnabled -and $rollbackUpdate.IsEnabled -and -not $updProgress.IsIndeterminate) 'Finished inline step releases timer, job and actions'
+        Assert (-not (Test-Path -LiteralPath $inlineWork)) 'Inline work directory is removed after the step'
+        Assert ($script:inlineShown -eq 0 -and $null -eq $script:startedArguments) 'Inline results never open or start the updater by themselves'
+
+        # Latest from Check clears the badge; a missing backup from RollbackInfo must not.
+        $script:inlineStarted = 0
+        Start-DeployUpdateInline 'Check'; $script:badgeCalls = @()
+        Complete-InlineFixture ([pscustomobject]@{ state = 'Latest'; message = 'Bạn đang dùng phiên bản mới nhất.' })
+        Assert ($script:updateInline.State -ceq 'Latest' -and $updContinue.Visibility -ceq 'Collapsed' -and $script:badgeCalls.Count -eq 1 -and $script:badgeCalls[0][0] -eq $false) 'Latest result hides the continue action and clears the badge'
+        Start-DeployUpdateInline 'RollbackInfo'; $script:badgeCalls = @()
+        Complete-InlineFixture ([pscustomobject]@{ state = 'Latest'; message = 'Chưa có bản sao lưu phù hợp để khôi phục.' })
+        Assert ($script:badgeCalls.Count -eq 0 -and $updContinue.Visibility -ceq 'Collapsed') 'No-backup result of RollbackInfo does not change the update badge'
+        Start-DeployUpdateInline 'RollbackInfo'
+        Complete-InlineFixture ([pscustomobject]@{ state = 'RollbackReady'; message = 'Khôi phục từ 2.2.33.0 về 2.2.32.0'; backup = 'x' })
+        Assert ($script:updateInline.State -ceq 'RollbackReady' -and $updContinue.Tag -ceq 'Rollback' -and $updContinue.Visibility -ceq 'Visible' -and $script:badgeCalls.Count -eq 0) 'Rollback info offers the updater, whose own confirmation still guards the rollback'
+
+        # History: rows are shown inline.
+        Start-DeployUpdateInline 'History'
+        Complete-InlineFixture ([pscustomobject]@{ state = 'History'; message = 'Các lần cập nhật trên máy này.'; rows = @([pscustomobject]@{ Date = '2026-12-01'; From = '2.2.32.0'; To = '2.2.33.0'; Status = 'Đã cập nhật' }) })
+        Assert (@($updHistory.ItemsSource).Count -eq 1 -and $updHistoryBox.Visibility -ceq 'Visible' -and $updContinue.Visibility -ceq 'Collapsed') 'History rows are displayed inline without an updater window'
+
+        # Failure: explicit error, no success claim, cleanup and unlocked actions.
+        Start-DeployUpdateInline 'Check'
+        $failedWork = [string]$script:inlineArgs[3]
+        $script:inlineAsync.IsCompleted = $true; $script:inlineFail = 'offline'
+        Update-DeployUpdateInline
+        Assert ($script:updateInline.State -ceq 'Error' -and $updMessage.Text -match 'offline' -and $updMessage.Kind -ceq 'Error' -and $updContinue.Visibility -ceq 'Collapsed') 'A failed inline step is reported as an error without a success claim'
+        Assert (-not (Test-Path -LiteralPath $failedWork) -and $checkUpdate.IsEnabled -and $null -eq $script:updateInline.Job) 'A failed inline step still cleans up and unlocks actions'
+        $script:inlineFail = ''
+
+        # Retry after Error: actions are enabled again and a new private directory is used.
+        $startedBeforeRetry = $script:inlineStarted
+        Start-DeployUpdateInline 'Check'
+        Assert ($script:inlineStarted -eq $startedBeforeRetry + 1 -and $script:updateInline.State -ceq 'Checking' -and $updMessage.Kind -ceq 'Working' -and [string]$script:inlineArgs[3] -cne $failedWork) 'A failed step can be retried with a new private work directory'
+        Complete-InlineFixture ([pscustomobject]@{ state = 'Latest'; message = 'Đã kiểm tra lại.' })
+        Assert ($script:updateInline.State -ceq 'Latest') 'Retry replaces the earlier error with the new result'
+
+        # Only read-only operations are accepted.
+        $beforeStarts = $script:inlineStarted
+        foreach ($blocked in 'Apply', 'Rollback', 'PrepareOnline', 'PrepareLocal') {
+            $threw = $false
+            try { Start-DeployUpdateInline $blocked } catch { $threw = $true }
+            Assert ($threw) "Inline updater refuses the $blocked operation"
+        }
+        Assert ($script:inlineStarted -eq $beforeStarts) 'Refused operations start no worker'
+
+        # A running updater window takes precedence; closing the main window cancels inline work.
+        $script:updateProcess = [pscustomobject]@{}
+        Start-DeployUpdateInline 'Check'
+        Assert ($script:inlineShown -eq 1 -and $script:inlineStarted -eq $beforeStarts) 'An open updater window is recalled instead of starting an inline step'
+        $script:updateProcess = $null
+
+        # Closing the window while the worker runs: cancel, wait for the stop, release the
+        # pipeline/runspace once, then remove only this step's own directory.
+        $script:inlineWorkerStops = $true; $script:inlineCancelled = $false; $receivedBefore = $script:inlineReceived
+        Start-DeployUpdateInline 'Check'
+        $closeWork = [string]$script:inlineArgs[3]
+        Assert (Test-Path -LiteralPath $closeWork -PathType Container) 'Work directory exists while the worker runs'
+        Stop-DeployUpdateInline
+        Assert ($script:inlineCancelled -and -not $updateInlineTimer.Active -and $null -eq $script:updateInline.Job) 'Closing the main window cancels a running inline step'
+        Assert ($script:inlineReceived -eq $receivedBefore + 1) 'Closing the window releases the stopped worker pipeline and runspace exactly once'
+        Assert (-not (Test-Path -LiteralPath $closeWork) -and $script:updateInline.Work -ceq '') 'Closing the window removes the step directory after the worker stopped'
+
+        # A worker that has not stopped in time keeps its directory and is not disposed under it.
+        $script:inlineWorkerStops = $false; $script:inlineCancelled = $false; $receivedBefore = $script:inlineReceived; $script:inlineWaitedMs = 0
+        Start-DeployUpdateInline 'Check'
+        $busyWork = [string]$script:inlineArgs[3]
+        Stop-DeployUpdateInline
+        Assert ($script:inlineCancelled -and $script:inlineReceived -eq $receivedBefore -and (Test-Path -LiteralPath $busyWork -PathType Container)) 'A worker that has not stopped keeps its directory and runspace'
+        Assert ($script:inlineWaitedMs -gt 0 -and $script:inlineWaitedMs -le 5000) 'Waiting for the worker to stop is bounded'
+    } finally { $env:LOCALAPPDATA = $savedInlineLocal }
 } finally { Remove-Item -LiteralPath $temp -Recurse -Force }
 Write-Host "PASS: $script:checks updater assertions; real ZIP, install, preservation and rollback transactions."
