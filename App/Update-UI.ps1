@@ -44,7 +44,7 @@ function Update-DeployUpdaterState {
 $updateTimer = New-DeployTimer 300 { Update-DeployUpdaterState }
 function Start-DeployUpdater([string]$mode, [string]$zipPath = '') {
     if($script:updateProcess){Show-DeployUpdater;return}
-    if (($script:desktopProcess -and -not $script:desktopProcess.HasExited) -or $script:officeRun -or $script:basicAppRun -or $script:mediaDownload -or $script:uiWork -or $script:updateProcess) {
+    if (($script:desktopProcess -and -not $script:desktopProcess.HasExited) -or $script:officeRun -or $script:basicAppRun -or $script:mediaDownload -or $script:uiWork -or $script:updateProcess -or ($script:updateInline -and $script:updateInline.Job)) {
         Show-DeployMessage 'Chờ các thao tác đang chạy kết thúc rồi cập nhật.' 'Cập nhật'
         return
     }
@@ -68,8 +68,112 @@ function Start-DeployUpdater([string]$mode, [string]$zipPath = '') {
         Show-DeployMessage $_.Exception.Message 'Không mở được cập nhật' 'Error'
     }
 }
-Bind-Click 'checkUpdate' { Start-DeployUpdater 'Online' }
+# Inline (in-window) update steps. Only read-only engine operations run in this process:
+# Check, History and RollbackInfo. Download/Prepare, Apply and Rollback stay in the separate
+# updater process (Update-App.ps1), which owns package verification, explicit confirmation,
+# backup, the close handshake and relaunch. Inline state lives in script variables and the
+# page's own controls, so navigating to another page and back keeps it.
+$script:updateInline = @{ Job = $null; Work = ''; Operation = ''; State = 'Idle' }
+function Get-DeployUpdateInlineView([string]$state) {
+    switch ($state) {
+        'Checking'      { return @{ heading = 'Đang xử lý'; kind = 'Working'; busy = $true; action = '' } }
+        'Latest'        { return @{ heading = 'Đã kiểm tra'; kind = 'Success'; busy = $false; action = '' } }
+        'Available'     { return @{ heading = 'Có bản cập nhật mới'; kind = 'Info'; busy = $false; action = 'Online'; label = 'Mở cửa sổ cập nhật để tải và cài đặt…'; hint = ' Việc tải, kiểm tra gói và cài đặt (có xác nhận) tiếp tục trong cửa sổ cập nhật.' } }
+        'RollbackReady' { return @{ heading = 'Khôi phục phiên bản'; kind = 'Info'; busy = $false; action = 'Rollback'; label = 'Mở cửa sổ cập nhật để khôi phục…'; hint = ' Việc khôi phục cần xác nhận trong cửa sổ cập nhật.' } }
+        'History'       { return @{ heading = 'Lịch sử cập nhật'; kind = 'Info'; busy = $false; action = '' } }
+        'Error'         { return @{ heading = 'Chưa hoàn tất'; kind = 'Error'; busy = $false; action = '' } }
+        default         { return @{ heading = 'Sẵn sàng'; kind = 'Info'; busy = $false; action = '' } }
+    }
+}
+function Set-DeployUpdateInlineView([string]$state, [string]$message, [string]$current = '', $newVersion = $null, [string]$kind = '') {
+    $script:updateInline.State = $state
+    $view = Get-DeployUpdateInlineView $state
+    $updInline.Visibility = 'Visible'
+    $updHeading.Text = $view.heading
+    if ($current) { $updCurrent.Text = $current }
+    if ($null -ne $newVersion) { $updNew.Text = [string]$newVersion }
+    Set-DeployNotice $updMessage ($message + $view.hint) $(if ($kind) { $kind } else { $view.kind })
+    $updProgress.IsIndeterminate = $view.busy
+    if (-not $view.busy) { $updProgress.Value = 0 }
+    $updContinue.Tag = $view.action
+    if ($view.action) { $updContinue.Content = $view.label; $updContinue.Visibility = 'Visible' } else { $updContinue.Visibility = 'Collapsed' }
+    $updHistoryBox.Visibility = if ($state -eq 'History') { 'Visible' } else { 'Collapsed' }
+    foreach ($button in $checkUpdate, $localUpdate, $historyUpdate, $rollbackUpdate) { $button.IsEnabled = -not $view.busy }
+}
+function Remove-DeployUpdateInlineWork {
+    $work = [string]$script:updateInline.Work; $script:updateInline.Work = ''
+    if (-not $work) { return }
+    try {
+        # Remove only the private directory this inline step created.
+        $base = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'TechMaster Deploy/Update Inline'))
+        $full = [IO.Path]::GetFullPath($work)
+        if ($full.StartsWith($base + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $full)) {
+            Remove-Item -LiteralPath $full -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    } catch {}
+}
+function Start-DeployUpdateInline([ValidateSet('Check', 'History', 'RollbackInfo')][string]$operation) {
+    if ($script:updateProcess) { Show-DeployUpdater; return }
+    if ($script:updateInline.Job) { return }
+    try {
+        $work = Join-Path $env:LOCALAPPDATA ('TechMaster Deploy/Update Inline/' + [guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $work -Force -ErrorAction Stop | Out-Null
+        $script:updateInline.Work = $work; $script:updateInline.Operation = $operation
+        $startMessage = switch ($operation) { 'Check' { 'Đang kiểm tra phiên bản mới…' } 'History' { 'Đang đọc lịch sử cập nhật…' } default { 'Đang đọc thông tin khôi phục…' } }
+        if ($operation -eq 'Check') { Set-DeployUpdateInlineView 'Checking' $startMessage '' '–' } else { Set-DeployUpdateInlineView 'Checking' $startMessage }
+        $script:updateInline.Job = Start-DeployWork @'
+param($directory, $operation, $root, $work)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $directory 'Update.Core.ps1')
+. (Join-Path $directory 'Update.Engine.ps1')
+$result = Invoke-DeployUpdateTask -Operation $operation -Root $root -Work $work -Release $null
+[pscustomobject]@{ Result = $result; Current = (Get-DeployVersion $root).ToString() }
+'@ @($PSScriptRoot, $operation, $Root, $work)
+        $updateInlineTimer.Start()
+    } catch {
+        Remove-DeployUpdateInlineWork
+        Set-DeployUpdateInlineView 'Error' $_.Exception.GetBaseException().Message
+    }
+}
+function Update-DeployUpdateInline {
+    $job = $script:updateInline.Job
+    if (-not $job -or -not $job.Async.IsCompleted) { return }
+    $updateInlineTimer.Stop(); $script:updateInline.Job = $null
+    $operation = [string]$script:updateInline.Operation
+    try {
+        $items = @(Receive-DeployWork $job)
+        if ($job.Cancelled) { Set-DeployUpdateInlineView 'Idle' 'Đã huỷ. Ứng dụng hiện tại được giữ nguyên.' }
+        else {
+            $result = $items[-1].Result; $current = [string]$items[-1].Current; $message = [string]$result.message
+            switch ([string]$result.state) {
+                'Available' {
+                    $version = [string]$result.release.version
+                    Set-DeployUpdateInlineView 'Available' $message $current $version
+                    if ($operation -eq 'Check') { Set-DeployUpdateAvailability $true $version }
+                }
+                'Latest' {
+                    if ($operation -eq 'Check') { Set-DeployUpdateInlineView 'Latest' $message $current '–'; Set-DeployUpdateAvailability $false }
+                    else { Set-DeployUpdateInlineView 'Latest' $message $current $null 'Info' }
+                }
+                'RollbackReady' { Set-DeployUpdateInlineView 'RollbackReady' $message $current }
+                'History' { $updHistory.ItemsSource = @($result.rows); Set-DeployUpdateInlineView 'History' $message $current }
+                default { Set-DeployUpdateInlineView 'Error' 'Chưa nhận được kết quả hợp lệ từ bước kiểm tra.' $current }
+            }
+        }
+    } catch {
+        if ($job.Cancelled) { Set-DeployUpdateInlineView 'Idle' 'Đã huỷ. Ứng dụng hiện tại được giữ nguyên.' }
+        else { Set-DeployUpdateInlineView 'Error' $_.Exception.GetBaseException().Message }
+    } finally { Remove-DeployUpdateInlineWork }
+}
+function Stop-DeployUpdateInline {
+    $updateInlineTimer.Stop()
+    if ($script:updateInline.Job) { Request-DeployWorkCancel $script:updateInline.Job }
+}
+$updateInlineTimer = New-DeployTimer 200 { Update-DeployUpdateInline }
+$form.Add_Closed({ Stop-DeployUpdateInline })
+Bind-Click 'checkUpdate' { Start-DeployUpdateInline 'Check' }
 Bind-Click 'localUpdate' { Start-DeployUpdater 'Local' }
-Bind-Click 'historyUpdate' { Start-DeployUpdater 'History' }
-Bind-Click 'rollbackUpdate' { Start-DeployUpdater 'Rollback' }
+Bind-Click 'historyUpdate' { Start-DeployUpdateInline 'History' }
+Bind-Click 'rollbackUpdate' { Start-DeployUpdateInline 'RollbackInfo' }
+Bind-Click 'updContinue' { $mode = [string]$updContinue.Tag; if ($mode -in 'Online', 'Rollback') { Start-DeployUpdater $mode } }
 Bind-Click 'changeLogUpdate' { Show-DeployChangeLog $Root $form }

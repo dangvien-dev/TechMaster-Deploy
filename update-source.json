@@ -290,8 +290,8 @@
                   {
                       "path":  "App/MainWindow.xml",
                       "mode":  "100644",
-                      "size":  50726,
-                      "sha":  "e36bd06dc6c3a7cd9e541a6349402da446046d04"
+                      "size":  52590,
+                      "sha":  "ae13bb25c004a646395566ad710a4444df227ef3"
                   },
                   {
                       "path":  "App/Network.Launch.ps1",
@@ -596,8 +596,8 @@
                   {
                       "path":  "App/Test-Update.ps1",
                       "mode":  "100644",
-                      "size":  14740,
-                      "sha":  "1a9b510f1672104ad61f73907dc167e7c29fab35"
+                      "size":  25020,
+                      "sha":  "29687512b2bb7efb0fa7aa173e00ab52ad8088b1"
                   },
                   {
                       "path":  "App/Test-UpdateEngine.ps1",
@@ -638,8 +638,8 @@
                   {
                       "path":  "App/Test-Wpf.ps1",
                       "mode":  "100644",
-                      "size":  28505,
-                      "sha":  "bb024a311cd7733a3a4573fd46c6ef10ef4c6fce"
+                      "size":  30361,
+                      "sha":  "1061a55fd97d1829256a3badf857962b4e46fcf9"
                   },
                   {
                       "path":  "App/Test-WpfRuntime.ps1",
@@ -698,8 +698,8 @@
                   {
                       "path":  "App/Update-UI.ps1",
                       "mode":  "100644",
-                      "size":  5119,
-                      "sha":  "98b53778e24dd02c19e7dd4d0549932b2f73518d"
+                      "size":  12403,
+                      "sha":  "c56c209a3845ef87b2020c11ee8b956494d734aa"
                   },
                   {
                       "path":  "App/Windows.Tools.ps1",

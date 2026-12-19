@@ -19,6 +19,7 @@
   - **Evidence at `77b6dfd`:** CI run `49943334549` success (Windows PowerShell 5.1; Office Rescue 278, Test-Wpf 422, Test-DesignRules 1423, Test-DeployActions 8). Founder-run OR1-VM lần 4 on 19/12/2026: PASS exit 0, same counts, real diagnosis `CLEAN`, source unchanged, first real Office-installed read ([PR evidence](https://github.com/dangvien-dev/TechMaster-Deploy/pull/85#issuecomment-7857101917)).
   - **Not accepted / not exercised:** OneDrive / cloud-reparse `NOT RUN`; manual UI step at this head not reported; real macro-enabled or legacy `.doc` / `.xls`, a real Defender detection and running Word / Excel not exercised on a real machine; low observation: an add-in without a `LoadBehavior` value prints blank. Merge is not authorized. No version bump.
   - **Follow-up (not scoped, no issue):** handle-based no-follow open needs native interop and a Founder-approved brief, allowlist and Issue #82 §7.3 change; it is not part of PR #85.
+- **Issue #94 (Update UI, HIGH tạm thời):** triển khai trong Draft PR (nhánh `feature/issue-94-inline-update-ui`, baseline `main` `1dfb449`). Founder chọn phương án A: Header gọn + trang Cập nhật hiển thị inline Check/History/RollbackInfo (qua `Invoke-DeployUpdateTask`, chỉ đọc). Tải/Chuẩn bị/Apply/Rollback vẫn ở tiến trình `Update-App.ps1` (frozen) vì Apply phải đóng app và Update-App không nhận payload đã chuẩn bị: AC1/AC4 chỉ đạt một phần. Chưa có CI/VM; chưa Software Verified.
 - **Other open issue:** Issue #86 remains OPEN although PR #87 is merged. Preserve its issue state until explicitly resolved.
 - **Architect Playbook:** B04-F1 lessons are added in PR #90 alongside this handoff reconciliation. Lessons are prospective and proportionate; they do not create a universal evidence gate or retroactively alter B04-F1 acceptance.
 
@@ -28,6 +29,8 @@
 2. Keep Issue #88 and Issue #86 open until their remaining tracking/closure requirements are explicitly resolved; do not infer closure from merged PRs.
 3. For B04-F1, preserve the accepted residual obligations as recorded above; do not claim remote-server validation, F5 full Apply, F6 Unknown or TOCTOU elimination.
 4. PR #90 is the focused documentation change carrying the B04-F1 Architect lessons and this handoff reconciliation. Its merge state and resulting main SHA must be verified directly from GitHub.
+
+5. Issue #94: Architect review PR triển khai; nếu cần Tải/Chuẩn bị inline thì Founder duyệt allowlist thêm `App/Update-App.ps1` (nhận payload đã chuẩn bị và tự xác minh lại trước Apply).
 
 ## Boundaries
 
