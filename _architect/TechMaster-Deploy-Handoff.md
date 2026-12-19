@@ -1,6 +1,6 @@
 # TechMaster Deploy — Current Handoff
 
-**Updated:** 17/12/2026.  
+**Updated:** 17/12/2026 (Office Rescue lines: 19/12/2026).  
 **Authority:** Root [CLAUDE.md](../CLAUDE.md) is the sole operating rulebook. This file is a concise status/NEXT snapshot; newer GitHub PR, commit and CI state takes precedence.
 
 ## Current state
@@ -14,19 +14,25 @@
   - **Environment boundary:** client and server roles were on the same machine (`DANGVIEN`); this is not separate remote-server validation. Check-then-connect TOCTOU race remains.
   - **CI:** PR-head Windows WPF run `49834439703` succeeded on PR head `af0002a9587870a3404b54169195d820a2da15dc`. Post-merge Windows WPF run `49836051709` succeeded on merge SHA `c78a6021eaa7a9a705b0495768bd71ccef0a6ea9` ([run](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/49836051709)). This CI result does not upgrade deferred/unrun SMB field scenarios.
 - **B04 residual backlog:** F2 (`0x709` text after RPC query failure; Issue #81); O1 (print/share credentials for one server replace each other); mock-only 2401/2404, `0x11b`, `0x3eb`; `0x00000bcb` root cause unverified.
-- **Office Rescue Phase 1 (Issue #82, MEDIUM):** PR #85 remains OPEN / Draft.
-- **RG-02 — Release Gate (Issue #92, HIGH):** Draft PR #93, partial. Architect R1 P1 (path case collision) fixed and R2 closed for AC5 at `c47f3c77de8dd743363b76c846a9dcbb495bf461` (PR head may be newer; verify on GitHub): read-only workflow, verify-only `verify-index` (replaces `sync-index`), candidate/provenance checks; Windows VM at `c47f3c7`: 41/41 PASS, but the evidence package's `repo/` folder was empty, so file bytes were not cross-checked (SHA from transcript only). Exact-head CI is on PR #93. `verify-index` and internal-machine validation: NOT RUN. **Not implemented:** Founder approval gate and release publication (AC3, AC6). Blocker: automation and Founder use the same GitHub identity `vienkendo`; Environments/rulesets not configured or not readable. RG-01 ADR is PR #91 (unmerged). Compatibility Bridge remains P0.
+- **Office Rescue Phase 1 (Issue #82, MEDIUM):** PR #85 is OPEN / Draft and waits for Founder decisions; read its exact head and CI from the PR (the evidence below is at `77b6dfd`; later commits are documentation only). Both Architect review rounds are used (no R3). R1 (2×P1 + 2×P2) fixed. R2 P2 (TOCTOU between the ancestor reparse check and the later path open) is **not closed**: a re-check right after the read drops the result (UNKNOWN, no hash, nothing parsed) when the path became a link or cannot be re-checked — detection only, **not race-free**.
+  - **Founder accepted (17/12/2026):** the named TOCTOU residual for Phase 1, and the Founder laptop as substitute for the Windows VM (`REAL_MACHINE`, not `WINDOWS_VM`).
+  - **Evidence at `77b6dfd`:** CI run `49943334549` success (Windows PowerShell 5.1; Office Rescue 278, Test-Wpf 422, Test-DesignRules 1423, Test-DeployActions 8). Founder-run OR1-VM lần 4 on 19/12/2026: PASS exit 0, same counts, real diagnosis `CLEAN`, source unchanged, first real Office-installed read ([PR evidence](https://github.com/dangvien-dev/TechMaster-Deploy/pull/85#issuecomment-7857101917)).
+  - **Not accepted / not exercised:** OneDrive / cloud-reparse `NOT RUN`; manual UI step at this head not reported; real macro-enabled or legacy `.doc` / `.xls`, a real Defender detection and running Word / Excel not exercised on a real machine; low observation: an add-in without a `LoadBehavior` value prints blank. Merge is not authorized. No version bump.
+  - **Follow-up (not scoped, no issue):** handle-based no-follow open needs native interop and a Founder-approved brief, allowlist and Issue #82 §7.3 change; it is not part of PR #85.
+- **RG-02 — Release Gate (Issue #92, HIGH):** Draft PR #93, partial. Architect R1 P1 (path case collision) fixed and R2 closed for AC5 at `c47f3c77de8dd743363b76c846a9dcbb495bf461` (PR head may be newer; verify on GitHub): read-only workflow, verify-only `verify-index` (replaces `sync-index`), candidate/provenance checks; Windows VM at `c47f3c7`: 41/41 PASS, but the evidence package's `repo/` folder was empty, so file bytes were not cross-checked (SHA from transcript only). Exact-head CI is on PR #93. `verify-index` and internal-machine validation: NOT RUN. **Not implemented:** Founder approval gate and release publication (AC3, AC6). Blocker: automation and Founder use the same GitHub identity `vienkendo`; Environments/rulesets not configured or not readable. RG-01 ADR is PR #91 (unmerged). Compatibility Bridge remains P0. Synced with `main` `a42704d` by merge commit (no rebase/force-push); only this handoff conflicted. AC3/AC6 remain NOT IMPLEMENTED/BLOCKED until a second automation identity and the Environment, ruleset and reviewer settings are verified by Founder-run read-only checks.
+- **Issue #94 (Update UI, HIGH tạm thời):** triển khai trong Draft PR (nhánh `feature/issue-94-inline-update-ui`, baseline `main` `1dfb449`). Founder chọn phương án A: Header gọn + trang Cập nhật hiển thị inline Check/History/RollbackInfo (qua `Invoke-DeployUpdateTask`, chỉ đọc). Tải/Chuẩn bị/Apply/Rollback vẫn ở tiến trình `Update-App.ps1` (frozen) vì Apply phải đóng app và Update-App không nhận payload đã chuẩn bị: AC1/AC4 chỉ đạt một phần. Chưa có CI/VM; chưa Software Verified.
 - **Other open issue:** Issue #86 remains OPEN although PR #87 is merged. Preserve its issue state until explicitly resolved.
 - **Architect Playbook:** B04-F1 lessons are added in PR #90 alongside this handoff reconciliation. Lessons are prospective and proportionate; they do not create a universal evidence gate or retroactively alter B04-F1 acceptance.
 
 ## NEXT
 
-1. Continue Office Rescue Phase 1 through PR #85 within its approved read-only triage scope; review its exact current head and required MEDIUM evidence before acceptance.
+1. Office Rescue Phase 1 (PR #85): Founder decides whether to accept or schedule the `NOT RUN` / not-exercised items and the `LoadBehavior` observation, then separately authorizes Ready for review and merge. Do not infer acceptance or merge approval from this handoff.
 2. Keep Issue #88 and Issue #86 open until their remaining tracking/closure requirements are explicitly resolved; do not infer closure from merged PRs.
 3. For B04-F1, preserve the accepted residual obligations as recorded above; do not claim remote-server validation, F5 full Apply, F6 Unknown or TOCTOU elimination.
 4. PR #90 is the focused documentation change carrying the B04-F1 Architect lessons and this handoff reconciliation. Its merge state and resulting main SHA must be verified directly from GitHub.
 
-RG-02 parallel NEXT: Founder separates the automation identity from the Founder identity; then complete AC3/AC6 and request Architect review of PR #93.
+5. Issue #94 (scope A hiện tại, PR #96): Architect review vòng 2 (R1 cleanup khi đóng cửa sổ đã sửa); Founder VM/DPI. Ý tưởng NGOÀI scope, chỉ khi Founder duyệt allowlist riêng: mở rộng `App/Update-App.ps1` để Tải/Chuẩn bị inline (nhận payload chuẩn bị sẵn, tự xác minh lại trước Apply).
+6. RG-02 (PR #93, Draft): Founder runs the read-only identity/Environment/ruleset checks prepared by Architect; then re-evaluate AC3/AC6 (fail closed and report BLOCKED if independent approval bound to the exact candidate cannot be proven).
 
 ## Boundaries
 
