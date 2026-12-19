@@ -1158,6 +1158,12 @@
                       "sha":  "5d4cec992b51855f9f5c78eadc1c5e358df4063b"
                   },
                   {
+                      "path":  "Office/Office-ODT.ps1",
+                      "mode":  "100644",
+                      "size":  11727,
+                      "sha":  "faac9f4d011a4417b02bc4070bb1b72b146b6c14"
+                  },
+                  {
                       "path":  "Office/Office-Rescue.Cfb.ps1",
                       "mode":  "100644",
                       "size":  47374,
@@ -1188,22 +1194,16 @@
                       "sha":  "eb68a2230f3b17b3adb82efa93804844aed5b9fe"
                   },
                   {
-                      "path":  "Office/Test-OfficeRescue.ps1",
-                      "mode":  "100644",
-                      "size":  64247,
-                      "sha":  "32f28652a8c3ec64b004fe44ea6e1616ef551a3c"
-                  },
-                  {
-                      "path":  "Office/Office-ODT.ps1",
-                      "mode":  "100644",
-                      "size":  11727,
-                      "sha":  "faac9f4d011a4417b02bc4070bb1b72b146b6c14"
-                  },
-                  {
                       "path":  "Office/Test-OfficeCleanup.ps1",
                       "mode":  "100644",
                       "size":  11840,
                       "sha":  "c8e6f5134853f54b8083f489eb5cc131f7c2f7d8"
+                  },
+                  {
+                      "path":  "Office/Test-OfficeRescue.ps1",
+                      "mode":  "100644",
+                      "size":  64247,
+                      "sha":  "32f28652a8c3ec64b004fe44ea6e1616ef551a3c"
                   },
                   {
                       "path":  "Office/Test-OfficeTemporary.ps1",
