@@ -323,8 +323,12 @@ function Test-ChkApprovalDecision {
     #  - the body has an independent upper-case APPROVED token (not PREAPPROVED, NOT_APPROVED, APPROVED-X, APPROVED?);
     #  - no negated approval anywhere (not [yet] approved, unapproved, disapproved, Vietnamese chua/khong duyet, tu choi, bac bo);
     #  - no upper-case contrary decision token anywhere (REJECTED, DENIED, DECLINED, REVOKED, WITHDRAWN, RESCINDED, VETOED, PENDING);
-    #  - no contrary decision word, in any case, on a line that carries the APPROVED marker.
-    # Lower-case prose elsewhere (e.g. "the checker must reject invalid input") is contract text, not the decision.
+    #  - no contrary decision word, in any case, on a line that carries the APPROVED marker;
+    #  - no revocation anywhere, in any case (revoke/revocation, rescind, retract, no longer approved/valid,
+    #    Vietnamese thu hoi / huy (phe) duyet);
+    #  - no withdraw/cancel/suspend/reject/deny/decline/void/supersede/override within five words of
+    #    "approv..." on the same line (e.g. "the approval above is withdrawn").
+    # Other lower-case prose (e.g. "the checker must reject invalid input") is contract text, not the decision.
     param([string]$Body)
     $no = { param([string]$Why) return @{ Approved = $false; Reason = $Why } }
     if ([string]::IsNullOrWhiteSpace($Body)) { return (& $no 'comment body is empty; no APPROVED decision marker.') }
@@ -332,6 +336,10 @@ function Test-ChkApprovalDecision {
     $negated = @(
         '\bnot(?:[\W_]+yet)?[\W_]+approv',
         '\b(?:un|dis)-?approv',
+        '\b(?:revok\w*|revocation\w*|rescind\w*|retract\w*)',
+        '\bno[\W_]+longer[\W_]+(?:approv|valid|in[\W_]+effect)',
+        '\bthu\s+hồi\b',
+        '\bh(?:ủy|uỷ)\s+(?:bỏ\s+)?(?:quyết\s+định|(?:phê\s+)?duyệt)',
         'APPROVED\s*\?',
         '\b(?:chưa|không)\s+(?:được\s+)?(?:phê\s+)?duyệt',
         'từ\s+chối',
@@ -343,6 +351,13 @@ function Test-ChkApprovalDecision {
     $contrary = '(?<![\w-])(?:REJECTED|DENIED|DECLINED|REVOKED|WITHDRAWN|RESCINDED|VETOED|PENDING)(?![\w-])'
     $m = [regex]::Match($Body, $contrary)
     if ($m.Success) { return (& $no ('comment carries a contrary decision marker "' + $m.Value + '"; the decision is ambiguous.')) }
+    $verb = '(?:withdr\w*|cancel\w*|suspend\w*|reject\w*|deny|denied|declin\w*|void\w*|supersed\w*|overrid\w*|overrul\w*)'
+    $near = '[^\S\n]*[^\w\n]+[^\S\n]*'
+    $prox = @(('\bapprov\w*(?:' + $near + '\w+){0,5}?' + $near + $verb + '\b'), ('\b' + $verb + '(?:' + $near + '\w+){0,5}?' + $near + 'approv'))
+    foreach ($rx in $prox) {
+        $m = [regex]::Match($Body, $rx, $ci)
+        if ($m.Success) { return (& $no ('comment withdraws or contradicts the approval ("' + $m.Value.Trim() + '"); it is not an independent APPROVED decision.')) }
+    }
     $marker = '(?<![\w-])APPROVED(?![\w-])'
     $lines = @(($Body -split '\r?\n') | Where-Object { [regex]::IsMatch($_, $marker) })
     if ($lines.Count -eq 0) { return (& $no 'comment has no independent APPROVED decision marker.') }

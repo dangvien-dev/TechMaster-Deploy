@@ -734,7 +734,8 @@ Test-Case 'R4-A1: approval decision requires an independent APPROVED marker' 'AC
             'Founder decision: APPROVED. Implementation Clarification Rev 1.1',
             '**Founder decision:** APPROVED. Founder has approved Rev 1.1; the Founder-approved Issue stays the source.',
             "Decision`nAPPROVED`n",
-            "**Founder decision:** APPROVED. Rev 1.1.`n`n- The checker must reject invalid input; requests are not retried when denied.`n- Status pending in CI is reported, never PASS.`n")) {
+            "**Founder decision:** APPROVED. Rev 1.1.`n`n- The checker must reject invalid input; requests are not retried when denied.`n- Status pending in CI is reported, never PASS.`n",
+            "**Founder decision:** APPROVED. Rev 1.1.`n- Canonicalize output path and reject repo paths.`n- Stop if baseline drift invalidates the approved assumptions/AC.`n- Invalid/missing inputs must fail safely.`n- Source is the Founder-approved Issue, with traceable Founder approval evidence.`n")) {
         Assert-True ((Test-ChkApprovalDecision -Body $ok).Approved) ('approves: ' + $ok)
     }
     foreach ($bad in @(
@@ -753,6 +754,18 @@ Test-Case 'R4-A1: approval decision requires an independent APPROVED marker' 'AC
             'Founder decision: APPROVED conditionally. Rev 1.1',
             "Founder decision: APPROVED. Rev 1.1`n`nUpdate: PENDING re-review.",
             "Founder decision: APPROVED. Rev 1.1`n`nUpdate: REVOKED.",
+            "Founder decision: APPROVED. Rev 1.1`n`nLater: approval revoked.",
+            "Founder decision: APPROVED. Rev 1.1`n`nThe decision above is rescinded.",
+            "Founder decision: APPROVED. Rev 1.1`n`nI retract this.",
+            "Founder decision: APPROVED. Rev 1.1`n`nRevocation: see the follow-up.",
+            "Founder decision: APPROVED. Rev 1.1`n`nUpdate: the approval above is withdrawn.",
+            "Founder decision: APPROVED. Rev 1.1`n`nApproval cancelled for re-review.",
+            "Founder decision: APPROVED. Rev 1.1`n`nWe reject the approval above.",
+            "Founder decision: APPROVED. Rev 1.1`n`nThis approval is suspended.",
+            "Founder decision: APPROVED. Rev 1.1`n`nThis is no longer approved.",
+            "Founder decision: APPROVED. Rev 1.1`n`nThis approval is no longer valid.",
+            "Founder decision: APPROVED. Rev 1.1`n`nThu h$([char]0x1ED3)i ph$([char]0xEA) duy$([char]0x1EC7)t.",
+            "Founder decision: APPROVED. Rev 1.1`n`nH$([char]0x1EE7)y ph$([char]0xEA) duy$([char]0x1EC7)t.",
             'Founder decision: pending. Implementation Clarification Rev 1.1',
             'Founder decision: approved. Rev 1.1',
             'Founder decision: PREAPPROVED. Rev 1.1',
@@ -770,7 +783,8 @@ Test-Case 'R4-A1: a rejection comment carrying decision id, policy version and b
             'Founder decision: NOT APPROVED. Implementation Clarification Rev 1.1{{BIND}}',
             'Founder decision: REJECTED. Implementation Clarification Rev 1.1{{BIND}}',
             'Founder decision: Implementation Clarification Rev 1.1{{BIND}}',
-            'Founder decision: APPROVED and REJECTED. Implementation Clarification Rev 1.1{{BIND}}')) {
+            'Founder decision: APPROVED and REJECTED. Implementation Clarification Rev 1.1{{BIND}}',
+            "Founder decision: APPROVED. Implementation Clarification Rev 1.1{{BIND}}`nLater: approval revoked.")) {
         $r = New-HappyRoutes; Set-TestApprovalBody -Routes $r -Text $text
         $run = Invoke-TestRun -Routes $r -PolicyObj (New-Val02OnlyPolicy)
         Assert-Equal 3 $run.Result.ExitCode ('not an approval => UNVERIFIED: ' + $text)
