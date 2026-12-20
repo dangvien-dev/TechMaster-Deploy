@@ -82,13 +82,25 @@ $overview = [pscustomobject]@{Computer='PC-TEST';Model='Dell Latitude · S/N ABC
 Set-DeployOverviewView $main $overview
 Assert ($main.FindName('ovComputer').Text -ceq 'PC-TEST' -and $main.FindName('ovDisk').Text -ceq $overview.Disk -and $main.FindName('btnOverviewCopy').IsEnabled -and $main.FindName('btnOverviewCopy').Tag -eq $overview) 'Tổng quan shows every field and keeps the snapshot for copying'
 Assert ($main.FindName('ovState').Text -match 'chưa kích hoạt' -and $main.FindName('ovState').Text -match 'Chưa đọc được: Office') 'Tổng quan points out an inactive Windows and names fields it could not read'
+foreach ($inlineName in 'updInline','updHeading','updCurrent','updNew','updMessage','updProgress','updContinue','updHistoryBox','updHistory') { Assert ($null -ne $main.FindName($inlineName)) "Inline update control $inlineName exists" }
+Select-DeployPage 'tabUpdate'
+$main.FindName('updHeading').Text = 'Có bản cập nhật mới'; $main.FindName('updNew').Text = '9.0.0.0'
+Select-DeployPage 'tabOverview'; Select-DeployPage 'tabUpdate'
+Assert ($main.FindName('updHeading').Text -ceq 'Có bản cập nhật mới' -and $main.FindName('updNew').Text -ceq '9.0.0.0') 'Inline update state survives navigating to another page and back'
+Assert ($null -ne $main.FindName('Navigation') -and $null -ne $main.FindName('Sidebar')) 'Sidebar and navigation remain next to the inline update page'
 Select-DeployPage 'tabOverview'
 foreach ($scale in 1.0,1.25,1.5) {
     $size = New-Object Windows.Size((1366 / $scale), (768 / $scale))
     $main.Content.Measure($size); $main.Content.Arrange((New-Object Windows.Rect($size))); $main.UpdateLayout()
     Assert ($main.FindName('headerUpdate').ActualHeight -gt 0 -and $main.FindName('headerUpdate').ActualHeight -eq $main.FindName('btnRefresh').ActualHeight) "Aligned header button height at scale $scale"
+    $headerFrame = $main.FindName('header').Parent
+    Assert ($headerFrame.ActualHeight -gt 0 -and $headerFrame.ActualHeight -le 64) "Compact header is at most 64 DIP high at scale $scale (found $($headerFrame.ActualHeight))"
+    Assert ($main.FindName('lblInfo').ActualHeight -gt 0 -and $main.FindName('lblInfo').ActualHeight -le 20 -and $main.FindName('lblTitle').ActualHeight + $main.FindName('lblInfo').ActualHeight -le $main.FindName('header').ActualHeight) "Header title and machine info are not clipped or wrapped at scale $scale"
+    $updatePoint = $main.FindName('headerUpdate').TranslatePoint((New-Object Windows.Point(0,0)), $main.FindName('header'))
+    $refreshPoint = $main.FindName('btnRefresh').TranslatePoint((New-Object Windows.Point(0,0)), $main.FindName('header'))
+    Assert ($updatePoint.X + $main.FindName('headerUpdate').ActualWidth -le $refreshPoint.X -and $refreshPoint.X + $main.FindName('btnRefresh').ActualWidth -le $main.FindName('header').ActualWidth + 0.5) "Header buttons do not overlap each other or leave the header at scale $scale"
     Assert ($main.FindName('goWindows').ActualWidth -gt 150 -and $main.FindName('goDiagnostics').ActualHeight -ge 70 -and $main.FindName('ovWebCommand').ActualWidth -gt 200 -and $main.FindName('ovComputer').ActualWidth -gt 0) "Tổng quan tiles and command are laid out at scale $scale"
-    foreach ($button in 'chkAvDeep','btnAvDiagnostic','btnAvRepair','btnAvLastResult','avBar','lblAvProgress','avProgressPanel','btnDefaults','btnPrinterCleanup','btnPrinterIp','btnPrinterShare','btnDefaultApps','btnLanAccounts','btnLanShare','btnLanConnect','btnLanDiscovery','btnNetworkRun','btnLanCopyCommand','btnOverviewNetworkRun','btnOverviewCopyCommand','btnOverviewRefresh','btnOverviewCopy','btnOverviewChanges','btnOverviewGuide','btnPaintStore','btnDriverFix','btnDriverGuide','btnFormat','btnKeyboard','btnExport','bDl','btnWindowsIso','btnBasicAppInstall','checkUpdate','btnManageApps','btnQuickGuide','btnContact','btnResetIdentity','btnSaveIdentity','btnRemoveLogo','btnWindowsSetupKey','btnConfirmRetail','btnConfirmCompany') {
+    foreach ($button in 'btnOfficeRescue','chkAvDeep','btnAvDiagnostic','btnAvRepair','btnAvLastResult','avBar','lblAvProgress','avProgressPanel','btnDefaults','btnPrinterCleanup','btnPrinterIp','btnPrinterShare','btnDefaultApps','btnLanAccounts','btnLanShare','btnLanConnect','btnLanDiscovery','btnNetworkRun','btnLanCopyCommand','btnOverviewNetworkRun','btnOverviewCopyCommand','btnOverviewRefresh','btnOverviewCopy','btnOverviewChanges','btnOverviewGuide','btnPaintStore','btnDriverFix','btnDriverGuide','btnFormat','btnKeyboard','btnExport','bDl','btnWindowsIso','btnBasicAppInstall','checkUpdate','btnManageApps','btnQuickGuide','btnContact','btnResetIdentity','btnSaveIdentity','btnRemoveLogo','btnWindowsSetupKey','btnConfirmRetail','btnConfirmCompany') {
         Assert ($null -ne $main.FindName($button)) "$button exists at scale $scale"
     }
 }
@@ -241,6 +253,13 @@ $repair.Close()
 $root=Split-Path -Parent $PSScriptRoot
 $office= . (Join-Path $root 'Office/Office-Cleanup.ps1') -Mode Inspect -ValidateOnly
 Assert ($office -is [Windows.Window] -and $office.FindName('Keys').IsReadOnly -and -not $office.FindName('DeleteKeys').IsEnabled) 'Office inventory UI is read-only in Inspect mode'
+$rescue= . (Join-Path $root 'Office/Office-Rescue.ps1') -Path 'C:\Docs\a.docx' -ValidateOnly
+foreach($scale in 1.0,1.5){$size=New-Object Windows.Size((1000/$scale),(740/$scale));$rescue.Content.Measure($size);$rescue.Content.Arrange((New-Object Windows.Rect($size)));$rescue.UpdateLayout()
+    Assert ($rescue.FindName('Inspect').IsEnabled -and -not $rescue.FindName('Cancel').IsEnabled -and -not $rescue.FindName('CopyReport').IsEnabled -and -not $rescue.FindName('SaveReport').IsEnabled -and $rescue.FindName('Report').IsReadOnly) "Office Rescue opens idle and read-only at scale $scale"
+    # The 40 DIP input frame is applied at load time and checked by App/Test-DesignRules.ps1 for this window.
+    Assert ($rescue.FindName('FilePath').Text -eq 'C:\Docs\a.docx' -and $rescue.FindName('FilePath').Parent -is [Windows.Controls.Border] -and $null -eq $rescue.FindName('Browse')) "Office Rescue keeps the pasted path in a framed input and has no file picker at scale $scale"}
+$rescue.Close()
+& (Join-Path $root 'Office/Test-OfficeRescue.ps1')
 $ultra= . (Join-Path $root 'FixClone/UltraViewer-Reset.ps1') -ValidateOnly
 Assert ($ultra -is [Windows.Window] -and $null -ne $ultra.FindName('Restore')) 'UltraViewer UI loads with restore action; no identity mutation'
 $keyboard= . (Join-Path $root 'FixClone/Fix-BanPhim.ps1') -ValidateOnly
