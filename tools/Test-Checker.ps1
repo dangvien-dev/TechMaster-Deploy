@@ -741,6 +741,65 @@ Test-Case 'R2-B1: policy digest is canonical (formatting does not matter)' 'AC-0
     Assert-True ($a -cne (Get-ChkPolicyDigest -Json (ConvertTo-TestPolicyText $o3))) 'content change changes the digest'
     Assert-True ($null -eq (Get-ChkPolicyDigest -Json '{bad')) 'invalid JSON has no digest'
 }
+function Get-TestCanon { param([string]$Json) return (ConvertTo-ChkCanonicalJson (ConvertFrom-Json -InputObject $Json)) }
+Test-Case 'R3-C1: canonical JSON keeps an empty array distinct from null' 'AC-08' 'Logic' {
+    Assert-Equal '{"a":[]}' (Get-TestCanon '{"a":[]}') 'empty array stays []'
+    Assert-Equal '{"a":null}' (Get-TestCanon '{"a":null}') 'null stays null'
+    Assert-Equal '{"a":[]}' (ConvertTo-ChkCanonicalJson @{ a = @() }) 'hashtable: empty array stays []'
+    Assert-Equal '{"a":[]}' (ConvertTo-ChkCanonicalJson ([pscustomobject]@{ a = @() })) 'pscustomobject: empty array stays []'
+    Assert-Equal '{"a":null}' (ConvertTo-ChkCanonicalJson @{ a = $null }) 'hashtable: null stays null'
+    Assert-Equal '[]' (ConvertTo-ChkCanonicalJson @()) 'top-level empty array'
+}
+Test-Case 'R3-C1: canonical JSON keeps a one-element array distinct from a scalar' 'AC-08' 'Logic' {
+    Assert-Equal '{"a":["x"]}' (Get-TestCanon '{"a":["x"]}') 'one-element string array stays an array'
+    Assert-Equal '{"a":"x"}' (Get-TestCanon '{"a":"x"}') 'scalar string stays a scalar'
+    Assert-Equal '{"a":[1]}' (Get-TestCanon '{"a":[1]}') 'one-element number array stays an array'
+    Assert-Equal '{"a":1}' (Get-TestCanon '{"a":1}') 'scalar number stays a scalar'
+    Assert-Equal '{"a":[true]}' (Get-TestCanon '{"a":[true]}') 'one-element bool array stays an array'
+    Assert-Equal '{"a":[[1]]}' (Get-TestCanon '{"a":[[1]]}') 'one-element array of one-element array'
+    Assert-Equal '{"a":["x"]}' (ConvertTo-ChkCanonicalJson @{ a = @('x') }) 'hashtable: one-element array stays an array'
+    Assert-Equal '{"a":["x"]}' (ConvertTo-ChkCanonicalJson ([ordered]@{ a = @('x') })) 'ordered: one-element array stays an array'
+    Assert-Equal '["x"]' (ConvertTo-ChkCanonicalJson @('x')) 'top-level one-element array'
+}
+Test-Case 'R3-C1: canonical JSON keeps multi-element arrays intact and in order' 'AC-08' 'Logic' {
+    Assert-Equal '{"a":[1,2,3]}' (Get-TestCanon '{"a":[1,2,3]}') 'numbers'
+    Assert-Equal '{"a":["b","a"]}' (Get-TestCanon '{"a":["b","a"]}') 'array order is preserved (never sorted)'
+    Assert-Equal '{"a":[{"k":1},{"k":2}]}' (Get-TestCanon '{"a":[{"k":1},{"k":2}]}') 'array of objects'
+    Assert-Equal '{"a":[null,1,"x",true]}' (Get-TestCanon '{"a":[null,1,"x",true]}') 'mixed element types incl. null'
+}
+Test-Case 'R3-C1: canonical JSON orders object keys deterministically (ordinal)' 'AC-08' 'Logic' {
+    Assert-Equal '{"a":2,"b":1}' (Get-TestCanon '{"b":1,"a":2}') 'keys sorted'
+    Assert-Equal '{"B":1,"Z":4,"_":3,"a":2}' (Get-TestCanon '{"a":2,"_":3,"Z":4,"B":1}') 'ordinal order: uppercase, underscore, lowercase'
+    Assert-Equal '{"a":{"x":1,"y":2},"b":1}' (Get-TestCanon '{"b":1,"a":{"y":2,"x":1}}') 'nested objects sorted'
+    Assert-Equal '{"a":[{"x":1,"y":2}]}' (Get-TestCanon '{"a":[{"y":2,"x":1}]}') 'objects inside arrays sorted'
+}
+Test-Case 'R3-C1: canonical JSON keeps arrays and objects structurally distinct' 'AC-08' 'Logic' {
+    Assert-Equal '{"a":[{"k":1}]}' (Get-TestCanon '{"a":[{"k":1}]}') 'one-element array of object stays an array'
+    Assert-Equal '{"a":{"k":1}}' (Get-TestCanon '{"a":{"k":1}}') 'object stays an object'
+    Assert-Equal '{"a":{}}' (Get-TestCanon '{"a":{}}') 'empty object stays {}'
+    Assert-Equal '{"a":[],"b":{}}' (Get-TestCanon '{"b":{},"a":[]}') 'empty array and empty object differ'
+    Assert-Equal '{"a":[[]]}' (Get-TestCanon '{"a":[[]]}') 'array containing an empty array'
+    Assert-Equal '{"a":[{"k":[]}]}' (Get-TestCanon '{"a":[{"k":[]}]}') 'empty array nested in object nested in array'
+}
+Test-Case 'R3-C1: canonical output and policy digest are stable across equivalent key orders' 'AC-08' 'Logic' {
+    $v1 = '{"z":[],"y":["x"],"x":[1,2],"w":null,"v":{"b":[{"k":[]}],"a":[[]]},"u":"s","t":[[1]]}'
+    $v2 = "{`n  `"t`": [[1]], `"u`": `"s`", `"v`": { `"a`": [[]], `"b`": [ { `"k`": [] } ] },`n  `"w`": null, `"x`": [1, 2], `"y`": [`"x`"], `"z`": []`n}"
+    $expected = '{"t":[[1]],"u":"s","v":{"a":[[]],"b":[{"k":[]}]},"w":null,"x":[1,2],"y":["x"],"z":[]}'
+    Assert-Equal $expected (Get-TestCanon $v1) 'canonical form (independent vector)'
+    Assert-Equal $expected (Get-TestCanon $v2) 'canonical form is independent of key order and whitespace'
+    $d1 = Get-ChkPolicyDigest -Json $v1
+    $d2 = Get-ChkPolicyDigest -Json $v2
+    Assert-Equal 'beae49a194422754c0708c824d2be29dfe2a943788741315074f4f2fef1be1d0' $d1 'digest equals the independently computed SHA-256 of the canonical form'
+    Assert-Equal $d1 $d2 'equivalent key orders give the same digest'
+    $d3 = Get-ChkPolicyDigest -Json ($v1.TrimEnd('}') + ',"founder_approval":{"reference":"r"}}')
+    Assert-Equal $d1 $d3 'founder_approval stays excluded from the digest'
+    $s1 = Get-ChkPolicyDigest -Json '{"a":["x"]}'
+    $s2 = Get-ChkPolicyDigest -Json '{"a":"x"}'
+    Assert-True ($s1 -cne $s2) 'one-element array and scalar have different digests'
+    $e1 = Get-ChkPolicyDigest -Json '{"a":[]}'
+    $e2 = Get-ChkPolicyDigest -Json '{"a":null}'
+    Assert-True ($e1 -cne $e2) 'empty array and null have different digests'
+}
 Test-Case 'R2-B1: altered policy content with reused approval (same version/reference) => UNVERIFIED' 'AC-08' 'Rules' {
     $orig = ConvertTo-TestPolicyText (New-TestPolicyObject)
     $r = New-HappyRoutes; Set-TestApprovalBody $r ($script:ApprovalText + (Get-TestBindingText $orig))

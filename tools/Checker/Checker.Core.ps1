@@ -266,7 +266,12 @@ function ConvertTo-ChkCanonicalJson {
         $sorted = [string[]]$names
         [System.Array]::Sort($sorted, [System.StringComparer]::Ordinal)
         $parts = New-Object System.Collections.ArrayList
-        foreach ($n in $sorted) { [void]$parts.Add((ConvertTo-ChkCanonicalJson $n) + ':' + (ConvertTo-ChkCanonicalJson (Get-ChkProp $Value $n))) }
+        foreach ($n in $sorted) {
+            # Read the member by direct assignment, never through a function return (e.g. Get-ChkProp): a function
+            # return enumerates arrays, which turns a one-element array into a scalar and an empty array into $null.
+            if ($Value -is [System.Collections.IDictionary]) { $member = $Value[$n] } else { $member = $Value.PSObject.Properties[$n].Value }
+            [void]$parts.Add((ConvertTo-ChkCanonicalJson $n) + ':' + (ConvertTo-ChkCanonicalJson $member))
+        }
         return ('{' + ($parts -join ',') + '}')
     }
     if ($Value -is [System.Collections.IEnumerable]) {
