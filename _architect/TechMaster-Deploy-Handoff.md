@@ -7,7 +7,7 @@
 
 - **Main baseline — SOURCE_VERIFIED:** `main` = `76c4f879cafd41814464232ec3aab7600c4acaad`; `version.txt` = `2.2.33.0`.
 - **Current work — Issue #101:** [ADR-001 — Publish Hybrid Handoff v1 Draft 4 Revision B for Founder review (LOW)](https://github.com/dangvien-dev/TechMaster-Deploy/issues/101), OPEN.
-- **PR #102:** [Draft — publish ADR-001 Draft 4 Revision B](https://github.com/dangvien-dev/TechMaster-Deploy/pull/102), OPEN / Draft / unmerged. Branch `docs/issue-101-adr-001-hybrid-handoff`; base SHA `76c4f879cafd41814464232ec3aab7600c4acaad`; current head at handoff update: `38e8cd2bb23da440ce291c73f035e3f371357607` (recheck final head live).
+- **PR #102:** [Draft — publish ADR-001 Draft 4 Revision B](https://github.com/dangvien-dev/TechMaster-Deploy/pull/102), OPEN / Draft / unmerged. Branch `docs/issue-101-adr-001-hybrid-handoff`; base SHA `76c4f879cafd41814464232ec3aab7600c4acaad`. Always verify the live PR head and CI from GitHub.
 - **Approved allowlist:** `_architect/ADR-001-Hybrid-Handoff-v1.md`; `_architect/TechMaster-Deploy-Handoff.md`. Risk LOW; documentation-only.
 - **ADR status:** Draft 4 Revision B remains PROPOSED; Founder approval PENDING; implementation NOT AUTHORIZED. Publication/review does not approve architecture or authorize checker, enforcement, governance migration or product work.
 - **Other independent open PRs:** #95, #93 and #91. Do not modify them under Issue #101. PR #98 is merged; Issue #97 is closed. PR #100 is merged into current main.
