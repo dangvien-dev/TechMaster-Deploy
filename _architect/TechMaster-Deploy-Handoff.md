@@ -9,7 +9,7 @@
 - **Issue #94 / PR #96:** Issue #94 is CLOSED; PR #96 MERGED at `a42704d4957505fcbe386248577dd055a39a437d` (head `2db64a0e838c4a3a59f2a19e1156a0723f986e81`). Scope A delivered compact header and inline read-only Check/History/RollbackInfo. Download/Prepare/Apply/Rollback remain in the separate updater process; AC1/AC4 are partial. Windows WPF run [#50449534057](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/50449534057) SUCCESS on the exact PR head; Test-Wpf, Test-DesignRules, Test-Update and Build-UpdateIndex -Check succeeded. Local PS 5.1 tests were NOT RUN; real DPI/VM validation remains DEFERRED. PR #96 records Software Verified: NO and Field Verified: NO.
 - **Issue #97 / PR #98:** Issue #97 CLOSED; PR #98 MERGED at `679f24ec2bcc3d8b01d550c3f55cd810c6782fe7`. Windows WPF run [#50519702573](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/50519702573) succeeded on PR head `557e5b3e00dd7f084fcae4e760f55d9193dff69b`.
 - **PR #100:** MERGED into current `main` at `76c4f879`; adds Lead Developer Core Skill Draft 2.
-- **PR #95 (this documentation work):** OPEN / Draft. Keep Draft. It contains the Issue #94 brief and this handoff; no product code. Its branch is being reconciled with current main. No merge or Ready authorization.
+- **PR #95 (this documentation work):** OPEN / Draft. Keep Draft. It contains the Issue #94 brief and this handoff; no product code. Its base is reconciled to current `main` (`76c4f879`). No merge or Ready authorization.
 - **Current main CI:** Windows WPF run [#50523107072](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/50523107072) reports `action_required`; do not report it as PASS or infer the cause without inspecting the run.
 
 ## NEXT
