@@ -1,28 +1,25 @@
 # TechMaster Deploy — Current Handoff
 
 **Updated:** 20/12/2026
-**Authority:** Root [`CLAUDE.md`](../CLAUDE.md) is the sole operating rulebook. This file is a concise status/NEXT snapshot; always re-fetch live GitHub state before acting.
+**Authority:** Root [`CLAUDE.md`](../CLAUDE.md) is the sole operating rulebook. This file is a concise status/NEXT snapshot; verify live GitHub state before acting.
 
 ## Current state
 
-- **Main baseline — SOURCE_VERIFIED:** `main` = `a42704d4957505fcbe386248577dd055a39a437d`; `version.txt` = `2.2.33.0`.
-- **Current work — Issue #97:** [Architect Skill — align authority precedence and evidence states (LOW)](https://github.com/dangvien-dev/TechMaster-Deploy/issues/97), OPEN.
-- **PR #98:** [Draft PR](https://github.com/dangvien-dev/TechMaster-Deploy/pull/98), OPEN / Draft / unmerged. Branch `docs/issue-97-architect-skill-evidence`; base SHA `a42704d4957505fcbe386248577dd055a39a437d`. The whitespace-cleanup follow-up is being committed in this PR; read the final head live from GitHub rather than relying on a snapshot SHA.
-- **Allowlist (Founder-approved):**
-- `.claude/skills/techmaster-deploy-architect/SKILL.md`
-- `_architect/TechMaster-Deploy-Handoff.md`
-- **Scope / risk:** LOW, documentation-only. No product code, tests, CI workflows, `CLAUDE.md` or release metadata changes. Do not change `version.txt`.
-- **Architect Skill:** Core Skill replacement and approved Sections 1/8 corrections are present on the PR branch.
-- **CI — SOURCE_VERIFIED:** Windows WPF validation run [#50518826547](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/50518826547) completed SUCCESS on prior head `545ef1efb0c34e0ecf5429bc4b9e86160b99abdd`. Subsequent handoff whitespace-only cleanup commits trigger fresh PR CI; re-fetch PR #98 and verify the latest run against the exact final head before reporting completion.
-- **Governance:** Founder owns priority, scope/risk, acceptance and merge. ChatGPT is Architect; Claude Code is Lead Developer / Primary Executor. No direct commit to `main`; no Ready transition or merge without explicit Founder approval.
+- **Main baseline — SOURCE_VERIFIED:** `main` = `76c4f879cafd41814464232ec3aab7600c4acaad`; `version.txt` = `2.2.33.0`.
+- **Current work — Issue #101:** [ADR-001 — Publish Hybrid Handoff v1 Draft 4 Revision B for Founder review (LOW)](https://github.com/dangvien-dev/TechMaster-Deploy/issues/101), OPEN.
+- **PR #102:** [Draft — publish ADR-001 Draft 4 Revision B](https://github.com/dangvien-dev/TechMaster-Deploy/pull/102), OPEN / Draft / unmerged. Branch `docs/issue-101-adr-001-hybrid-handoff`; base SHA `76c4f879cafd41814464232ec3aab7600c4acaad`. Always verify the live PR head and CI from GitHub.
+- **Approved allowlist:** `_architect/ADR-001-Hybrid-Handoff-v1.md`; `_architect/TechMaster-Deploy-Handoff.md`. Risk LOW; documentation-only.
+- **ADR status:** Draft 4 Revision B remains PROPOSED; Founder approval PENDING; implementation NOT AUTHORIZED. Publication/review does not approve architecture or authorize checker, enforcement, governance migration or product work.
+- **Other independent open PRs:** #95, #93 and #91. Do not modify them under Issue #101. PR #98 is merged; Issue #97 is closed. PR #100 is merged into current main.
+- **Release metadata:** no version bump; keep `version.txt` at `2.2.33.0`.
 
 ## NEXT
 
-1. Verify the final PR diff contains only the two allowlisted files; validate both Markdown files as UTF-8 without BOM and LF; verify approved Skill Sections 1/8, handoff accuracy, unchanged version and exact PR base/head.
-2. Recheck Windows WPF CI for the exact final PR head SHA. Report its actual conclusion; never infer PASS from a prior SHA or pending run.
-3. Present PR #98 as Draft with concise HANDOFF evidence to Founder. Wait for explicit decisions on acceptance, Ready transition and merge; do not perform those actions independently.
-4. No subsequent work item is authorized here. Founder sets the next priority after PR #98 disposition.
+1. Verify final PR #102 diff contains only the two allowlisted files; verify ADR source preservation, UTF-8 without BOM, LF, Markdown structure and YAML syntax.
+2. Recheck applicable CI for the exact final PR head SHA; report actual conclusion and limitations.
+3. Present PR #102 as Draft to Founder. Wait for explicit decisions on ADR acceptance, any future checker scope, Ready transition and merge.
+4. No implementation or subsequent work is authorized by this publication task.
 
 ## Boundaries
 
-Keep this handoff to current status and NEXT; do not add audit history or duplicate ledgers. Update it in the relevant work PR, never a separate reconciliation PR. Preserve all role, scope, safety and evidence rules in `CLAUDE.md`.
+Founder owns priority, scope, risk acceptance, work-item acceptance and merge. ChatGPT is Architect; Claude Code is Lead Developer / Primary Executor. No direct commit to `main`, no Draft-to-Ready transition and no merge without explicit Founder approval. Keep this handoff concise; update it only within the relevant work PR.
