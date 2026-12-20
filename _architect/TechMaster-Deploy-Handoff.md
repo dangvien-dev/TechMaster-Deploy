@@ -8,8 +8,8 @@
 - **Main baseline — SOURCE_VERIFIED:** `main` = `09a2a32393439fcba36dc2d1961bdc1324ba51e6`; `version.txt` = `2.2.33.0`.
 - **Current work — Issue #105:** [Checker v1 — read-only GitHub consistency CLI (MEDIUM)](https://github.com/dangvien-dev/TechMaster-Deploy/issues/105), OPEN. Allowlist: the three files under `tools/Checker/` and `tools/Test-Checker.ps1`.
 - **PR #106:** [Draft — Checker v1](https://github.com/dangvien-dev/TechMaster-Deploy/pull/106), OPEN / Draft / unmerged. Branch `claude/issue-105-checker-v1`; base `09a2a32393439fcba36dc2d1961bdc1324ba51e6`. Always verify the live PR head and CI from GitHub.
-- **Evidence-bound code SHA:** `399030ef4febd3cca32b46bdceb3c6af9c9537c8` (the three allowlisted source blobs). Later commits on the branch touch documentation only.
-- **Evidence — EXECUTION_VERIFIED, WINDOWS_VM** at `399030e`: `Test-Checker.ps1 -RequirePS51` on Hyper-V VM `TMD-Win11-VM02`, Windows PowerShell 5.1.26100.4202: `PASS=79 FAIL=0 DEFERRED=1 TOTAL=80`, exit 0. Architect accepted it (PR #106 comment 7890935988). The one DEFERRED test (git-scope; not a git checkout) stays DEFERRED; scope verified separately by `git diff`.
+- **Current code SHA:** `6c41a8a9002a18916ada0b89fb01864629f66f52` fixes the three Architect findings at `5826f96` (approval APPROVED-marker semantics, full Issue/PR URLs in NEXT, static scope test with the separate Handoff exception). Lead Developer run on the development host, Windows PowerShell 5.1.26100.4768, `Test-Checker.ps1 -RequirePS51`: `PASS=85 FAIL=0 DEFERRED=0`, exit 0 (new tests Red first at `5826f96`). Not yet VM-verified.
+- **Superseded evidence — EXECUTION_VERIFIED, WINDOWS_VM** at `399030e` (does not cover `6c41a8a`): `Test-Checker.ps1 -RequirePS51` on Hyper-V VM `TMD-Win11-VM02`, Windows PowerShell 5.1.26100.4202: `PASS=79 FAIL=0 DEFERRED=1 TOTAL=80`, exit 0. Architect accepted it (PR #106 comment 7890935988). The one DEFERRED test (git-scope; not a git checkout) stays DEFERRED; scope verified separately by `git diff`.
 - **Not proven:** live GitHub smoke test is NOT RUN. CI `Windows WPF validation` does not run `Test-Checker.ps1`.
 - **Execution deviations (Founder-approved, not pre-approved by Architect):** Step 4a changed VM `CheckpointType` Disabled to Standard; Step 7a enabled Guest Service Interface after restore; Step 12 used a replacement restore block. Step 4 failed twice (second was a visibility delay, checkpoint verified) and Step 7 stopped at exit 3 before 7a. `CheckpointType`/GSI originals were captured after restore, just before each change; `AutomaticCheckpointsEnabled=False` before restore. All three were restored and read back.
 - **External evidence (retained outside the repository by Founder; nothing committed):** VM evidence ZIP SHA-256 `43ada8ded51bf824f7fa4064a5ee309b58581fcd19ce78696fcadcedd3bfa3a7`, with the host-side step transcripts.
@@ -17,7 +17,7 @@
 
 ## NEXT
 
-1. Architect independent review of the updated PR #106 (handoff and PR description only; code unchanged since `399030e`).
+1. Architect Round 2 review of PR #106 at the new head (the three finding fixes and directly affected surface), plus Windows PowerShell 5.1 VM validation of `Test-Checker.ps1 -RequirePS51` at that head.
 2. Founder decisions pending: production PolicyScope D3–D10, whether to authorize a live read-only GitHub smoke test, Ready transition and merge.
 3. No live smoke test, production PolicyScope, Ready or merge is authorized by this handoff.
 
