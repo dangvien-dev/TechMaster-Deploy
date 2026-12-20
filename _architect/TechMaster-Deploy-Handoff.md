@@ -8,6 +8,8 @@
 - **Main baseline — SOURCE_VERIFIED:** `main` = `09a2a32393439fcba36dc2d1961bdc1324ba51e6`; `version.txt` = `2.2.33.0`.
 - **Current work — Issue #105:** [Checker v1 — read-only GitHub consistency CLI (MEDIUM)](https://github.com/dangvien-dev/TechMaster-Deploy/issues/105), OPEN. Allowlist: the three files under `tools/Checker/` and `tools/Test-Checker.ps1`.
 - **PR #106:** [Draft — Checker v1](https://github.com/dangvien-dev/TechMaster-Deploy/pull/106), OPEN / Draft / unmerged. Branch `claude/issue-105-checker-v1`; base `09a2a32393439fcba36dc2d1961bdc1324ba51e6`. Always verify the live PR head and CI from GitHub.
+- **Founder acceptance — NARROW ACCEPTANCE:** Founder accepts Checker v1 within the locked Issue #105 scope, including the three Round 1 fixes and approval-revocation heuristic in `989b8c5`. The residual limitation remains explicit: revocation in a separate GitHub comment is not detected; `founder_approval.verified` verifies only the referenced comment under the implemented heuristic and must not be interpreted as global/current approval status.
+- **Architect Round 2 — COMPLETE:** At PR HEAD `b3f2ffffce37019a7d285737aed55099d95edaec`, all three findings were source-reviewed; no regression found in scope. NEXT interpretations confirmed: cross-repository refs => UNVERIFIED; a closed but extant Issue is resolvable. Approval heuristic limitations are accepted as documented, not solved.
 - **Current code SHA:** `989b8c5c53a8daa9f9d100515a542193bed0eab2` also rejects approvals revoked or withdrawn on another line (residual risk disclosed in the Round 2 request); dev host PS 5.1.26100.4768 `PASS=85 FAIL=0 DEFERRED=0` (Red first at `67a6354`).
 - **Evidence — EXECUTION_VERIFIED, WINDOWS_VM (Founder-run, full transcript inspected)** at `1a0330ebdebf1f93a3c6b2b643cfed436eec13cb` (code blobs = `989b8c5`, 3/3 match): VM `DANGVIEN-HYPERV`, Windows 11 Pro 10.0.26100, Windows PowerShell 5.1.26100.4202, clone + temporary detached worktree, `Test-Checker.ps1 -RequirePS51` -> `PASS=85 FAIL=0 DEFERRED=0 TOTAL=85`, exit 0 (git-scope test ran). Manifest SHA-256 verified for summary/test log/transcript; worktree removed; clone HEAD/status unchanged. Evidence retained by Founder outside the repository: `C:\Users\ndvie\_verification-output\ISSUE-105-PR106-20261221-005250`.
 - **Previous code SHA:** `6c41a8a9002a18916ada0b89fb01864629f66f52` fixes the three Architect findings at `5826f96` (approval APPROVED-marker semantics, full Issue/PR URLs in NEXT, static scope test with the separate Handoff exception). Lead Developer run on the development host, Windows PowerShell 5.1.26100.4768, `Test-Checker.ps1 -RequirePS51`: `PASS=85 FAIL=0 DEFERRED=0`, exit 0 (new tests Red first at `5826f96`).
@@ -20,9 +22,9 @@
 
 ## NEXT
 
-1. Architect Round 2 review of PR #106 (the three finding fixes, the revocation fix in `989b8c5` and directly affected surface); Windows PowerShell 5.1 VM validation is done at `1a0330e` (code `989b8c5`).
-2. Founder decisions pending: production PolicyScope D3–D10, whether to authorize a live read-only GitHub smoke test, Ready transition and merge.
-3. No live smoke test, production PolicyScope, Ready or merge is authorized by this handoff.
+1. Founder decision pending: whether to authorize a live read-only GitHub smoke test.
+2. Founder decision pending: production PolicyScope D3–D10.
+3. PR #106 remains OPEN / Draft. Ready transition and merge are NOT authorized by this acceptance; require separate explicit Founder approval.
 
 ## Boundaries
 
