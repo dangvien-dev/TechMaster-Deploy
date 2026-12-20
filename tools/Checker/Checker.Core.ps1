@@ -318,6 +318,63 @@ function Get-ChkApprovalBinding {
     return @{ Values = $vals.ToArray(); Ambiguous = ($vals.Count -gt 1) }
 }
 
+function Test-ChkApprovalDecision {
+    # Decision semantics of a Founder approval comment (fail closed). Approved only when:
+    #  - the body has an independent upper-case APPROVED token (not PREAPPROVED, NOT_APPROVED, APPROVED-X, APPROVED?);
+    #  - no negated approval anywhere (not [yet] approved, unapproved, disapproved, Vietnamese chua/khong duyet, tu choi, bac bo);
+    #  - no upper-case contrary decision token anywhere (REJECTED, DENIED, DECLINED, REVOKED, WITHDRAWN, RESCINDED, VETOED, PENDING);
+    #  - no contrary decision word, in any case, on a line that carries the APPROVED marker.
+    # Lower-case prose elsewhere (e.g. "the checker must reject invalid input") is contract text, not the decision.
+    param([string]$Body)
+    $no = { param([string]$Why) return @{ Approved = $false; Reason = $Why } }
+    if ([string]::IsNullOrWhiteSpace($Body)) { return (& $no 'comment body is empty; no APPROVED decision marker.') }
+    $ci = [System.Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [System.Text.RegularExpressions.RegexOptions]::CultureInvariant
+    $negated = @(
+        '\bnot(?:[\W_]+yet)?[\W_]+approv',
+        '\b(?:un|dis)-?approv',
+        'APPROVED\s*\?',
+        '\b(?:chưa|không)\s+(?:được\s+)?(?:phê\s+)?duyệt',
+        'từ\s+chối',
+        'bác\s+bỏ')
+    foreach ($rx in $negated) {
+        $m = [regex]::Match($Body, $rx, $ci)
+        if ($m.Success) { return (& $no ('comment contains a negated or questioned decision "' + $m.Value.Trim() + '"; it is not an independent APPROVED decision.')) }
+    }
+    $contrary = '(?<![\w-])(?:REJECTED|DENIED|DECLINED|REVOKED|WITHDRAWN|RESCINDED|VETOED|PENDING)(?![\w-])'
+    $m = [regex]::Match($Body, $contrary)
+    if ($m.Success) { return (& $no ('comment carries a contrary decision marker "' + $m.Value + '"; the decision is ambiguous.')) }
+    $marker = '(?<![\w-])APPROVED(?![\w-])'
+    $lines = @(($Body -split '\r?\n') | Where-Object { [regex]::IsMatch($_, $marker) })
+    if ($lines.Count -eq 0) { return (& $no 'comment has no independent APPROVED decision marker.') }
+    foreach ($l in $lines) {
+        $m = [regex]::Match($l, '\b(?:reject(?:ed|s)?|denied|declined|revoked|withdrawn|rescinded|vetoed|pending|conditional(?:ly)?)\b', $ci)
+        if ($m.Success) { return (& $no ('the APPROVED decision line also says "' + $m.Value + '"; the decision is ambiguous.')) }
+    }
+    return @{ Approved = $true; Reason = '' }
+}
+
+function Get-ChkNextReferences {
+    # Issue/PR references in a handoff NEXT section: full github.com Issue/PR URLs, owner/repo#N and bare #N.
+    # Same-repository references (case-insensitive) become numbers to resolve; other repositories are returned
+    # as Foreign so the caller can report them instead of dropping them.
+    param([string]$Text, [string]$Repository)
+    $nums = New-Object System.Collections.ArrayList; $foreign = New-Object System.Collections.ArrayList
+    $add = {
+        param([string]$Repo, [string]$Num)
+        if ($Repo -ieq $Repository) { $n = [int]$Num; if (-not $nums.Contains($n)) { [void]$nums.Add($n) } }
+        else { $f = $Repo + '#' + [int]$Num; if (-not $foreign.Contains($f)) { [void]$foreign.Add($f) } }
+    }
+    $rest = [string]$Text
+    $urlRx = '(?i)\bhttps?://(?:www\.)?github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(?:issues|pull)/(\d+)(?!\d)'
+    foreach ($m in [regex]::Matches($rest, $urlRx)) { & $add $m.Groups[1].Value $m.Groups[2].Value }
+    $rest = [regex]::Replace($rest, '(?i)\bhttps?://\S+', ' ')
+    $shortRx = '(?<![\w/.-])([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)#(\d+)(?!\d)'
+    foreach ($m in [regex]::Matches($rest, $shortRx)) { & $add $m.Groups[1].Value $m.Groups[2].Value }
+    $rest = [regex]::Replace($rest, $shortRx, ' ')
+    foreach ($m in [regex]::Matches($rest, '(?<![\w/])#(\d+)(?!\d)')) { & $add $Repository $m.Groups[1].Value }
+    return @{ Numbers = $nums.ToArray(); Foreign = $foreign.ToArray() }
+}
+
 function ConvertFrom-ChkPolicy {
     param([string]$Json, [string]$Repository, [int]$IssueNumber, [string]$BaselineSha)
     $errors = New-Object System.Collections.ArrayList
@@ -888,6 +945,8 @@ function Test-ChkFounderApproval {
     $body = [string](Get-ChkProp $api.Json 'body')
     if ($login -ine [string](Get-ChkProp $fa 'approver')) { [void]$Run.ScopeIssues.Add('founder_approval.approver does not match the author of the referenced comment.'); return }
     if ($body.IndexOf([string](Get-ChkProp $fa 'decision_id'), [System.StringComparison]::OrdinalIgnoreCase) -lt 0) { [void]$Run.ScopeIssues.Add('founder_approval.decision_id does not appear in the referenced comment.'); return }
+    $decision = Test-ChkApprovalDecision -Body $body
+    if (-not $decision.Approved) { [void]$Run.ScopeIssues.Add('founder approval comment is not an APPROVED decision: ' + $decision.Reason); return }
     $ver = [string](Get-ChkProp $Run.Policy 'policy_version')
     if ((Test-ChkBlank $ver) -or $body.IndexOf($ver, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
         [void]$Run.ScopeIssues.Add('founder approval comment does not name policy_version ' + $ver + '; the approval is not bound to this policy version.')
@@ -1218,9 +1277,13 @@ function Test-ChkVal05 {
     if (-not $head.Ok) { [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ObservedResult = 'handoff unavailable'; Reason = $head.Reason })); return }
     $next = Get-ChkNextSection $head.Text
     if ($null -eq $next) { [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ObservedResult = 'NEXT section not found'; Reason = 'Handoff has no NEXT section.' })); return }
-    $nums = @([regex]::Matches($next, '(?<![\w/])#(\d+)(?!\d)') | ForEach-Object { [int]$_.Groups[1].Value } | Select-Object -Unique)
-    if ($nums.Count -gt $script:ChkMaxNextReferences) { [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ObservedResult = ($nums.Count.ToString() + ' references'); Reason = 'Too many references to verify within the supported limit.' })); return }
+    $refs = Get-ChkNextReferences -Text $next -Repository $Run.Repository
+    $nums = @($refs.Numbers); $foreign = @($refs.Foreign)
+    $total = $nums.Count + $foreign.Count
+    if ($total -gt $script:ChkMaxNextReferences) { [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ObservedResult = ($total.ToString() + ' references'); Reason = 'Too many references to verify within the supported limit.' })); return }
     $broken = New-Object System.Collections.ArrayList; $unknown = New-Object System.Collections.ArrayList
+    # Cross-repository references are outside this run's single-repository read scope: reported, never PASS.
+    foreach ($f in $foreign) { [void]$unknown.Add($f + ' (other repository; not verified)') }
     foreach ($n in $nums) {
         $api = Get-ChkIssue -Run $Run -Number $n
         if ($api.Ok) { continue }
@@ -1237,7 +1300,7 @@ function Test-ChkVal05 {
         else { [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ObservedResult = 'baseline handoff unavailable'; Reason = $baseH.Reason })); return }
     }
     if ($broken.Count -gt 0) { [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'FAIL'; ObservedResult = ('unresolved reference(s): ' + ($broken -join ', ')); Reason = 'NEXT references do not resolve.' })); return }
-    if ($unknown.Count -gt 0) { [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ObservedResult = ('unverifiable reference(s): ' + ($unknown -join ', ')); Reason = 'Reference lookup failed.' })); return }
+    if ($unknown.Count -gt 0) { [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ObservedResult = ('unverifiable reference(s): ' + ($unknown -join ', ')); Reason = 'Reference lookup failed or the reference is in another repository.' })); return }
     if ($changed) {
         [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ReviewRequired = $true; ReviewReason = 'NEXT changed since baseline; approval and meaning require Architect review and Founder decision.'; ObservedResult = $changeText; Reason = 'Semantic review is pending; the checker never resolves it.' }))
         return

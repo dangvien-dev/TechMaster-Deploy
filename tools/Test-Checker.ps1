@@ -729,6 +729,102 @@ function Set-TestApprovalBody {
     $Routes['/repos/o/r/issues/comments/555'] = @{ Status = 200; Body = @{ id = 555; user = @{ login = 'vienkendo' }; body = $Text; created_at = '2026-12-20T10:36:10Z'; updated_at = '2026-12-20T10:36:10Z' } }
 }
 $script:ApprovalText = 'Founder decision: APPROVED. Implementation Clarification Rev 1.1'
+Test-Case 'R4-A1: approval decision requires an independent APPROVED marker' 'AC-08' 'Logic' {
+    foreach ($ok in @(
+            'Founder decision: APPROVED. Implementation Clarification Rev 1.1',
+            '**Founder decision:** APPROVED. Founder has approved Rev 1.1; the Founder-approved Issue stays the source.',
+            "Decision`nAPPROVED`n",
+            "**Founder decision:** APPROVED. Rev 1.1.`n`n- The checker must reject invalid input; requests are not retried when denied.`n- Status pending in CI is reported, never PASS.`n")) {
+        Assert-True ((Test-ChkApprovalDecision -Body $ok).Approved) ('approves: ' + $ok)
+    }
+    foreach ($bad in @(
+            'Founder decision: NOT APPROVED. Implementation Clarification Rev 1.1',
+            'Founder decision: **NOT** APPROVED. Implementation Clarification Rev 1.1',
+            "Founder decision: NOT`nAPPROVED. Rev 1.1",
+            'Founder decision: NOT_APPROVED. Rev 1.1',
+            'Founder decision: not yet approved. Rev 1.1',
+            'Founder decision: REJECTED. Implementation Clarification Rev 1.1',
+            'Founder decision: UNAPPROVED. Rev 1.1',
+            'Founder decision: DISAPPROVED. Rev 1.1',
+            'Founder decision: DENIED. Rev 1.1',
+            'Founder decision: APPROVED? Rev 1.1',
+            'Founder decision: APPROVED then REJECTED. Rev 1.1',
+            'Founder decision: APPROVED, later revoked. Rev 1.1',
+            'Founder decision: APPROVED conditionally. Rev 1.1',
+            "Founder decision: APPROVED. Rev 1.1`n`nUpdate: PENDING re-review.",
+            "Founder decision: APPROVED. Rev 1.1`n`nUpdate: REVOKED.",
+            'Founder decision: pending. Implementation Clarification Rev 1.1',
+            'Founder decision: approved. Rev 1.1',
+            'Founder decision: PREAPPROVED. Rev 1.1',
+            'Founder decision: APPROVED-PENDING. Rev 1.1',
+            'Quyết định Founder: CHƯA DUYỆT. Rev 1.1 APPROVED',
+            'Quyết định Founder: TỪ CHỐI. Rev 1.1 APPROVED',
+            '')) {
+        $d = Test-ChkApprovalDecision -Body $bad
+        Assert-True (-not $d.Approved) ('must not approve: ' + $bad)
+        Assert-True (-not (Test-ChkBlank $d.Reason)) ('reason given for: ' + $bad)
+    }
+}
+Test-Case 'R4-A1: a rejection comment carrying decision id, policy version and bindings is not an approval' 'AC-08' 'Rules' {
+    foreach ($text in @(
+            'Founder decision: NOT APPROVED. Implementation Clarification Rev 1.1{{BIND}}',
+            'Founder decision: REJECTED. Implementation Clarification Rev 1.1{{BIND}}',
+            'Founder decision: Implementation Clarification Rev 1.1{{BIND}}',
+            'Founder decision: APPROVED and REJECTED. Implementation Clarification Rev 1.1{{BIND}}')) {
+        $r = New-HappyRoutes; Set-TestApprovalBody -Routes $r -Text $text
+        $run = Invoke-TestRun -Routes $r -PolicyObj (New-Val02OnlyPolicy)
+        Assert-Equal 3 $run.Result.ExitCode ('not an approval => UNVERIFIED: ' + $text)
+        Assert-True ((Get-TestScopeIssues $run) -match 'APPROVED') ('scope issue names the decision marker: ' + $text)
+        Assert-True ((Get-TestReport $run).policy.provenance.approval.verified -ne $true) ('approval not verified: ' + $text)
+    }
+    $r = New-HappyRoutes; Set-TestApprovalBody -Routes $r -Text ($script:ApprovalText + '{{BIND}}')
+    Assert-Equal 0 (Invoke-TestRun -Routes $r -PolicyObj (New-Val02OnlyPolicy)).Result.ExitCode 'control: independent APPROVED marker passes'
+}
+Test-Case 'R4-A2: NEXT references parse #N, full Issue/PR URLs and owner/repo#N' 'AC-14' 'Logic' {
+    $x = Get-ChkNextReferences -Text "See #105, https://github.com/o/r/issues/999 and https://github.com/O/R/pull/7#issuecomment-1.`n" -Repository 'o/r'
+    Assert-Equal '7,105,999' (@($x.Numbers | Sort-Object) -join ',') 'same-repository numbers from #N and URLs (case-insensitive repo)'
+    Assert-Equal 0 @($x.Foreign).Count 'no foreign references'
+    $x = Get-ChkNextReferences -Text "Track https://github.com/other/repo/issues/12 and other/repo#13 and o/r#14 and #14.`n" -Repository 'o/r'
+    Assert-Equal '14' (@($x.Numbers) -join ',') 'same-repo short form, de-duplicated with #14'
+    Assert-Equal 'other/repo#12,other/repo#13' (@($x.Foreign) -join ',') 'cross-repository references are reported, not dropped'
+    $x = Get-ChkNextReferences -Text "No refs: a#b, x/y#z, https://github.com/o/r/discussions/5, abc#12, C#7 language.`n" -Repository 'o/r'
+    Assert-Equal 0 @($x.Numbers).Count 'non-references are ignored'
+    Assert-Equal 0 @($x.Foreign).Count 'no foreign references among non-references'
+}
+Test-Case 'R4-A2: VAL-05 broken full Issue URL in NEXT FAIL; cross-repository reference UNVERIFIED' 'AC-14' 'Rules' {
+    $r = New-HappyRoutes
+    $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:B] = New-ContentsResponse (New-TestHandoff -Next "1. See #105 and https://github.com/o/r/issues/999.`n")
+    $rep = Get-TestReport (Invoke-TestRun -Routes $r)
+    Assert-RuleResult $rep 'VAL-05' 'FAIL'
+    Assert-True ((@(Get-TestFindings $rep 'VAL-05')[0].observed_result) -match '#999') 'broken URL reference named'
+    $r = New-HappyRoutes
+    $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:B] = New-ContentsResponse (New-TestHandoff -Next "1. See https://github.com/o/r/pull/7 and https://github.com/o/r/issues/105.`n")
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r)) 'VAL-05' 'PASS'
+    $r = New-HappyRoutes
+    $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:B] = New-ContentsResponse (New-TestHandoff -Next "1. See #105 and https://github.com/other/repo/issues/3.`n")
+    $rep = Get-TestReport (Invoke-TestRun -Routes $r)
+    Assert-RuleResult $rep 'VAL-05' 'UNVERIFIED'
+    Assert-True ((@(Get-TestFindings $rep 'VAL-05')[0].observed_result) -match 'other/repo#3') 'cross-repository reference named'
+}
+$script:ScopeCodeAllowlist = @('tools/Checker/Invoke-Checker.ps1', 'tools/Checker/Checker.Core.ps1', 'tools/Test-Checker.ps1')
+# The only non-code path in PR #106: the Handoff status update, a documentation exception approved by the Founder.
+# It is listed separately so it never widens the three-file code allowlist.
+$script:ScopeApprovedDocExceptions = @('_architect/TechMaster-Deploy-Handoff.md')
+function Get-TestScopeViolations {
+    # Changed paths that are neither allowlisted code files nor the approved documentation exception (exact, case-sensitive).
+    param([string[]]$Names)
+    return @($Names | Where-Object { $script:ScopeCodeAllowlist -cnotcontains $_ -and $script:ScopeApprovedDocExceptions -cnotcontains $_ })
+}
+Test-Case 'R4-A3: scope check allows the three code files plus the approved Handoff exception only' 'AC-17' 'Logic' {
+    $code = 'tools/Checker/Invoke-Checker.ps1', 'tools/Checker/Checker.Core.ps1', 'tools/Test-Checker.ps1'
+    Assert-Equal 0 @(Get-TestScopeViolations $code).Count 'three code files'
+    Assert-Equal 0 @(Get-TestScopeViolations ($code + '_architect/TechMaster-Deploy-Handoff.md')).Count 'code files + Founder-approved Handoff exception'
+    Assert-Equal 'CLAUDE.md' (@(Get-TestScopeViolations ($code + 'CLAUDE.md')) -join ',') 'other file rejected'
+    Assert-Equal 'version.txt' (@(Get-TestScopeViolations ($code + 'version.txt')) -join ',') 'version.txt rejected'
+    Assert-Equal '_architect/Other.md' (@(Get-TestScopeViolations ($code + '_architect/Other.md')) -join ',') 'other _architect doc rejected'
+    Assert-Equal 'tools/checker/Checker.Core.ps1' (@(Get-TestScopeViolations @('tools/checker/Checker.Core.ps1')) -join ',') 'path match is exact (case-sensitive)'
+    Assert-Equal 'App/x.ps1,docs/y.md' (@(Get-TestScopeViolations ($code + 'App/x.ps1', 'docs/y.md')) -join ',') 'every extra path reported'
+}
 Test-Case 'R2-B1: policy digest is canonical (formatting does not matter)' 'AC-08' 'Logic' {
     $o = New-TestPolicyObject
     $a = Get-ChkPolicyDigest -Json (ConvertTo-TestPolicyText $o)
@@ -1109,14 +1205,15 @@ Test-Case 'Static: .ps1 are UTF-8 BOM + LF' 'AC-04,AC-17' 'Static' {
         [void]$enc.GetString($b)
     }
 }
-Test-Case 'Static: scope limited to the three allowlisted paths; version.txt unchanged' 'AC-17' 'Static' {
+Test-Case 'Static: scope limited to the three allowlisted code paths plus the approved Handoff exception; version.txt unchanged' 'AC-17' 'Static' {
     $root = Split-Path -Parent $script:ToolsRoot
     $git = Get-Command git -ErrorAction SilentlyContinue
     if (-not $git -or -not (Test-Path -LiteralPath (Join-Path $root '.git'))) { Skip-Deferred 'not a git checkout; verify with git diff --name-only origin/main...HEAD' }
     $names = @(& git -C $root diff --name-only 'origin/main...HEAD' 2>$null)
     if ($LASTEXITCODE -ne 0) { Skip-Deferred 'origin/main not available in this checkout' }
-    $allow = 'tools/Checker/Invoke-Checker.ps1', 'tools/Checker/Checker.Core.ps1', 'tools/Test-Checker.ps1'
-    foreach ($n in $names) { Assert-True ($allow -contains $n) "path outside allowlist: $n" }
+    $bad = @(Get-TestScopeViolations $names)
+    Assert-True ($bad.Count -eq 0) ('path(s) outside allowlist and approved exception: ' + ($bad -join ', '))
+    foreach ($c in $script:ScopeCodeAllowlist) { Assert-True ($names -ccontains $c) "allowlisted code file missing from diff: $c" }
     Assert-True (-not ($names -contains 'version.txt')) 'version.txt untouched'
 }
 Test-Case 'Static: secrets are never written by source (no token in format strings or files)' 'AC-03' 'Static' {
