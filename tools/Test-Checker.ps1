@@ -1,0 +1,841 @@
+﻿#Requires -Version 5.1
+<#
+.SYNOPSIS
+    Deterministic tests for Checker v1 (Issue #105). Windows PowerShell 5.1.
+.DESCRIPTION
+    Unit/mock, failure-injection, authority-boundary, no-mutation, output-isolation
+    and static-inspection tests. Mocks do NOT prove live GitHub or Windows runtime
+    behaviour; tests that need an environment this host lacks report DEFERRED, never PASS.
+    All test artifacts are created under a unique directory in %TEMP% (outside the repository).
+.PARAMETER Group
+    Optional subset: Logic, Http, Output, Rules, Report, Static. Default: all.
+.PARAMETER RequirePS51
+    When set, a non-5.1 host fails the runtime check instead of reporting DEFERRED.
+#>
+[CmdletBinding()]
+param(
+    [string[]]$Group = @('Logic', 'Http', 'Output', 'Rules', 'Report', 'Static'),
+    [switch]$RequirePS51
+)
+
+$ErrorActionPreference = 'Stop'
+# With -File, 'A,B' arrives as one string; split it.
+$Group = @($Group | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+$script:ToolsRoot = $PSScriptRoot
+$script:CheckerDir = Join-Path $PSScriptRoot 'Checker'
+$script:CorePath = Join-Path $script:CheckerDir 'Checker.Core.ps1'
+$script:InvokePath = Join-Path $script:CheckerDir 'Invoke-Checker.ps1'
+$script:SelfPath = $MyInvocation.MyCommand.Path
+
+if (Test-Path -LiteralPath $script:CorePath) { . $script:CorePath }
+
+# ---------------------------------------------------------------- harness
+$script:Results = New-Object System.Collections.ArrayList
+$script:Deferred = 'DEFERRED:'
+
+function Test-Case {
+    param([string]$Name, [string]$Ac, [string]$InGroup, [scriptblock]$Body)
+    if ($Group -notcontains $InGroup) { return }
+    $status = 'PASS'; $msg = ''
+    try { & $Body }
+    catch {
+        $m = $_.Exception.Message
+        if ($m.StartsWith($script:Deferred)) { $status = 'DEFERRED'; $msg = $m.Substring($script:Deferred.Length).Trim() }
+        else { $status = 'FAIL'; $msg = $m }
+    }
+    [void]$script:Results.Add([pscustomobject]@{ Group = $InGroup; Name = $Name; Ac = $Ac; Status = $status; Message = $msg })
+    $line = '[{0}] {1} / {2} ({3})' -f $status, $InGroup, $Name, $Ac
+    if ($msg) { $line += ' :: ' + $msg }
+    Write-Host $line
+}
+function Skip-Deferred { param([string]$Reason) throw ($script:Deferred + ' ' + $Reason) }
+function Assert-True { param($Condition, [string]$Message) if (-not $Condition) { throw ('Assertion failed: ' + $Message) } }
+function Assert-Equal {
+    param($Expected, $Actual, [string]$Message)
+    if (-not ([string]$Expected -ceq [string]$Actual)) { throw ('Assertion failed: {0} (expected [{1}] actual [{2}])' -f $Message, $Expected, $Actual) }
+}
+function Assert-Throws {
+    param([scriptblock]$Body, [string]$Pattern, [string]$Message)
+    $threw = $false; $text = ''
+    try { & $Body } catch { $threw = $true; $text = $_.Exception.Message }
+    if (-not $threw) { throw ('Assertion failed: expected exception - ' + $Message) }
+    if ($text -match 'is not recognized as the name of a cmdlet') { throw ('Assertion failed: exception is a missing function, not the expected failure - ' + $Message + ' :: ' + $text) }
+    if ($Pattern -and ($text -notmatch $Pattern)) { throw ('Assertion failed: exception [{0}] does not match [{1}] - {2}' -f $text, $Pattern, $Message) }
+}
+
+# ---------------------------------------------------------------- fixtures
+$script:B = 'a' * 40       # approved baseline
+$script:M = 'b' * 40       # moved main head
+$script:H = 'c' * 40       # PR head
+$script:Old = 'd' * 40     # older commit
+$script:Canary = 'ghp_CANARY0123456789abcdefghijklmnopqrstuv'
+$script:TempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('chk-test-' + [Guid]::NewGuid().ToString('N').Substring(0, 12))
+[void][System.IO.Directory]::CreateDirectory($script:TempRoot)
+$script:FakeRepo = Join-Path $script:TempRoot 'fakerepo'
+[void][System.IO.Directory]::CreateDirectory((Join-Path $script:FakeRepo '.git'))
+$script:Counter = 0
+$script:FixedClock = { [datetime]::SpecifyKind([datetime]'2026-12-20T11:00:00', [DateTimeKind]::Utc) }
+$script:NoDelay = { param($Seconds) }
+
+function New-TestDir {
+    $script:Counter++
+    $p = Join-Path $script:TempRoot ('t' + $script:Counter)
+    [void][System.IO.Directory]::CreateDirectory($p)
+    return $p
+}
+
+function New-TestIssueBody {
+    return ("## Objective`nx`n## Exact file allowlist`nOnly these:`n1. tools/Checker/Invoke-Checker.ps1`n2. tools/Checker/Checker.Core.ps1`n3. tools/Test-Checker.ps1`n`n### Frozen paths`n- CLAUDE.md`n")
+}
+function New-TestHandoff {
+    param([string]$MainSha = $script:B, [string]$Next = "1. Work item #105 and PR #7.`n")
+    return ("# Handoff`n## Current state`n- ``main`` = ``$MainSha``.`n## NEXT`n$Next## Boundaries`nFounder owns scope.`n")
+}
+function ConvertTo-TestBase64 {
+    param([string]$Text)
+    $b64 = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($Text))
+    $sb = New-Object System.Text.StringBuilder
+    for ($i = 0; $i -lt $b64.Length; $i += 60) { [void]$sb.Append($b64.Substring($i, [Math]::Min(60, $b64.Length - $i))).Append("`n") }
+    return $sb.ToString()
+}
+function New-ContentsResponse { param([string]$Text) return @{ Status = 200; Body = @{ type = 'file'; encoding = 'base64'; content = (ConvertTo-TestBase64 $Text) } } }
+
+function New-TestPolicyObject {
+    $rules = @('VAL-01', 'VAL-02', 'VAL-03', 'VAL-04', 'VAL-05', 'VAL-06')
+    $app = [ordered]@{}
+    foreach ($r in $rules) { $app[$r] = [ordered]@{ applicable = $true; evidence = 'ADR-001 section 5'; reason = '' } }
+    return [ordered]@{
+        policy_source    = 'ADR-001 section 5 + Issue 105 Clarification Rev 1.1'
+        policy_version   = '1.1'
+        founder_approval = [ordered]@{ decision_id = 'Implementation Clarification Rev 1.1'; approver = 'vienkendo'; approved_at = '2026-12-20T10:36:10Z'; reference = 'https://github.com/o/r/issues/105#issuecomment-555' }
+        repository       = 'o/r'
+        work_item        = 105
+        baseline_sha     = $script:B
+        val_rules        = $rules
+        mandatory_rules  = $rules
+        applicability    = $app
+        allowlist_source = [ordered]@{ type = 'issue'; issue_number = 105; body_sha256 = (Get-ChkBodyHash (New-TestIssueBody)) }
+        mandatory_checks = @([ordered]@{ name = 'Windows WPF validation'; kind = 'workflow'; mandatory = $true; mandatory_source = 'ruleset required check'; expected_sha = $script:H })
+    }
+}
+function ConvertTo-TestPolicyText { param($Obj) return ($Obj | ConvertTo-Json -Depth 12 -Compress) }
+
+function New-HappyRoutes {
+    $r = @{}
+    $r['/repos/o/r'] = @{ Status = 200; Body = @{ full_name = 'o/r' } }
+    $r['/repos/o/r/git/ref/heads/main'] = @{ Status = 200; Body = @{ object = @{ sha = $script:B; type = 'commit' } } }
+    $r['/repos/o/r/issues/105'] = @{ Status = 200; Body = @{ number = 105; state = 'open'; title = 'Checker v1'; body = (New-TestIssueBody); html_url = 'https://github.com/o/r/issues/105'; updated_at = '2026-12-20T10:00:00Z' } }
+    $r['/repos/o/r/issues/7'] = @{ Status = 200; Body = @{ number = 7; state = 'open'; title = 'PR 7'; body = ''; html_url = 'https://github.com/o/r/pull/7'; pull_request = @{ url = 'x' } } }
+    $r['/repos/o/r/issues/comments/555'] = @{ Status = 200; Body = @{ id = 555; user = @{ login = 'vienkendo' }; body = 'Founder decision: APPROVED. Implementation Clarification Rev 1.1'; created_at = '2026-12-20T10:36:10Z'; html_url = 'https://github.com/o/r/issues/105#issuecomment-555' } }
+    $r['/repos/o/r/pulls/7'] = @{ Status = 200; Body = @{ number = 7; state = 'open'; draft = $true; merged = $false; html_url = 'https://github.com/o/r/pull/7'; base = @{ ref = 'main' }; head = @{ sha = $script:H } } }
+    $r['/repos/o/r/pulls/7/files?per_page=100&page=1'] = @{ Status = 200; Body = @(
+            @{ filename = 'tools/Checker/Invoke-Checker.ps1'; status = 'added' },
+            @{ filename = 'tools/Checker/Checker.Core.ps1'; status = 'added' },
+            @{ filename = 'tools/Test-Checker.ps1'; status = 'added' }) }
+    $r['/repos/o/r/actions/runs?head_sha=' + $script:H + '&per_page=100'] = @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:H; status = 'completed'; conclusion = 'success'; html_url = 'https://github.com/o/r/actions/runs/1'; created_at = '2026-12-20T10:50:00Z' }) } }
+    $handoff = New-ContentsResponse (New-TestHandoff)
+    $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:B] = $handoff
+    return $r
+}
+
+function New-MockTransport {
+    param([hashtable]$Routes, $Calls)
+    $state = @{ Routes = $Routes; Calls = $Calls; Index = @{} }
+    return {
+        param($Method, $Uri, $Headers)
+        $path = $Uri.Substring('https://api.github.com'.Length)
+        [void]$state.Calls.Add([pscustomobject]@{ Method = $Method; Path = $path; HasAuth = $Headers.ContainsKey('Authorization') })
+        if (-not $state.Routes.ContainsKey($path)) {
+            return [pscustomobject]@{ StatusCode = 404; Headers = @{}; Body = '{"message":"Not Found"}'; TransientError = $false; Error = $null }
+        }
+        $seq = @($state.Routes[$path])
+        if (-not $state.Index.ContainsKey($path)) { $state.Index[$path] = 0 }
+        $i = $state.Index[$path]
+        if ($i -ge $seq.Count) { $i = $seq.Count - 1 } else { $state.Index[$path] = $i + 1 }
+        $entry = $seq[$i]
+        if ($entry.ContainsKey('Throw')) { throw $entry.Throw }
+        $body = $entry.Body
+        if ($body -isnot [string]) { $body = ConvertTo-Json -InputObject $body -Depth 12 -Compress }
+        $hdr = @{}
+        if ($entry.ContainsKey('Headers')) { $hdr = $entry.Headers }
+        return [pscustomobject]@{ StatusCode = [int]$entry.Status; Headers = $hdr; Body = $body; TransientError = $false; Error = $null }
+    }.GetNewClosure()
+}
+
+function Invoke-TestRun {
+    param(
+        [hashtable]$Routes,
+        $PolicyObj,
+        [string]$PolicyText,
+        [string]$Pr = '7',
+        [string]$Token = $script:Canary,
+        [string]$OutputRoot,
+        [string]$RunId = 'testrun00001',
+        [scriptblock]$Delay = $script:NoDelay
+    )
+    if (-not $Routes) { $Routes = New-HappyRoutes }
+    if (-not $PolicyText) {
+        if (-not $PolicyObj) { $PolicyObj = New-TestPolicyObject }
+        $PolicyText = ConvertTo-TestPolicyText $PolicyObj
+    }
+    if (-not $OutputRoot) { $OutputRoot = Join-Path (New-TestDir) 'runs' }
+    $calls = New-Object System.Collections.ArrayList
+    $transport = New-MockTransport -Routes $Routes -Calls $calls
+    $saved = $env:TECHMASTER_DEPLOY_GITHUB_TOKEN
+    try {
+        if ($Token) { $env:TECHMASTER_DEPLOY_GITHUB_TOKEN = $Token } else { Remove-Item Env:\TECHMASTER_DEPLOY_GITHUB_TOKEN -ErrorAction SilentlyContinue }
+        $p = @{
+            Repository = 'o/r'; IssueNumber = '105'; ApprovedBaselineSha = $script:B; PolicyScope = $PolicyText
+            OutputRoot = $OutputRoot; Transport = $transport; Delay = $Delay; Clock = $script:FixedClock
+            RunId = $RunId; RepositoryRoots = @($script:FakeRepo)
+        }
+        if ($Pr) { $p['PullRequestNumber'] = $Pr }
+        $res = Invoke-ChkMain @p
+    }
+    finally {
+        if ($null -ne $saved) { $env:TECHMASTER_DEPLOY_GITHUB_TOKEN = $saved } else { Remove-Item Env:\TECHMASTER_DEPLOY_GITHUB_TOKEN -ErrorAction SilentlyContinue }
+    }
+    return [pscustomobject]@{ Result = $res; Calls = $calls; OutputRoot = $OutputRoot }
+}
+function Get-TestReport {
+    param($Run)
+    $dir = $Run.Result.RunDirectory
+    Assert-True ($dir -and (Test-Path -LiteralPath (Join-Path $dir 'report.json'))) 'report.json exists'
+    return (Get-Content -LiteralPath (Join-Path $dir 'report.json') -Raw -Encoding UTF8 | ConvertFrom-Json)
+}
+function Get-TestFindings {
+    param($Report, [string]$Rule)
+    return @($Report.findings | Where-Object { $_.rule_id -ceq $Rule })
+}
+function Assert-RuleResult {
+    param($Report, [string]$Rule, [string]$Expected)
+    $f = @(Get-TestFindings $Report $Rule)
+    Assert-True ($f.Count -gt 0) ("findings exist for $Rule")
+    $hit = @($f | Where-Object { $_.check_result -ceq $Expected })
+    Assert-True ($hit.Count -gt 0) ("$Rule has check_result $Expected (got: " + (($f | ForEach-Object { $_.check_result }) -join ',') + ')')
+}
+function New-Mut {
+    # clone policy object so tests can mutate safely
+    return (ConvertTo-TestPolicyText (New-TestPolicyObject)) | ConvertFrom-Json
+}
+function Get-TestFileState {
+    param([string]$Path)
+    $i = Get-Item -LiteralPath $Path -Force
+    return ('{0}|{1}|{2}' -f (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash, $i.LastWriteTimeUtc.Ticks, $i.CreationTimeUtc.Ticks)
+}
+
+# ================================================================ LOGIC
+Test-Case 'Test-ChkSha accepts only 40 lowercase hex' 'AC-07' 'Logic' {
+    Assert-True (Test-ChkSha $script:B) 'valid sha'
+    Assert-True (-not (Test-ChkSha ('A' * 40))) 'uppercase rejected'
+    Assert-True (-not (Test-ChkSha 'abc')) 'short rejected'
+    Assert-True (-not (Test-ChkSha $null)) 'null rejected'
+}
+Test-Case 'Protect-ChkText redacts token, bearer, authorization and PAT shapes' 'AC-03' 'Logic' {
+    $t = "x Authorization: Bearer abcdef0123456789 y token ghp_AAAAAAAAAAAAAAAAAAAAAAAA github_pat_BBBBBBBBBBBBBBBBBBBB plain-secret-123"
+    $o = Protect-ChkText -Text $t -Secrets @('plain-secret-123')
+    Assert-True ($o -notmatch 'abcdef0123456789') 'bearer value gone'
+    Assert-True ($o -notmatch 'ghp_A') 'ghp gone'
+    Assert-True ($o -notmatch 'github_pat_B') 'fine-grained pat gone'
+    Assert-True ($o -notmatch 'plain-secret-123') 'explicit secret gone'
+    Assert-True ($o -match 'REDACTED') 'marker present'
+}
+Test-Case 'New-ChkFinding downgrades PASS lacking evidence (fail-closed)' 'AC-06,AC-08' 'Logic' {
+    $f = New-ChkFinding -RuleId 'VAL-02' -Subject 'Issue' -Reference '#1' -Mandatory $true -CheckResult 'PASS' -ExpectedCondition 'e' -ObservedResult 'o' -SourceType 'github-rest' -CheckedAt '2026-12-20T11:00:00Z' -EvidenceUrl $null -ShaApplicability 'NOT_APPLICABLE' -ShaNaReason 'not commit bound' -Reason 'r'
+    Assert-Equal 'UNVERIFIED' $f.check_result 'PASS without evidence_url becomes UNVERIFIED'
+    $g = New-ChkFinding -RuleId 'VAL-02' -Subject 'Issue' -Reference '#1' -Mandatory $true -CheckResult 'PASS' -ExpectedCondition 'e' -ObservedResult 'o' -SourceType 'github-rest' -CheckedAt '2026-12-20T11:00:00Z' -EvidenceUrl 'https://x' -ShaApplicability 'NOT_APPLICABLE' -ShaNaReason 'not commit bound' -Reason 'r'
+    Assert-Equal 'PASS' $g.check_result 'complete PASS kept'
+    foreach ($n in 'rule_id', 'subject', 'reference', 'mandatory', 'check_result', 'severity', 'expected_condition', 'observed_result', 'expected_sha', 'expected_sha_applicability', 'observed_sha', 'observed_sha_applicability', 'source_type', 'checked_at', 'evidence_url', 'reason') {
+        Assert-True ($g.Contains($n)) "finding has field $n"
+    }
+}
+Test-Case 'New-ChkFinding requires exact SHA match when bound to SHA' 'AC-07' 'Logic' {
+    $mk = { param($exp, $obs) New-ChkFinding -RuleId 'VAL-04' -Subject 'CI' -Reference 'wf' -Mandatory $true -CheckResult 'PASS' -ExpectedCondition 'e' -ObservedResult 'o' -SourceType 'github-rest' -CheckedAt '2026-12-20T11:00:00Z' -EvidenceUrl 'https://x' -ExpectedSha $exp -ObservedSha $obs -ShaApplicability 'REQUIRED' -ShaMustMatch $true -Reason 'r' }
+    Assert-Equal 'PASS' (& $mk $script:H $script:H).check_result 'same sha passes'
+    Assert-Equal 'UNVERIFIED' (& $mk $script:H $script:Old).check_result 'different sha cannot PASS'
+    Assert-Equal 'UNVERIFIED' (& $mk $script:H $null).check_result 'missing observed sha cannot PASS'
+}
+Test-Case 'NOT_APPLICABLE needs rule-based reason, else UNVERIFIED' 'AC-06' 'Logic' {
+    $f = New-ChkFinding -RuleId 'VAL-03' -Subject 'PR' -Reference $null -Mandatory $true -CheckResult 'NOT_APPLICABLE' -ExpectedCondition 'e' -ObservedResult 'o' -SourceType 'policy' -CheckedAt '2026-12-20T11:00:00Z' -EvidenceUrl 'https://x' -ShaApplicability 'NOT_APPLICABLE' -ShaNaReason 'r' -Reason ''
+    Assert-Equal 'UNVERIFIED' $f.check_result 'N/A without reason is unknown, not N/A'
+}
+function New-AggFinding { param([string]$Rule = 'VAL-01', [string]$Result = 'PASS', [bool]$Mand = $true, [bool]$Review = $false)
+    return [ordered]@{ rule_id = $Rule; mandatory = $Mand; check_result = $Result; review = [ordered]@{ required = $Review; owner = $null; reason = $null; resolution = $(if ($Review) { 'PENDING' } else { 'NOT_APPLICABLE' }) } }
+}
+$script:AllRules = @('VAL-01', 'VAL-02', 'VAL-03', 'VAL-04', 'VAL-05', 'VAL-06')
+Test-Case 'Aggregation: conflict > unverified > stale > pass' 'AC-09' 'Logic' {
+    $mr = @('VAL-01', 'VAL-02', 'VAL-03')
+    $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'FAIL'), (New-AggFinding 'VAL-02' 'UNVERIFIED'), (New-AggFinding 'VAL-03' 'STALE')) -MandatoryRules $mr -ScopeIssues @() -EmptySetProven $false
+    Assert-Equal 'CONFLICT' $s.Status 'fail wins'
+    $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'PASS'), (New-AggFinding 'VAL-02' 'UNVERIFIED'), (New-AggFinding 'VAL-03' 'STALE')) -MandatoryRules $mr -ScopeIssues @() -EmptySetProven $false
+    Assert-Equal 'UNVERIFIED' $s.Status 'unverified beats stale'
+    $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'PASS'), (New-AggFinding 'VAL-02' 'PASS'), (New-AggFinding 'VAL-03' 'STALE')) -MandatoryRules $mr -ScopeIssues @() -EmptySetProven $false
+    Assert-Equal 'STALE' $s.Status 'stale'
+    $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'PASS'), (New-AggFinding 'VAL-02' 'PASS'), (New-AggFinding 'VAL-03' 'PASS')) -MandatoryRules $mr -ScopeIssues @() -EmptySetProven $false
+    Assert-Equal 'PASS' $s.Status 'all pass'
+}
+Test-Case 'Aggregation: uncovered mandatory rule, pending review, scope issue block PASS' 'AC-08,AC-09' 'Logic' {
+    $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'PASS')) -MandatoryRules @('VAL-01', 'VAL-02') -ScopeIssues @() -EmptySetProven $false
+    Assert-Equal 'UNVERIFIED' $s.Status 'missing mandatory coverage'
+    $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'PASS' $true $true)) -MandatoryRules @('VAL-01') -ScopeIssues @() -EmptySetProven $false
+    Assert-Equal 'UNVERIFIED' $s.Status 'pending semantic review'
+    $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'PASS')) -MandatoryRules @('VAL-01') -ScopeIssues @('approval missing') -EmptySetProven $false
+    Assert-Equal 'UNVERIFIED' $s.Status 'scope issue'
+    $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'FAIL')) -MandatoryRules @('VAL-01') -ScopeIssues @('approval missing') -EmptySetProven $false
+    Assert-Equal 'CONFLICT' $s.Status 'verified conflict takes precedence over scope issue'
+}
+Test-Case 'Aggregation: empty mandatory set is not automatic PASS; non-mandatory findings do not conflict' 'AC-09' 'Logic' {
+    $s = Get-ChkPolicyStatus -Findings @() -MandatoryRules @() -ScopeIssues @() -EmptySetProven $false
+    Assert-Equal 'UNVERIFIED' $s.Status 'empty set unproven'
+    $na = @(); foreach ($r in $script:AllRules) { $na += , (New-AggFinding $r 'NOT_APPLICABLE' $false) }
+    $s = Get-ChkPolicyStatus -Findings $na -MandatoryRules @() -ScopeIssues @() -EmptySetProven $true
+    Assert-Equal 'PASS' $s.Status 'empty set proven by evidence'
+    $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'PASS'), (New-AggFinding 'VAL-04' 'FAIL' $false)) -MandatoryRules @('VAL-01') -ScopeIssues @() -EmptySetProven $false
+    Assert-Equal 'PASS' $s.Status 'non-mandatory FAIL stays visible but not conflict'
+}
+Test-Case 'Exit code mapping and authority notice' 'AC-13' 'Logic' {
+    Assert-Equal 0 (Get-ChkExitCode 'PASS') 'PASS'
+    Assert-Equal 1 (Get-ChkExitCode 'CONFLICT') 'CONFLICT'
+    Assert-Equal 2 (Get-ChkExitCode 'STALE') 'STALE'
+    Assert-Equal 3 (Get-ChkExitCode 'UNVERIFIED') 'UNVERIFIED'
+    Assert-True ((Get-ChkAuthorityNotice) -match 'does not authorize') 'notice text'
+}
+Test-Case 'Allowlist parsed from Issue body, never hardcoded' 'AC-17' 'Logic' {
+    $a = Get-ChkAllowlistFromIssueBody (New-TestIssueBody)
+    Assert-True $a.Ok 'parsed'
+    Assert-Equal 3 $a.Paths.Count 'three paths'
+    Assert-True ($a.Paths -contains 'tools/Test-Checker.ps1') 'path present'
+    Assert-True (-not (Get-ChkAllowlistFromIssueBody 'no section here').Ok) 'missing section'
+    Assert-True (-not (Get-ChkAllowlistFromIssueBody "## Exact file allowlist`n1. ../etc/passwd`n").Ok) 'traversal rejected'
+    Assert-True (-not (Get-ChkAllowlistFromIssueBody "## Exact file allowlist`n1. /abs/path`n").Ok) 'absolute rejected'
+}
+Test-Case 'Body hash normalises CRLF' 'AC-17' 'Logic' {
+    Assert-Equal (Get-ChkBodyHash "a`nb") (Get-ChkBodyHash "a`r`nb") 'hash equal across newline styles'
+}
+Test-Case 'Policy parsing: valid, invalid and scope-issue cases' 'AC-05,AC-08' 'Logic' {
+    $ok = ConvertFrom-ChkPolicy -Json (ConvertTo-TestPolicyText (New-TestPolicyObject)) -Repository 'o/r' -IssueNumber 105 -BaselineSha $script:B
+    Assert-True $ok.Valid 'valid policy'
+    Assert-Equal 0 $ok.ScopeIssues.Count 'no scope issues'
+    Assert-True (-not (ConvertFrom-ChkPolicy -Json '{not json' -Repository 'o/r' -IssueNumber 105 -BaselineSha $script:B).Valid) 'bad json'
+    $p = New-TestPolicyObject; $p['val_rules'] = @('VAL-01', 'VAL-07')
+    Assert-True (-not (ConvertFrom-ChkPolicy -Json (ConvertTo-TestPolicyText $p) -Repository 'o/r' -IssueNumber 105 -BaselineSha $script:B).Valid) 'VAL-07 rejected'
+    $p = New-TestPolicyObject; $p['repository'] = 'x/y'
+    Assert-True (-not (ConvertFrom-ChkPolicy -Json (ConvertTo-TestPolicyText $p) -Repository 'o/r' -IssueNumber 105 -BaselineSha $script:B).Valid) 'repo mismatch'
+    $p = New-TestPolicyObject; $p['baseline_sha'] = $script:M
+    Assert-True (-not (ConvertFrom-ChkPolicy -Json (ConvertTo-TestPolicyText $p) -Repository 'o/r' -IssueNumber 105 -BaselineSha $script:B).Valid) 'baseline mismatch (never inferred)'
+    $p = New-TestPolicyObject; $p['mandatory_rules'] = @('VAL-01', 'VAL-05'); $p['val_rules'] = @('VAL-01')
+    Assert-True (-not (ConvertFrom-ChkPolicy -Json (ConvertTo-TestPolicyText $p) -Repository 'o/r' -IssueNumber 105 -BaselineSha $script:B).Valid) 'mandatory must be subset'
+    $p = New-TestPolicyObject; $p.Remove('founder_approval')
+    $r = ConvertFrom-ChkPolicy -Json (ConvertTo-TestPolicyText $p) -Repository 'o/r' -IssueNumber 105 -BaselineSha $script:B
+    Assert-True $r.Valid 'missing approval is structurally valid'
+    Assert-True ($r.ScopeIssues.Count -gt 0) 'missing approval is a scope issue (UNVERIFIED)'
+    $p = New-TestPolicyObject; $p.Remove('policy_version')
+    Assert-True ((ConvertFrom-ChkPolicy -Json (ConvertTo-TestPolicyText $p) -Repository 'o/r' -IssueNumber 105 -BaselineSha $script:B).ScopeIssues.Count -gt 0) 'missing version'
+}
+
+# ================================================================ HTTP
+function New-HttpCtx {
+    param($Responses, $Calls, $Delays, [string]$Token = 'tok-test-123')
+    $state = @{ R = @($Responses); I = 0; Calls = $Calls }
+    $transport = {
+        param($Method, $Uri, $Headers)
+        [void]$state.Calls.Add(@{ Method = $Method; Uri = $Uri; Headers = $Headers })
+        $i = $state.I; if ($i -ge $state.R.Count) { $i = $state.R.Count - 1 } else { $state.I = $i + 1 }
+        $e = $state.R[$i]
+        if ($e.ContainsKey('Throw')) { throw $e.Throw }
+        $h = @{}; if ($e.ContainsKey('Headers')) { $h = $e.Headers }
+        return [pscustomobject]@{ StatusCode = [int]$e.Status; Headers = $h; Body = $(if ($e.ContainsKey('Body')) { $e.Body } else { '{}' }); TransientError = $false; Error = $null }
+    }.GetNewClosure()
+    $delay = { param($Seconds) [void]$Delays.Add($Seconds) }.GetNewClosure()
+    return New-ChkContext -Token $Token -Transport $transport -Delay $delay -Clock $script:FixedClock
+}
+Test-Case 'Read-only guard rejects mutating methods and foreign targets' 'AC-01' 'Http' {
+    foreach ($m in 'POST', 'PUT', 'PATCH', 'DELETE', 'get', 'HEAD') {
+        Assert-Throws { Assert-ChkReadOnlyRequest -Method $m -Uri 'https://api.github.com/repos/o/r' } 'Read-only' "method $m"
+    }
+    Assert-Throws { Assert-ChkReadOnlyRequest -Method 'GET' -Uri 'http://api.github.com/repos/o/r' } 'Read-only' 'http scheme'
+    Assert-Throws { Assert-ChkReadOnlyRequest -Method 'GET' -Uri 'https://evil.example/repos/o/r' } 'Read-only' 'foreign host'
+    Assert-Throws { Assert-ChkReadOnlyRequest -Method 'GET' -Uri 'https://api.github.com/user' } 'Read-only' 'non-repo path'
+    Assert-Throws { Assert-ChkReadOnlyRequest -Method 'GET' -Uri 'https://u:p@api.github.com/repos/o/r' } 'Read-only' 'userinfo'
+    Assert-ChkReadOnlyRequest -Method 'GET' -Uri 'https://api.github.com/repos/o/r/issues/1'
+}
+Test-Case 'Success: GET with auth header inside transport only; evidence has no token' 'AC-01,AC-03' 'Http' {
+    $calls = New-Object System.Collections.ArrayList; $delays = New-Object System.Collections.ArrayList
+    $ctx = New-HttpCtx -Responses @(@{ Status = 200; Body = '{"a":1}' }) -Calls $calls -Delays $delays
+    $r = Invoke-ChkApi -Path '/repos/o/r' -Context $ctx
+    Assert-True $r.Ok 'ok'; Assert-Equal 1 $r.Json.a 'json parsed'; Assert-Equal 1 $r.Attempts 'one attempt'
+    Assert-Equal 'GET' $calls[0].Method 'GET only'
+    Assert-True ($calls[0].Headers['Authorization'] -match 'tok-test-123') 'auth passed to transport'
+    Assert-True ((ConvertTo-Json $ctx.Evidence -Depth 5) -notmatch 'tok-test-123') 'evidence summary has no token'
+}
+Test-Case 'Retry 429 honours Retry-After then succeeds' 'AC-11' 'Http' {
+    $calls = New-Object System.Collections.ArrayList; $delays = New-Object System.Collections.ArrayList
+    $ctx = New-HttpCtx -Responses @(@{ Status = 429; Headers = @{ 'retry-after' = '2' } }, @{ Status = 200; Body = '{"a":1}' }) -Calls $calls -Delays $delays
+    $r = Invoke-ChkApi -Path '/repos/o/r' -Context $ctx
+    Assert-True $r.Ok 'ok after retry'; Assert-Equal 2 $r.Attempts 'attempts'; Assert-Equal 2 $delays[0] 'Retry-After respected'
+}
+Test-Case 'Retry is bounded to 3 attempts for 5xx; exhaustion is Transient' 'AC-11' 'Http' {
+    $calls = New-Object System.Collections.ArrayList; $delays = New-Object System.Collections.ArrayList
+    $ctx = New-HttpCtx -Responses @(@{ Status = 503 }) -Calls $calls -Delays $delays
+    $r = Invoke-ChkApi -Path '/repos/o/r' -Context $ctx
+    Assert-True (-not $r.Ok) 'not ok'; Assert-Equal 'Transient' $r.Kind 'kind'; Assert-Equal 3 $calls.Count 'max 3 requests'; Assert-Equal 2 $delays.Count 'two backoffs'
+    foreach ($d in $delays) { Assert-True ($d -le 10) 'backoff bounded' }
+}
+Test-Case 'Permanent 4xx and auth errors are never retried' 'AC-11,AC-02' 'Http' {
+    foreach ($s in 400, 401, 403, 404, 422) {
+        $calls = New-Object System.Collections.ArrayList; $delays = New-Object System.Collections.ArrayList
+        $ctx = New-HttpCtx -Responses @(@{ Status = $s }) -Calls $calls -Delays $delays
+        $r = Invoke-ChkApi -Path '/repos/o/r' -Context $ctx
+        Assert-Equal 1 $calls.Count "status $s requested once"; Assert-Equal 0 $delays.Count "status $s no delay"; Assert-True (-not $r.Ok) "status $s not ok"
+    }
+    $calls = New-Object System.Collections.ArrayList; $delays = New-Object System.Collections.ArrayList
+    $ctx = New-HttpCtx -Responses @(@{ Status = 403 }) -Calls $calls -Delays $delays
+    Assert-Equal 'Forbidden' (Invoke-ChkApi -Path '/repos/o/r' -Context $ctx).Kind '403 kind'
+}
+Test-Case 'Transient transport failure retried; Retry-After capped at 30s' 'AC-11' 'Http' {
+    $calls = New-Object System.Collections.ArrayList; $delays = New-Object System.Collections.ArrayList
+    $ctx = New-HttpCtx -Responses @(@{ Throw = 'The operation has timed out' }, @{ Status = 200; Body = '{}' }) -Calls $calls -Delays $delays
+    Assert-True (Invoke-ChkApi -Path '/repos/o/r' -Context $ctx).Ok 'recovers'
+    $calls = New-Object System.Collections.ArrayList; $delays = New-Object System.Collections.ArrayList
+    $ctx = New-HttpCtx -Responses @(@{ Status = 429; Headers = @{ 'retry-after' = '9999' } }, @{ Status = 200; Body = '{}' }) -Calls $calls -Delays $delays
+    [void](Invoke-ChkApi -Path '/repos/o/r' -Context $ctx)
+    Assert-Equal 30 $delays[0] 'capped'
+}
+Test-Case 'Secrets in transport errors are redacted; invalid JSON is not Ok' 'AC-03' 'Http' {
+    $calls = New-Object System.Collections.ArrayList; $delays = New-Object System.Collections.ArrayList
+    $ctx = New-HttpCtx -Responses @(@{ Throw = 'boom Authorization: Bearer tok-test-123 tok-test-123' }) -Calls $calls -Delays $delays
+    $r = Invoke-ChkApi -Path '/repos/o/r' -Context $ctx
+    Assert-True ("$($r.Error)" -notmatch 'tok-test-123') 'redacted error'
+    $ctx = New-HttpCtx -Responses @(@{ Status = 200; Body = '<html>' }) -Calls $calls -Delays $delays
+    $r = Invoke-ChkApi -Path '/repos/o/r' -Context $ctx
+    Assert-True (-not $r.Ok) 'invalid json not ok'; Assert-Equal 'InvalidResponse' $r.Kind 'kind'
+}
+
+# ================================================================ OUTPUT
+Test-Case 'Default output root is under LOCALAPPDATA and outside repository' 'AC-15' 'Output' {
+    $d = Get-ChkDefaultOutputRoot
+    Assert-True ($d -match 'TechMaster-Deploy\\Checker\\Runs$') 'default path suffix'
+    Assert-True ($d.StartsWith([Environment]::GetFolderPath('LocalApplicationData'), [StringComparison]::OrdinalIgnoreCase)) 'under LocalAppData'
+}
+Test-Case 'Output inside / equal to repository rejected (incl. dotdot)' 'AC-15' 'Output' {
+    $roots = @($script:FakeRepo)
+    foreach ($p in @($script:FakeRepo, (Join-Path $script:FakeRepo 'out'), (Join-Path $script:FakeRepo 'a\..\b'), (Join-Path (Join-Path $script:TempRoot 'x') '..\fakerepo\z'))) {
+        Assert-Throws { [void](Resolve-ChkOutputRoot -OutputRoot $p -RepositoryRoots $roots) } 'repository' "reject $p"
+    }
+    $ok = Resolve-ChkOutputRoot -OutputRoot (Join-Path $script:TempRoot 'safe') -RepositoryRoots $roots
+    Assert-True ($ok.StartsWith($script:TempRoot, [StringComparison]::OrdinalIgnoreCase)) 'safe path accepted'
+}
+Test-Case 'Junction resolving into repository is rejected' 'AC-15' 'Output' {
+    $dir = New-TestDir
+    $junction = Join-Path $dir 'jn'
+    New-Item -ItemType Junction -Path $junction -Target $script:FakeRepo | Out-Null
+    Assert-Throws { [void](Resolve-ChkOutputRoot -OutputRoot (Join-Path $junction 'runs') -RepositoryRoots @($script:FakeRepo)) } 'repository' 'junction into repo'
+    Assert-Throws { [void](Resolve-ChkOutputRoot -OutputRoot $junction -RepositoryRoots @($script:FakeRepo)) } 'repository' 'junction itself'
+    [System.IO.Directory]::Delete($junction)
+}
+Test-Case 'Write-ChkNewFile is create-new: existing bytes and timestamps unchanged' 'AC-16' 'Output' {
+    $dir = New-TestDir; $f = Join-Path $dir 'a.bin'
+    [System.IO.File]::WriteAllBytes($f, [byte[]](1, 2, 3))
+    (Get-Item $f).LastWriteTimeUtc = [datetime]'2020-01-01T00:00:00Z'
+    $before = Get-TestFileState $f
+    Assert-Throws { Write-ChkNewFile -Path $f -Bytes ([byte[]](9, 9)) } '' 'collision must throw'
+    Assert-Equal $before (Get-TestFileState $f) 'bytes + timestamps unchanged'
+}
+Test-Case 'New run directory is create-new; collision throws and leaves data intact' 'AC-16' 'Output' {
+    $root = Join-Path (New-TestDir) 'runs'
+    $d = New-ChkRunDirectory -OutputRoot $root -RunName 'run-1' -RepositoryRoots @($script:FakeRepo)
+    Assert-True (Test-Path -LiteralPath $d) 'created'
+    $f = Join-Path $d 'keep.txt'; [System.IO.File]::WriteAllText($f, 'keep')
+    (Get-Item $f).LastWriteTimeUtc = [datetime]'2020-02-02T00:00:00Z'
+    $before = Get-TestFileState $f
+    $dirTime = (Get-Item $d).LastWriteTimeUtc.Ticks
+    Assert-Throws { [void](New-ChkRunDirectory -OutputRoot $root -RunName 'run-1' -RepositoryRoots @($script:FakeRepo)) } 'exist|collision' 'collision'
+    Assert-Equal $before (Get-TestFileState $f) 'existing file untouched'
+    Assert-Equal $dirTime (Get-Item $d).LastWriteTimeUtc.Ticks 'directory timestamp untouched'
+}
+
+# ================================================================ RULES (mock GitHub)
+Test-Case 'Happy path: all six rules PASS, exit 0, only GET, only VAL-01..06' 'AC-01,AC-05,AC-07,AC-09' 'Rules' {
+    $run = Invoke-TestRun
+    Assert-Equal 0 $run.Result.ExitCode ("exit 0; console: " + ($run.Result.ConsoleLines -join ' | '))
+    $rep = Get-TestReport $run
+    Assert-Equal 'PASS' $rep.policy.policy_status 'policy PASS'
+    foreach ($r in $script:AllRules) { Assert-RuleResult $rep $r 'PASS' }
+    foreach ($f in $rep.findings) { Assert-True ($script:AllRules -contains $f.rule_id) 'only VAL-01..06' }
+    foreach ($c in $run.Calls) { Assert-Equal 'GET' $c.Method 'no mutation'; Assert-True $c.HasAuth 'authenticated' }
+    Assert-True ($run.Calls.Count -gt 5) 'calls were made'
+}
+Test-Case 'VAL-01: moved main without intersection PASS; with intersection CONFLICT' 'AC-09,AC-12' 'Rules' {
+    $r = New-HappyRoutes
+    $r['/repos/o/r/git/ref/heads/main'] = @{ Status = 200; Body = @{ object = @{ sha = $script:M } } }
+    $r['/repos/o/r/compare/' + $script:B + '...' + $script:M] = @{ Status = 200; Body = @{ status = 'ahead'; files = @(@{ filename = 'docs/x.md' }) } }
+    $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:M] = $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:B]
+    $rep = Get-TestReport (Invoke-TestRun -Routes $r)
+    Assert-RuleResult $rep 'VAL-01' 'PASS'
+    $r2 = New-HappyRoutes
+    $r2['/repos/o/r/git/ref/heads/main'] = $r['/repos/o/r/git/ref/heads/main']
+    $r2['/repos/o/r/compare/' + $script:B + '...' + $script:M] = @{ Status = 200; Body = @{ status = 'ahead'; files = @(@{ filename = 'tools/Test-Checker.ps1' }) } }
+    $r2['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:M] = $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:B]
+    $run = Invoke-TestRun -Routes $r2
+    Assert-Equal 1 $run.Result.ExitCode 'conflict exit 1'
+    Assert-RuleResult (Get-TestReport $run) 'VAL-01' 'FAIL'
+}
+Test-Case 'VAL-01: API failure and diverged history are fail-closed' 'AC-08,AC-11' 'Rules' {
+    $r = New-HappyRoutes
+    $r['/repos/o/r/git/ref/heads/main'] = @{ Status = 500 }
+    $run = Invoke-TestRun -Routes $r
+    Assert-Equal 3 $run.Result.ExitCode 'unverified exit 3'
+    Assert-RuleResult (Get-TestReport $run) 'VAL-01' 'UNVERIFIED'
+    $r = New-HappyRoutes
+    $r['/repos/o/r/git/ref/heads/main'] = @{ Status = 200; Body = @{ object = @{ sha = $script:M } } }
+    $r['/repos/o/r/compare/' + $script:B + '...' + $script:M] = @{ Status = 200; Body = @{ status = 'diverged'; files = @() } }
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r)) 'VAL-01' 'FAIL'
+}
+Test-Case 'VAL-02: closed Issue is a signal; missing Issue FAIL; PR number FAIL; NEXT without reference STALE' 'AC-14' 'Rules' {
+    $r = New-HappyRoutes
+    $r['/repos/o/r/issues/105'] = @{ Status = 200; Body = @{ number = 105; state = 'closed'; body = (New-TestIssueBody); html_url = 'https://github.com/o/r/issues/105' } }
+    $rep = Get-TestReport (Invoke-TestRun -Routes $r)
+    $f = @(Get-TestFindings $rep 'VAL-02' | Where-Object { $_.subject -ceq 'Issue' })[0]
+    Assert-Equal 'PASS' $f.check_result 'closed still passes'; Assert-Equal 'WARNING' $f.severity 'closed is flagged'
+    $r = New-HappyRoutes; $r.Remove('/repos/o/r/issues/105')
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r)) 'VAL-02' 'FAIL'
+    $r = New-HappyRoutes
+    $r['/repos/o/r/issues/105'] = @{ Status = 200; Body = @{ number = 105; state = 'open'; body = (New-TestIssueBody); pull_request = @{ url = 'x' } } }
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r)) 'VAL-02' 'FAIL'
+    $r = New-HappyRoutes
+    $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:B] = New-ContentsResponse (New-TestHandoff -Next "1. Something else.`n")
+    $run = Invoke-TestRun -Routes $r
+    Assert-RuleResult (Get-TestReport $run) 'VAL-02' 'STALE'
+    Assert-Equal 2 $run.Result.ExitCode 'stale exit 2'
+    foreach ($c in $run.Calls) { Assert-Equal 'GET' $c.Method 'handoff reported, never rewritten' }
+}
+Test-Case 'VAL-03: path outside allowlist, rename, wrong base, head drift, no PR, unverifiable allowlist' 'AC-09,AC-17' 'Rules' {
+    $r = New-HappyRoutes
+    $r['/repos/o/r/pulls/7/files?per_page=100&page=1'] = @{ Status = 200; Body = @(@{ filename = 'tools/Test-Checker.ps1'; status = 'added' }, @{ filename = 'version.txt'; status = 'modified' }) }
+    $run = Invoke-TestRun -Routes $r
+    Assert-Equal 1 $run.Result.ExitCode 'conflict'; Assert-RuleResult (Get-TestReport $run) 'VAL-03' 'FAIL'
+    $r = New-HappyRoutes
+    $r['/repos/o/r/pulls/7/files?per_page=100&page=1'] = @{ Status = 200; Body = @(@{ filename = 'tools/Test-Checker.ps1'; previous_filename = 'CLAUDE.md'; status = 'renamed' }) }
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r)) 'VAL-03' 'FAIL'
+    $r = New-HappyRoutes
+    $r['/repos/o/r/pulls/7'] = @{ Status = 200; Body = @{ number = 7; state = 'open'; draft = $true; merged = $false; base = @{ ref = 'release' }; head = @{ sha = $script:H } } }
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r)) 'VAL-03' 'FAIL'
+    $r = New-HappyRoutes
+    $r['/repos/o/r/pulls/7'] = @(@{ Status = 200; Body = @{ number = 7; state = 'open'; draft = $true; merged = $false; base = @{ ref = 'main' }; head = @{ sha = $script:H } } }, @{ Status = 200; Body = @{ number = 7; state = 'open'; draft = $true; merged = $false; base = @{ ref = 'main' }; head = @{ sha = $script:Old } } })
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r)) 'VAL-03' 'UNVERIFIED'
+    $run = Invoke-TestRun -Pr ''
+    Assert-RuleResult (Get-TestReport $run) 'VAL-03' 'UNVERIFIED'
+    $p = New-TestPolicyObject; $p['allowlist_source']['body_sha256'] = ('0' * 64)
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -PolicyObj $p)) 'VAL-03' 'UNVERIFIED'
+    $p = New-TestPolicyObject; $p.Remove('allowlist_source')
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -PolicyObj $p)) 'VAL-03' 'UNVERIFIED'
+}
+Test-Case 'VAL-04: failure CONFLICT; running/absent UNVERIFIED; older SHA never PASS' 'AC-07,AC-12' 'Rules' {
+    $key = '/repos/o/r/actions/runs?head_sha=' + $script:H + '&per_page=100'
+    $mk = { param($status, $concl) @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:H; status = $status; conclusion = $concl; html_url = 'https://x/1'; created_at = '2026-12-20T10:50:00Z' }) } } }
+    $r = New-HappyRoutes; $r[$key] = (& $mk 'completed' 'failure')
+    $run = Invoke-TestRun -Routes $r
+    Assert-Equal 1 $run.Result.ExitCode 'mandatory CI failure => conflict'
+    $r = New-HappyRoutes; $r[$key] = (& $mk 'in_progress' $null)
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r)) 'VAL-04' 'UNVERIFIED'
+    $r = New-HappyRoutes; $r[$key] = @{ Status = 200; Body = @{ workflow_runs = @() } }
+    $r['/repos/o/r/actions/runs?per_page=100'] = @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:Old; status = 'completed'; conclusion = 'success'; html_url = 'https://x/0'; created_at = '2026-12-19T10:50:00Z' }) } }
+    $rep = Get-TestReport (Invoke-TestRun -Routes $r)
+    Assert-RuleResult $rep 'VAL-04' 'STALE'
+    Assert-True (@(Get-TestFindings $rep 'VAL-04' | Where-Object { $_.check_result -ceq 'PASS' }).Count -eq 0) 'historical success never substitutes'
+    $r = New-HappyRoutes; $r[$key] = @{ Status = 200; Body = @{ workflow_runs = @() } }
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r)) 'VAL-04' 'UNVERIFIED'
+}
+Test-Case 'VAL-04: non-mandatory failure is WARNING only; empty/unsourced mandatory set not PASS; check-runs kind' 'AC-08,AC-09' 'Rules' {
+    $key = '/repos/o/r/actions/runs?head_sha=' + $script:H + '&per_page=100'
+    $r = New-HappyRoutes; $r[$key] = @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:H; status = 'completed'; conclusion = 'failure'; html_url = 'https://x/1'; created_at = '2026-12-20T10:50:00Z' }) } }
+    $p = New-TestPolicyObject; $p['mandatory_checks'][0]['mandatory'] = $false
+    $p['mandatory_checks'][0].Remove('mandatory_source')
+    $run = Invoke-TestRun -Routes $r -PolicyObj $p
+    $rep = Get-TestReport $run
+    $f = @(Get-TestFindings $rep 'VAL-04')[0]
+    Assert-Equal 'FAIL' $f.check_result 'raw result kept'; Assert-Equal 'WARNING' $f.severity 'warning'; Assert-Equal 'False' ([string]$f.mandatory) 'not mandatory'
+    Assert-True ($run.Result.ExitCode -ne 1) 'no global conflict'
+    $p = New-TestPolicyObject; $p['mandatory_checks'] = @()
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -PolicyObj $p)) 'VAL-04' 'UNVERIFIED'
+    $p = New-TestPolicyObject; $p['mandatory_checks'][0].Remove('mandatory_source')
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -PolicyObj $p)) 'VAL-04' 'UNVERIFIED'
+    $r = New-HappyRoutes
+    $r['/repos/o/r/commits/' + $script:H + '/check-runs?per_page=100'] = @{ Status = 200; Body = @{ check_runs = @(@{ name = 'lint'; head_sha = $script:H; status = 'completed'; conclusion = 'success'; html_url = 'https://x/c'; started_at = '2026-12-20T10:00:00Z' }) } }
+    $p = New-TestPolicyObject; $p['mandatory_checks'] = @([ordered]@{ name = 'lint'; kind = 'check'; mandatory = $true; mandatory_source = 'ruleset'; expected_sha = $script:H })
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r -PolicyObj $p)) 'VAL-04' 'PASS'
+}
+Test-Case 'VAL-04: expected SHA that is not the live PR head is STALE' 'AC-07' 'Rules' {
+    $p = New-TestPolicyObject; $p['mandatory_checks'][0]['expected_sha'] = $script:Old
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -PolicyObj $p)) 'VAL-04' 'STALE'
+}
+Test-Case 'VAL-05: unchanged NEXT PASS; changed NEXT needs pending review; broken ref FAIL; missing NEXT UNVERIFIED' 'AC-09,AC-14' 'Rules' {
+    $r = New-HappyRoutes
+    $r['/repos/o/r/git/ref/heads/main'] = @{ Status = 200; Body = @{ object = @{ sha = $script:M } } }
+    $r['/repos/o/r/compare/' + $script:B + '...' + $script:M] = @{ Status = 200; Body = @{ status = 'ahead'; files = @(@{ filename = '_architect/TechMaster-Deploy-Handoff.md' }) } }
+    $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:M] = New-ContentsResponse (New-TestHandoff -MainSha $script:M -Next "1. New direction #105 and #7.`n")
+    $run = Invoke-TestRun -Routes $r
+    $rep = Get-TestReport $run
+    Assert-RuleResult $rep 'VAL-05' 'UNVERIFIED'
+    $f = @(Get-TestFindings $rep 'VAL-05')[0]
+    Assert-Equal 'PENDING' $f.review.resolution 'semantic review stays pending (never self-resolved)'
+    Assert-Equal 3 $run.Result.ExitCode 'unverified'
+    $r = New-HappyRoutes
+    $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:B] = New-ContentsResponse (New-TestHandoff -Next "1. See #105 and #999.`n")
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r)) 'VAL-05' 'FAIL'
+    $r = New-HappyRoutes
+    $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:B] = New-ContentsResponse "# Handoff`nno next section`n"
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r)) 'VAL-05' 'UNVERIFIED'
+}
+Test-Case 'VAL-06: stale handoff SHA reported; PR edit outside allowlist FAIL; edits on main flagged' 'AC-14' 'Rules' {
+    $r = New-HappyRoutes
+    $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:B] = New-ContentsResponse (New-TestHandoff -MainSha $script:Old)
+    $run = Invoke-TestRun -Routes $r
+    Assert-RuleResult (Get-TestReport $run) 'VAL-06' 'STALE'
+    foreach ($c in $run.Calls) { Assert-Equal 'GET' $c.Method 'reported, never rewritten' }
+    $r = New-HappyRoutes
+    $r['/repos/o/r/pulls/7/files?per_page=100&page=1'] = @{ Status = 200; Body = @(@{ filename = '_architect/TechMaster-Deploy-Handoff.md'; status = 'modified' }) }
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r)) 'VAL-06' 'FAIL'
+    $r = New-HappyRoutes
+    $r['/repos/o/r/git/ref/heads/main'] = @{ Status = 200; Body = @{ object = @{ sha = $script:M } } }
+    $r['/repos/o/r/compare/' + $script:B + '...' + $script:M] = @{ Status = 200; Body = @{ status = 'ahead'; files = @(@{ filename = '_architect/TechMaster-Deploy-Handoff.md' }) } }
+    $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:M] = New-ContentsResponse (New-TestHandoff -MainSha $script:M -Next "1. Work item #105 and PR #7. Changed.`n")
+    $rep = Get-TestReport (Invoke-TestRun -Routes $r)
+    $f = @(Get-TestFindings $rep 'VAL-06' | Where-Object { $_.check_result -ceq 'STALE' })
+    Assert-True ($f.Count -gt 0) 'handoff modification flagged'
+    Assert-Equal 'PENDING' $f[0].review.resolution 'review pending'
+}
+Test-Case 'Missing token: no network, everything UNVERIFIED' 'AC-02' 'Rules' {
+    $run = Invoke-TestRun -Token ''
+    Assert-Equal 0 $run.Calls.Count 'no request without a token'
+    Assert-Equal 3 $run.Result.ExitCode 'unverified'
+    $rep = Get-TestReport $run
+    Assert-Equal 'UNVERIFIED' $rep.policy.policy_status 'policy'
+    foreach ($f in $rep.findings) { Assert-True ($f.check_result -cne 'PASS') 'no PASS without token' }
+}
+Test-Case 'Missing permission (403) is UNVERIFIED and not retried' 'AC-02,AC-11' 'Rules' {
+    $r = New-HappyRoutes; $r['/repos/o/r/pulls/7'] = @{ Status = 403; Body = @{ message = 'Resource not accessible by personal access token' } }
+    $run = Invoke-TestRun -Routes $r
+    Assert-RuleResult (Get-TestReport $run) 'VAL-03' 'UNVERIFIED'
+    Assert-Equal 1 @($run.Calls | Where-Object { $_.Path -ceq '/repos/o/r/pulls/7' }).Count 'one request only'
+}
+Test-Case 'Classic token with write-capable scopes is rejected as not least-privilege' 'AC-02' 'Rules' {
+    $r = New-HappyRoutes; $r['/repos/o/r'] = @{ Status = 200; Body = @{ full_name = 'o/r' }; Headers = @{ 'x-oauth-scopes' = 'repo, workflow' } }
+    $run = Invoke-TestRun -Routes $r
+    Assert-Equal 3 $run.Result.ExitCode 'unverified'
+    Assert-True (@((Get-TestReport $run).policy.scope_issues).Count -gt 0) 'scope issue recorded'
+}
+Test-Case 'Founder approval: missing, unresolvable, approver mismatch => run UNVERIFIED' 'AC-08' 'Rules' {
+    $p = New-TestPolicyObject; $p.Remove('founder_approval')
+    Assert-Equal 3 (Invoke-TestRun -PolicyObj $p).Result.ExitCode 'missing approval'
+    $r = New-HappyRoutes; $r.Remove('/repos/o/r/issues/comments/555')
+    Assert-Equal 3 (Invoke-TestRun -Routes $r).Result.ExitCode 'unresolvable reference'
+    $p = New-TestPolicyObject; $p['founder_approval']['approver'] = 'someone-else'
+    Assert-Equal 3 (Invoke-TestRun -PolicyObj $p).Result.ExitCode 'approver mismatch'
+    $p = New-TestPolicyObject; $p['founder_approval']['decision_id'] = 'Different decision'
+    Assert-Equal 3 (Invoke-TestRun -PolicyObj $p).Result.ExitCode 'identifier not in referenced comment'
+}
+Test-Case 'Applicability: unproven => UNVERIFIED; proven N/A => NOT_APPLICABLE' 'AC-09' 'Rules' {
+    $p = New-TestPolicyObject; $p['applicability'].Remove('VAL-05')
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -PolicyObj $p)) 'VAL-05' 'UNVERIFIED'
+    $p = New-TestPolicyObject; $p['applicability']['VAL-03'] = [ordered]@{ applicable = $false; evidence = 'Issue 105 scope: no PR yet'; reason = 'no PR exists for this check' }
+    $p['applicability']['VAL-04'] = $p['applicability']['VAL-03']
+    $run = Invoke-TestRun -PolicyObj $p -Pr ''
+    $rep = Get-TestReport $run
+    Assert-RuleResult $rep 'VAL-03' 'NOT_APPLICABLE'
+    $p = New-TestPolicyObject; $p['applicability']['VAL-03'] = [ordered]@{ applicable = $false; evidence = ''; reason = '' }
+    Assert-RuleResult (Get-TestReport (Invoke-TestRun -PolicyObj $p -Pr '')) 'VAL-03' 'UNVERIFIED'
+}
+Test-Case 'Historical isolation: old reports in the output root never influence a run' 'AC-12' 'Rules' {
+    $root = Join-Path (New-TestDir) 'runs'
+    $old = Join-Path $root 'run-old'; [void][System.IO.Directory]::CreateDirectory($old)
+    [System.IO.File]::WriteAllText((Join-Path $old 'report.json'), '{"policy":{"policy_status":"PASS"}}')
+    $before = Get-TestFileState (Join-Path $old 'report.json')
+    $r = New-HappyRoutes; $r['/repos/o/r/actions/runs?head_sha=' + $script:H + '&per_page=100'] = @{ Status = 200; Body = @{ workflow_runs = @() } }
+    $run = Invoke-TestRun -Routes $r -OutputRoot $root
+    Assert-Equal 3 $run.Result.ExitCode 'current state decides (CI missing)'
+    Assert-Equal $before (Get-TestFileState (Join-Path $old 'report.json')) 'previous run untouched'
+}
+
+# ================================================================ REPORT
+Test-Case 'JSON and Markdown derive from the same canonical result' 'AC-10' 'Report' {
+    $run = Invoke-TestRun
+    $dir = $run.Result.RunDirectory
+    $json = Get-Content -LiteralPath (Join-Path $dir 'report.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $md = Get-Content -LiteralPath (Join-Path $dir 'report.md') -Raw -Encoding UTF8
+    Assert-True ($md -match [regex]::Escape($json.run_id)) 'same run_id'
+    foreach ($f in $json.findings) { Assert-True ($md -match [regex]::Escape($f.rule_id)) 'rule in markdown' }
+    Assert-Equal @($json.findings).Count ([regex]::Matches($md, '(?m)^\| VAL-\d\d ').Count) 'finding rows equal'
+    $model = $run.Result.Model
+    $model['policy']['policy_status'] = 'CONFLICT'
+    Assert-True ((ConvertTo-ChkMarkdown $model) -match 'CONFLICT') 'markdown follows the model'
+    Assert-True ((ConvertTo-ChkJson $model) -match '"policy_status":\s*"CONFLICT"') 'json follows the model'
+}
+Test-Case 'Canonical schema fields present' 'AC-06' 'Report' {
+    $rep = Get-TestReport (Invoke-TestRun)
+    foreach ($n in 'schema_version', 'run_id', 'checked_at', 'repository', 'issue', 'pull_request', 'baseline', 'policy', 'findings', 'raw_evidence_summary', 'report_status') {
+        Assert-True ($null -ne $rep.PSObject.Properties[$n]) "top-level $n"
+    }
+    Assert-Equal 'COMPLETE' $rep.report_status 'complete'
+    foreach ($n in 'rule_id', 'subject', 'reference', 'mandatory', 'check_result', 'severity', 'expected_condition', 'observed_result', 'expected_sha', 'expected_sha_applicability', 'observed_sha', 'observed_sha_applicability', 'source_type', 'checked_at', 'evidence_url', 'reason', 'review') {
+        Assert-True ($null -ne $rep.findings[0].PSObject.Properties[$n]) "finding $n"
+    }
+    foreach ($f in @($rep.findings | Where-Object { $_.check_result -ceq 'PASS' })) {
+        Assert-True ($f.reference -and $f.expected_condition -and $f.observed_result -and $f.source_type -and $f.checked_at -and $f.evidence_url) "PASS evidence complete for $($f.rule_id)"
+    }
+}
+Test-Case 'Token never appears in report, manifest, markdown or console' 'AC-03' 'Report' {
+    $r = New-HappyRoutes; $r['/repos/o/r/pulls/7'] = @{ Throw = ('socket error Authorization: Bearer ' + $script:Canary) }
+    $run = Invoke-TestRun -Routes $r
+    $dir = $run.Result.RunDirectory
+    $all = ($run.Result.ConsoleLines -join "`n")
+    foreach ($f in Get-ChildItem -LiteralPath $dir -File) { $all += "`n" + (Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8) }
+    Assert-True ($all -notmatch [regex]::Escape($script:Canary)) 'canary absent'
+    Assert-True ($all -notmatch 'CANARY0123') 'canary fragment absent'
+    Assert-True ($all -notmatch '(?i)authorization:\s*bearer\s+\S') 'authorization header absent'
+}
+Test-Case 'Authority separation notice present; PASS never authorizes' 'AC-13' 'Report' {
+    $run = Invoke-TestRun
+    $rep = Get-TestReport $run
+    Assert-True ($rep.policy.authority_notice -match 'does not authorize') 'json notice'
+    Assert-True ((Get-Content -LiteralPath (Join-Path $run.Result.RunDirectory 'report.md') -Raw -Encoding UTF8) -match 'does not authorize') 'md notice'
+}
+Test-Case 'Manifest hashes match written files' 'AC-10,AC-16' 'Report' {
+    $run = Invoke-TestRun
+    $dir = $run.Result.RunDirectory
+    $man = Get-Content -LiteralPath (Join-Path $dir 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($e in $man.files) { Assert-Equal $e.sha256 (Get-FileHash -LiteralPath (Join-Path $dir $e.name) -Algorithm SHA256).Hash.ToLowerInvariant() "hash $($e.name)" }
+    Assert-Equal 2 @($man.files).Count 'report.json + report.md'
+}
+Test-Case 'Run collision: exit 5, no report, existing bytes and timestamps unchanged' 'AC-16' 'Report' {
+    $root = Join-Path (New-TestDir) 'runs'
+    $first = Invoke-TestRun -OutputRoot $root -RunId 'samerun00001'
+    Assert-Equal 0 $first.Result.ExitCode 'first run ok'
+    $before = @{}; foreach ($f in Get-ChildItem -LiteralPath $first.Result.RunDirectory -File) { $before[$f.Name] = Get-TestFileState $f.FullName }
+    $count = @(Get-ChildItem -LiteralPath $first.Result.RunDirectory).Count
+    $second = Invoke-TestRun -OutputRoot $root -RunId 'samerun00001'
+    Assert-Equal 5 $second.Result.ExitCode 'collision exit 5'
+    Assert-Equal 0 $second.Calls.Count 'stops before any network call'
+    foreach ($k in $before.Keys) { Assert-Equal $before[$k] (Get-TestFileState (Join-Path $first.Result.RunDirectory $k)) "unchanged $k" }
+    Assert-Equal $count @(Get-ChildItem -LiteralPath $first.Result.RunDirectory).Count 'no new files'
+}
+Test-Case 'Two runs use separate directories; the earlier run is never cleaned up' 'AC-15,AC-16' 'Report' {
+    $root = Join-Path (New-TestDir) 'runs'
+    $a = Invoke-TestRun -OutputRoot $root -RunId 'runaaaaaaaa1'
+    $b = Invoke-TestRun -OutputRoot $root -RunId 'runbbbbbbbb2'
+    Assert-True ($a.Result.RunDirectory -cne $b.Result.RunDirectory) 'unique dirs'
+    Assert-True (Test-Path -LiteralPath (Join-Path $a.Result.RunDirectory 'report.json')) 'first still present'
+}
+Test-Case 'Unsafe output (repository path): exit 5 and nothing written' 'AC-15' 'Report' {
+    $out = Join-Path $script:FakeRepo 'runs'
+    $run = Invoke-TestRun -OutputRoot $out
+    Assert-Equal 5 $run.Result.ExitCode 'unsafe output'
+    Assert-Equal 0 $run.Calls.Count 'no network'
+    Assert-True (-not (Test-Path -LiteralPath $out)) 'nothing created inside the repository'
+    Assert-True (-not $run.Result.RunDirectory) 'no report directory'
+}
+Test-Case 'Invalid policy: exit 4, INCOMPLETE report, UNVERIFIED, never PASS' 'AC-08' 'Report' {
+    $run = Invoke-TestRun -PolicyText '{"val_rules":["VAL-99"]}'
+    Assert-Equal 4 $run.Result.ExitCode 'invalid policy'
+    $rep = Get-TestReport $run
+    Assert-Equal 'INCOMPLETE' $rep.report_status 'incomplete'
+    Assert-Equal 'UNVERIFIED' $rep.policy.policy_status 'unverified'
+    Assert-Equal 0 $run.Calls.Count 'no network for an invalid policy'
+}
+Test-Case 'Invalid CLI input: exit 4 and no output directory' 'AC-08' 'Report' {
+    $root = Join-Path (New-TestDir) 'runs'
+    $base = @{ Repository = 'o/r'; IssueNumber = '105'; ApprovedBaselineSha = $script:B; PolicyScope = '{}'; OutputRoot = $root; RepositoryRoots = @($script:FakeRepo) }
+    foreach ($case in @(@{ Repository = 'bad' }, @{ IssueNumber = 'x' }, @{ IssueNumber = '0' }, @{ ApprovedBaselineSha = 'abc' }, @{ PolicyScope = '' }, @{ PullRequestNumber = '-1' })) {
+        $p = @{}; foreach ($k in $base.Keys) { $p[$k] = $base[$k] }; foreach ($k in $case.Keys) { $p[$k] = $case[$k] }
+        $res = Invoke-ChkMain @p
+        Assert-Equal 4 $res.ExitCode ('exit 4 for ' + ($case.Keys -join ','))
+    }
+    Assert-True (-not (Test-Path -LiteralPath $root)) 'no output created'
+}
+Test-Case 'CLI script: -Help exit 0; missing/unknown args exit 4; no token parameter' 'AC-03,AC-04' 'Report' {
+    if (-not (Test-Path -LiteralPath $script:InvokePath)) { throw 'Invoke-Checker.ps1 missing' }
+    $exe = (Get-Command powershell.exe -ErrorAction Stop).Source
+    $out = & $exe -NoProfile -ExecutionPolicy Bypass -File $script:InvokePath -Help 2>&1
+    Assert-Equal 0 $LASTEXITCODE '-Help exit'
+    Assert-True (($out -join ' ') -match 'TECHMASTER_DEPLOY_GITHUB_TOKEN') 'help documents env token'
+    & $exe -NoProfile -ExecutionPolicy Bypass -File $script:InvokePath 2>&1 | Out-Null
+    Assert-Equal 4 $LASTEXITCODE 'no args => 4'
+    & $exe -NoProfile -ExecutionPolicy Bypass -File $script:InvokePath -Repository o/r -IssueNumber 105 -ApprovedBaselineSha $script:B -PolicyScope '{}' -Bogus 1 2>&1 | Out-Null
+    Assert-Equal 4 $LASTEXITCODE 'unknown parameter => 4'
+    $cmd = Get-Command $script:InvokePath
+    Assert-True (-not ($cmd.Parameters.Keys -contains 'Token')) 'no token parameter'
+}
+
+# ================================================================ STATIC
+$script:SrcFiles = @($script:CorePath, $script:InvokePath)
+Test-Case 'Runtime is Windows PowerShell 5.1 (else DEFERRED)' 'AC-04,AC-18' 'Static' {
+    $v = $PSVersionTable.PSVersion
+    Write-Host ('  host PowerShell: ' + $v.ToString() + ' edition=' + $(if ($PSVersionTable.ContainsKey('PSEdition')) { $PSVersionTable.PSEdition } else { 'Desktop' }))
+    if (-not ($v.Major -eq 5 -and $v.Minor -eq 1)) {
+        if ($RequirePS51) { throw ('host is ' + $v) }
+        Skip-Deferred ('host is PowerShell ' + $v + '; Windows PowerShell 5.1 run required')
+    }
+}
+Test-Case 'Source files parse; no PS7-only operators' 'AC-04' 'Static' {
+    foreach ($p in @($script:CorePath, $script:InvokePath, $script:SelfPath)) {
+        Assert-True (Test-Path -LiteralPath $p) "exists $p"
+        $tokens = $null; $errs = $null
+        [void][System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$tokens, [ref]$errs)
+        Assert-Equal 0 @($errs).Count ("parse errors in $p : " + (($errs | ForEach-Object { $_.Message }) -join '; '))
+        foreach ($t in $tokens) {
+            $kindName = $t.Kind.ToString()
+            if (@('AndAnd', 'OrOr', 'QuestionQuestion', 'QuestionQuestionEquals', 'QuestionDot', 'QuestionLBracket', 'QuestionMark') -contains $kindName) { throw ("PS7-only operator $kindName in $p line $($t.Extent.StartLineNumber)") }
+        }
+    }
+}
+Test-Case 'Static: no GitHub mutation verbs/endpoints and no destructive file commands' 'AC-01,AC-16' 'Static' {
+    foreach ($p in $script:SrcFiles) {
+        $tokens = $null; $errs = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$tokens, [ref]$errs)
+        $bad = 'Remove-Item', 'Set-Content', 'Add-Content', 'Out-File', 'Clear-Content', 'Move-Item', 'Rename-Item', 'Copy-Item', 'New-Item', 'Set-Item', 'Invoke-RestMethod', 'Invoke-WebRequest', 'Start-Process', 'Invoke-Expression'
+        $cmds = $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true)
+        foreach ($c in $cmds) { $name = $c.GetCommandName(); if ($name -and ($bad -contains $name)) { throw ("forbidden command $name in $p line $($c.Extent.StartLineNumber)") } }
+        $text = Get-Content -LiteralPath $p -Raw -Encoding UTF8
+        foreach ($rx in "'(POST|PUT|PATCH|DELETE)'", '-Method\s+(Post|Put|Patch|Delete)', '\.Method\s*=\s*.(POST|PUT|PATCH|DELETE)', '\[(System\.)?IO\.(File|Directory)\]::(Delete|WriteAll|AppendAll|Move|Copy|Replace|SetLastWrite|SetCreation)') {
+            if ($text -match $rx) { throw ("forbidden pattern [$rx] in $p") }
+        }
+        Assert-True ($text -notmatch '(?i)git\s+(push|commit|checkout|reset|merge|rebase|clean|apply|add)\b') "no mutating git command in $p"
+    }
+}
+Test-Case 'Static: .ps1 are UTF-8 BOM + LF' 'AC-04,AC-17' 'Static' {
+    foreach ($p in @($script:CorePath, $script:InvokePath, $script:SelfPath)) {
+        $b = [System.IO.File]::ReadAllBytes($p)
+        Assert-True ($b.Length -gt 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF) "BOM in $p"
+        Assert-True (-not ($b -contains 13)) "no CR in $p"
+        $enc = New-Object System.Text.UTF8Encoding($false, $true)
+        [void]$enc.GetString($b)
+    }
+}
+Test-Case 'Static: scope limited to the three allowlisted paths; version.txt unchanged' 'AC-17' 'Static' {
+    $root = Split-Path -Parent $script:ToolsRoot
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if (-not $git -or -not (Test-Path -LiteralPath (Join-Path $root '.git'))) { Skip-Deferred 'not a git checkout; verify with git diff --name-only origin/main...HEAD' }
+    $names = @(& git -C $root diff --name-only 'origin/main...HEAD' 2>$null)
+    if ($LASTEXITCODE -ne 0) { Skip-Deferred 'origin/main not available in this checkout' }
+    $allow = 'tools/Checker/Invoke-Checker.ps1', 'tools/Checker/Checker.Core.ps1', 'tools/Test-Checker.ps1'
+    foreach ($n in $names) { Assert-True ($allow -contains $n) "path outside allowlist: $n" }
+    Assert-True (-not ($names -contains 'version.txt')) 'version.txt untouched'
+}
+Test-Case 'Static: secrets are never written by source (no token in format strings or files)' 'AC-03' 'Static' {
+    foreach ($p in $script:SrcFiles) {
+        $text = Get-Content -LiteralPath $p -Raw -Encoding UTF8
+        Assert-True ($text -notmatch '(?i)Write-(Host|Output|Verbose|Debug)[^\r\n]*\$(\w+\.)?Token\b') "token printed in $p"
+        Assert-True ($text -notmatch '(?i)(-Token\b|\[string\]\$Token)' -or $p -ceq $script:CorePath) "token parameter in $p"
+    }
+}
+
+# ---------------------------------------------------------------- summary
+$pass = @($script:Results | Where-Object { $_.Status -eq 'PASS' }).Count
+$fail = @($script:Results | Where-Object { $_.Status -eq 'FAIL' }).Count
+$def = @($script:Results | Where-Object { $_.Status -eq 'DEFERRED' }).Count
+Write-Host ''
+Write-Host ('SUMMARY: PASS={0} FAIL={1} DEFERRED={2} TOTAL={3} host=PowerShell {4}' -f $pass, $fail, $def, $script:Results.Count, $PSVersionTable.PSVersion)
+if ($def -gt 0) { Write-Host 'DEFERRED tests are NOT counted as PASS.' }
+try { if ($script:TempRoot -and $script:TempRoot.StartsWith([System.IO.Path]::GetTempPath(), [StringComparison]::OrdinalIgnoreCase)) { Remove-Item -LiteralPath $script:TempRoot -Recurse -Force -ErrorAction SilentlyContinue } } catch { }
+if ($fail -gt 0) { exit 1 }
+exit 0
