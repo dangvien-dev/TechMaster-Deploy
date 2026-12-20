@@ -5,17 +5,19 @@
 **Decision status:** `PROPOSED`  
 **Review state:** `FOUNDER_REQUEST_CHANGES_ADDRESSED_PENDING_REVIEW`  
 **Founder approval:** `PENDING`  
-**Founder role-policy decision:** `CONFIRMED_IN_CONVERSATION`  
+**Founder role-policy decision:** `PENDING_TRACEABLE_EVIDENCE`  
 **Implementation:** `NOT_AUTHORIZED`
 
 > Draft 4 Revision B received the Founder decision `REQUEST_CHANGES`.
 > Draft 5 addresses the requested clarification of authority, responsibilities,
 > execution authorization and risks.
 >
-> The Founder has confirmed the default-advisory / per-Issue delegated Quick Fix
-> model in conversation. This confirmation does not approve the complete ADR
-> or authorize repository changes, checker implementation, governance migration
-> or any specific Issue.
+> A prior conversation was understood to confirm the default-advisory / per-Issue
+> delegated Quick Fix model. However, no traceable Issue, PR or comment reference
+> for that role-policy decision is recorded here. Under INV-02, treat the decision
+> as `UNVERIFIED` until the Founder records or links its confirmation in a
+> traceable repository record. This does not approve the complete ADR or authorize
+> repository changes, checker implementation, governance migration or any Issue.
 
 ## 1. Context and problem
 
@@ -506,11 +508,13 @@ or change branch protection.
 **Proposed decision:** Adopt Hybrid Handoff v1 with explicit Founder authority,
 an advisory-by-default Architect role and per-Issue delegated Quick Fix execution.
 
-**Founder role-policy decision already confirmed in conversation:**
+**Founder role-policy decision — traceability pending:**
 
-Architect may execute a Quick Fix only when Founder separately authorizes the
-specific Issue with scope, allowlist and acceptance criteria. Default state
-remains advisory-only.
+The proposed default-advisory / per-Issue delegation model remains the design
+proposal. The prior conversational confirmation is not treated as a verified
+repository decision until a traceable Founder confirmation is linked or recorded
+in an Issue, PR or comment. Architect remains advisory-only unless a specific
+Quick Fix receives separate, explicit Founder authorization.
 
 **Still pending:**
 
@@ -525,7 +529,7 @@ title: Hybrid Handoff v1
 revision: Draft 5
 decision_status: PROPOSED
 review_state: FOUNDER_REQUEST_CHANGES_ADDRESSED_PENDING_REVIEW
-founder_role_policy: CONFIRMED_IN_CONVERSATION
+founder_role_policy: PENDING_TRACEABLE_EVIDENCE
 founder_adr_approval: PENDING
 implementation_authorized: false
 repository_changes_authorized: false
