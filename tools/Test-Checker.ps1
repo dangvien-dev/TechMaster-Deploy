@@ -115,10 +115,17 @@ function New-TestPolicyObject {
         mandatory_rules  = $rules
         applicability    = $app
         allowlist_source = [ordered]@{ type = 'issue'; issue_number = 105; body_sha256 = (Get-ChkBodyHash (New-TestIssueBody)) }
-        mandatory_checks = @([ordered]@{ name = 'Windows WPF validation'; kind = 'workflow'; mandatory = $true; mandatory_source = 'ruleset required check'; expected_sha = $script:H })
+        mandatory_checks = @([ordered]@{ name = 'Windows WPF validation'; kind = 'workflow'; mandatory = $true; mandatory_source = [ordered]@{ type = 'branch_rules'; branch = 'main'; context = 'wpf' }; expected_sha = $script:H })
     }
 }
 function ConvertTo-TestPolicyText { param($Obj) return ($Obj | ConvertTo-Json -Depth 12 -Compress) }
+function Get-TestBindingText {
+    # Approval-comment lines that bind the Founder approval to exact policy content and Issue body versions.
+    param([string]$PolicyText, [string]$IssueBodyHash = (Get-ChkBodyHash (New-TestIssueBody)))
+    $d = Get-ChkPolicyDigest -Json $PolicyText
+    if (-not $d) { return '' }
+    return ("`n`npolicy_content_sha256: " + $d + "`nissue_body_sha256: " + $IssueBodyHash + "`n")
+}
 
 function New-HappyRoutes {
     $r = @{}
@@ -126,13 +133,15 @@ function New-HappyRoutes {
     $r['/repos/o/r/git/ref/heads/main'] = @{ Status = 200; Body = @{ object = @{ sha = $script:B; type = 'commit' } } }
     $r['/repos/o/r/issues/105'] = @{ Status = 200; Body = @{ number = 105; state = 'open'; title = 'Checker v1'; body = (New-TestIssueBody); html_url = 'https://github.com/o/r/issues/105'; updated_at = '2026-12-20T10:00:00Z' } }
     $r['/repos/o/r/issues/7'] = @{ Status = 200; Body = @{ number = 7; state = 'open'; title = 'PR 7'; body = ''; html_url = 'https://github.com/o/r/pull/7'; pull_request = @{ url = 'x' } } }
-    $r['/repos/o/r/issues/comments/555'] = @{ Status = 200; Body = @{ id = 555; user = @{ login = 'vienkendo' }; body = 'Founder decision: APPROVED. Implementation Clarification Rev 1.1'; created_at = '2026-12-20T10:36:10Z'; html_url = 'https://github.com/o/r/issues/105#issuecomment-555' } }
+    $r['/repos/o/r/issues/comments/555'] = @{ Status = 200; Body = @{ id = 555; user = @{ login = 'vienkendo' }; body = 'Founder decision: APPROVED. Implementation Clarification Rev 1.1{{BIND}}'; created_at = '2026-12-20T10:36:10Z'; updated_at = '2026-12-20T10:36:10Z'; html_url = 'https://github.com/o/r/issues/105#issuecomment-555' } }
     $r['/repos/o/r/pulls/7'] = @{ Status = 200; Body = @{ number = 7; state = 'open'; draft = $true; merged = $false; html_url = 'https://github.com/o/r/pull/7'; base = @{ ref = 'main' }; head = @{ sha = $script:H } } }
     $r['/repos/o/r/pulls/7/files?per_page=100&page=1'] = @{ Status = 200; Body = @(
             @{ filename = 'tools/Checker/Invoke-Checker.ps1'; status = 'added' },
             @{ filename = 'tools/Checker/Checker.Core.ps1'; status = 'added' },
             @{ filename = 'tools/Test-Checker.ps1'; status = 'added' }) }
-    $r['/repos/o/r/actions/runs?head_sha=' + $script:H + '&per_page=100'] = @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:H; status = 'completed'; conclusion = 'success'; html_url = 'https://github.com/o/r/actions/runs/1'; created_at = '2026-12-20T10:50:00Z' }) } }
+    $r['/repos/o/r/actions/runs?head_sha=' + $script:H + '&per_page=100'] = @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:H; status = 'completed'; conclusion = 'success'; html_url = 'https://github.com/o/r/actions/runs/1'; created_at = '2026-12-20T10:50:00Z'; check_suite_id = 9001 }) } }
+    $r['/repos/o/r/commits/' + $script:H + '/check-runs?per_page=100'] = @{ Status = 200; Body = @{ check_runs = @(@{ name = 'wpf'; head_sha = $script:H; status = 'completed'; conclusion = 'success'; html_url = 'https://github.com/o/r/runs/2'; started_at = '2026-12-20T10:51:00Z'; check_suite = @{ id = 9001 } }) } }
+    $r['/repos/o/r/rules/branches/main?per_page=100'] = @{ Status = 200; Body = @(@{ type = 'required_status_checks'; ruleset_id = 1; parameters = @{ required_status_checks = @(@{ context = 'wpf' }) } }) }
     $handoff = New-ContentsResponse (New-TestHandoff)
     $r['/repos/o/r/contents/_architect/TechMaster-Deploy-Handoff.md?ref=' + $script:B] = $handoff
     return $r
@@ -180,6 +189,12 @@ function Invoke-TestRun {
         $PolicyText = ConvertTo-TestPolicyText $PolicyObj
     }
     if (-not $OutputRoot) { $OutputRoot = Join-Path (New-TestDir) 'runs' }
+    $ck = '/repos/o/r/issues/comments/555'
+    if ($Routes.ContainsKey($ck) -and $Routes[$ck] -is [hashtable] -and $Routes[$ck].Body -is [hashtable] -and ([string]$Routes[$ck].Body['body']).Contains('{{BIND}}')) {
+        $nb = @{}; foreach ($k in @($Routes[$ck].Body.Keys)) { $nb[$k] = $Routes[$ck].Body[$k] }
+        $nb['body'] = ([string]$nb['body']).Replace('{{BIND}}', (Get-TestBindingText $PolicyText))
+        $Routes = $Routes.Clone(); $Routes[$ck] = @{ Status = 200; Body = $nb }
+    }
     $calls = New-Object System.Collections.ArrayList
     $transport = New-MockTransport -Routes $Routes -Calls $calls
     $saved = $env:TECHMASTER_DEPLOY_GITHUB_TOKEN
@@ -544,7 +559,7 @@ Test-Case 'VAL-03: path outside allowlist, rename, wrong base, head drift, no PR
 }
 Test-Case 'VAL-04: failure CONFLICT; running/absent UNVERIFIED; older SHA never PASS' 'AC-07,AC-12' 'Rules' {
     $key = '/repos/o/r/actions/runs?head_sha=' + $script:H + '&per_page=100'
-    $mk = { param($status, $concl) @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:H; status = $status; conclusion = $concl; html_url = 'https://x/1'; created_at = '2026-12-20T10:50:00Z' }) } } }
+    $mk = { param($status, $concl) @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:H; status = $status; conclusion = $concl; html_url = 'https://x/1'; created_at = '2026-12-20T10:50:00Z'; check_suite_id = 9001 }) } } }
     $r = New-HappyRoutes; $r[$key] = (& $mk 'completed' 'failure')
     $run = Invoke-TestRun -Routes $r
     Assert-Equal 1 $run.Result.ExitCode 'mandatory CI failure => conflict'
@@ -560,7 +575,7 @@ Test-Case 'VAL-04: failure CONFLICT; running/absent UNVERIFIED; older SHA never 
 }
 Test-Case 'VAL-04: non-mandatory failure is WARNING only; empty/unsourced mandatory set not PASS; check-runs kind' 'AC-08,AC-09' 'Rules' {
     $key = '/repos/o/r/actions/runs?head_sha=' + $script:H + '&per_page=100'
-    $r = New-HappyRoutes; $r[$key] = @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:H; status = 'completed'; conclusion = 'failure'; html_url = 'https://x/1'; created_at = '2026-12-20T10:50:00Z' }) } }
+    $r = New-HappyRoutes; $r[$key] = @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:H; status = 'completed'; conclusion = 'failure'; html_url = 'https://x/1'; created_at = '2026-12-20T10:50:00Z'; check_suite_id = 9001 }) } }
     $p = New-TestPolicyObject; $p['mandatory_checks'][0]['mandatory'] = $false
     $p['mandatory_checks'][0].Remove('mandatory_source')
     $run = Invoke-TestRun -Routes $r -PolicyObj $p
@@ -574,7 +589,8 @@ Test-Case 'VAL-04: non-mandatory failure is WARNING only; empty/unsourced mandat
     Assert-RuleResult (Get-TestReport (Invoke-TestRun -PolicyObj $p)) 'VAL-04' 'UNVERIFIED'
     $r = New-HappyRoutes
     $r['/repos/o/r/commits/' + $script:H + '/check-runs?per_page=100'] = @{ Status = 200; Body = @{ check_runs = @(@{ name = 'lint'; head_sha = $script:H; status = 'completed'; conclusion = 'success'; html_url = 'https://x/c'; started_at = '2026-12-20T10:00:00Z' }) } }
-    $p = New-TestPolicyObject; $p['mandatory_checks'] = @([ordered]@{ name = 'lint'; kind = 'check'; mandatory = $true; mandatory_source = 'ruleset'; expected_sha = $script:H })
+    $r['/repos/o/r/rules/branches/main?per_page=100'] = @{ Status = 200; Body = @(@{ type = 'required_status_checks'; parameters = @{ required_status_checks = @(@{ context = 'lint' }) } }) }
+    $p = New-TestPolicyObject; $p['mandatory_checks'] = @([ordered]@{ name = 'lint'; kind = 'check'; mandatory = $true; mandatory_source = [ordered]@{ type = 'branch_rules'; branch = 'main'; context = 'lint' }; expected_sha = $script:H })
     Assert-RuleResult (Get-TestReport (Invoke-TestRun -Routes $r -PolicyObj $p)) 'VAL-04' 'PASS'
 }
 Test-Case 'VAL-04: expected SHA that is not the live PR head is STALE' 'AC-07' 'Rules' {
@@ -684,7 +700,7 @@ Test-Case 'Provenance: allowlist Issue body version is always verified, even if 
 }
 Test-Case 'Provenance: invalid provenance outranks a verified mandatory CONFLICT (exit 3, not 1)' 'AC-08,AC-09' 'Rules' {
     $r = New-HappyRoutes
-    $r['/repos/o/r/actions/runs?head_sha=' + $script:H + '&per_page=100'] = @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:H; status = 'completed'; conclusion = 'failure'; html_url = 'https://x/1'; created_at = '2026-12-20T10:50:00Z' }) } }
+    $r['/repos/o/r/actions/runs?head_sha=' + $script:H + '&per_page=100'] = @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:H; status = 'completed'; conclusion = 'failure'; html_url = 'https://x/1'; created_at = '2026-12-20T10:50:00Z'; check_suite_id = 9001 }) } }
     Assert-Equal 1 (Invoke-TestRun -Routes $r).Result.ExitCode 'control: CI failure with valid provenance is CONFLICT'
     $p = New-TestPolicyObject; $p['founder_approval']['approver'] = 'someone-else'
     $run = Invoke-TestRun -Routes $r -PolicyObj $p
@@ -696,7 +712,10 @@ Test-Case 'Provenance: report records policy content hash, approval and allowlis
     $run = Invoke-TestRun -PolicyText $text
     $rep = Get-TestReport $run
     $pv = $rep.policy.provenance
-    Assert-Equal (Get-ChkSha256Hex ([System.Text.Encoding]::UTF8.GetBytes($text))) $pv.policy_content_sha256 'policy content sha256'
+    Assert-Equal (Get-ChkSha256Hex ([System.Text.Encoding]::UTF8.GetBytes($text))) $pv.policy_text_sha256 'raw policy text sha256'
+    Assert-Equal (Get-ChkPolicyDigest -Json $text) $pv.policy_content_sha256 'canonical policy content sha256 (approval-bound)'
+    Assert-Equal $pv.policy_content_sha256 $pv.approval.approved_policy_content_sha256 'approval binds the same policy digest'
+    Assert-Equal $pv.allowlist_source.expected_body_sha256 $pv.approval.approved_issue_body_sha256 'approval binds the same Issue body hash'
     Assert-Equal '1.1' $pv.policy_version 'policy version'
     Assert-True ($pv.approval.verified -eq $true) 'approval verified'
     Assert-Equal '555' ([string]$pv.approval.comment_id) 'approval comment id'
@@ -704,6 +723,106 @@ Test-Case 'Provenance: report records policy content hash, approval and allowlis
     Assert-Equal 'VERIFIED' $pv.allowlist_source.status 'allowlist source verified'
     Assert-Equal (Get-ChkBodyHash (New-TestIssueBody)) $pv.allowlist_source.observed_body_sha256 'observed Issue body hash'
     Assert-Equal $pv.allowlist_source.expected_body_sha256 $pv.allowlist_source.observed_body_sha256 'expected equals observed'
+}
+function Set-TestApprovalBody {
+    param([hashtable]$Routes, [string]$Text)
+    $Routes['/repos/o/r/issues/comments/555'] = @{ Status = 200; Body = @{ id = 555; user = @{ login = 'vienkendo' }; body = $Text; created_at = '2026-12-20T10:36:10Z'; updated_at = '2026-12-20T10:36:10Z' } }
+}
+$script:ApprovalText = 'Founder decision: APPROVED. Implementation Clarification Rev 1.1'
+Test-Case 'R2-B1: policy digest is canonical (formatting does not matter)' 'AC-08' 'Logic' {
+    $o = New-TestPolicyObject
+    $a = Get-ChkPolicyDigest -Json (ConvertTo-TestPolicyText $o)
+    $b = Get-ChkPolicyDigest -Json ($o | ConvertTo-Json -Depth 12)
+    Assert-True ($a -cmatch '^[0-9a-f]{64}$') 'digest is 64 hex'
+    Assert-Equal $a $b 'whitespace/indentation does not change the digest'
+    $o2 = New-TestPolicyObject; $o2['founder_approval']['reference'] = 'https://github.com/o/r/issues/105#issuecomment-999'
+    Assert-Equal $a (Get-ChkPolicyDigest -Json (ConvertTo-TestPolicyText $o2)) 'founder_approval block is excluded (it cannot contain its own hash)'
+    $o3 = New-TestPolicyObject; $o3['policy_source'] = 'tampered'
+    Assert-True ($a -cne (Get-ChkPolicyDigest -Json (ConvertTo-TestPolicyText $o3))) 'content change changes the digest'
+    Assert-True ($null -eq (Get-ChkPolicyDigest -Json '{bad')) 'invalid JSON has no digest'
+}
+Test-Case 'R2-B1: altered policy content with reused approval (same version/reference) => UNVERIFIED' 'AC-08' 'Rules' {
+    $orig = ConvertTo-TestPolicyText (New-TestPolicyObject)
+    $r = New-HappyRoutes; Set-TestApprovalBody $r ($script:ApprovalText + (Get-TestBindingText $orig))
+    Assert-Equal 0 (Invoke-TestRun -Routes $r -PolicyText $orig).Result.ExitCode 'control: approved content passes'
+    $p = New-TestPolicyObject; $p['mandatory_rules'] = @('VAL-01', 'VAL-02', 'VAL-03', 'VAL-05', 'VAL-06')
+    $run = Invoke-TestRun -Routes $r -PolicyObj $p
+    Assert-Equal 3 $run.Result.ExitCode 'altered mandatory_rules, same version 1.1 and approval reference'
+    Assert-True ((Get-TestScopeIssues $run) -match 'policy_content_sha256') 'scope issue names policy_content_sha256'
+    $p = New-TestPolicyObject; $p['policy_source'] = 'tampered source'
+    Assert-Equal 3 (Invoke-TestRun -Routes $r -PolicyObj $p).Result.ExitCode 'altered policy_source'
+}
+Test-Case 'R2-B1: approval without content binding, or with ambiguous binding => UNVERIFIED' 'AC-08' 'Rules' {
+    $r = New-HappyRoutes; Set-TestApprovalBody $r $script:ApprovalText
+    $run = Invoke-TestRun -Routes $r
+    Assert-Equal 3 $run.Result.ExitCode 'no binding lines'
+    Assert-True ((Get-TestScopeIssues $run) -match 'policy_content_sha256') 'missing binding named'
+    $orig = ConvertTo-TestPolicyText (New-TestPolicyObject)
+    $r = New-HappyRoutes; Set-TestApprovalBody $r ($script:ApprovalText + (Get-TestBindingText $orig) + "`npolicy_content_sha256: " + ('f' * 64))
+    Assert-Equal 3 (Invoke-TestRun -Routes $r -PolicyText $orig).Result.ExitCode 'two different policy hashes are ambiguous'
+}
+Test-Case 'R2-B1: approved_at must equal the referenced comment created_at' 'AC-08' 'Rules' {
+    $p = New-TestPolicyObject; $p['founder_approval']['approved_at'] = '2026-12-20T10:30:00Z'
+    $run = Invoke-TestRun -PolicyObj $p
+    Assert-Equal 3 $run.Result.ExitCode 'approved_at differs from comment created_at'
+    Assert-True ((Get-TestScopeIssues $run) -match 'approved_at') 'scope issue names approved_at'
+    $p = New-TestPolicyObject; $p['founder_approval']['approved_at'] = '2026-12-20T17:36:10+07:00'
+    Assert-Equal 0 (Invoke-TestRun -PolicyObj $p).Result.ExitCode 'same instant in another offset is accepted'
+}
+Test-Case 'R2-B2: Issue body changed (policy hash updated) but approval unchanged => UNVERIFIED' 'AC-08,AC-17' 'Rules' {
+    $body2 = (New-TestIssueBody) + "`n## Note`nscope widened`n"
+    $r = New-HappyRoutes; $r['/repos/o/r/issues/105'].Body['body'] = $body2
+    $p = New-TestPolicyObject; $p['allowlist_source']['body_sha256'] = (Get-ChkBodyHash $body2)
+    $run = Invoke-TestRun -Routes $r -PolicyObj $p
+    Assert-Equal 3 $run.Result.ExitCode 'live body and policy agree, approval names the old body'
+    Assert-True ((Get-TestScopeIssues $run) -match 'issue_body_sha256') 'scope issue names issue_body_sha256'
+    Assert-RuleResult (Get-TestReport $run) 'VAL-03' 'UNVERIFIED'
+}
+Test-Case 'R2-B2: approval references a different Issue body hash => UNVERIFIED' 'AC-08,AC-17' 'Rules' {
+    $orig = ConvertTo-TestPolicyText (New-TestPolicyObject)
+    $r = New-HappyRoutes; Set-TestApprovalBody $r ($script:ApprovalText + (Get-TestBindingText $orig ('e' * 64)))
+    $run = Invoke-TestRun -Routes $r -PolicyText $orig
+    Assert-Equal 3 $run.Result.ExitCode 'approval binds another Issue body version'
+    Assert-Equal 'NOT_APPROVED' (Get-TestReport $run).policy.provenance.allowlist_source.status 'allowlist status'
+    $r = New-HappyRoutes; Set-TestApprovalBody $r ($script:ApprovalText + "`n`npolicy_content_sha256: " + (Get-ChkPolicyDigest -Json $orig) + "`n")
+    Assert-Equal 3 (Invoke-TestRun -Routes $r -PolicyText $orig).Result.ExitCode 'approval without issue_body_sha256'
+}
+Test-Case 'R2-B3: missing or invalid expected_sha => UNVERIFIED, never inferred from PR head' 'AC-07,AC-08' 'Rules' {
+    $p = New-TestPolicyObject; $p['mandatory_checks'][0].Remove('expected_sha')
+    $run = Invoke-TestRun -PolicyObj $p
+    Assert-Equal 3 $run.Result.ExitCode 'missing expected_sha'
+    Assert-RuleResult (Get-TestReport $run) 'VAL-04' 'UNVERIFIED'
+    Assert-True (@($run.Calls | Where-Object { $_.Path -like '/repos/o/r/actions/runs*' -or $_.Path -like '*/check-runs*' }).Count -eq 0) 'no CI lookup for an inferred SHA'
+    $p = New-TestPolicyObject; $p['mandatory_checks'][0]['expected_sha'] = 'not-a-sha'
+    $run = Invoke-TestRun -PolicyObj $p
+    Assert-Equal 3 $run.Result.ExitCode 'invalid expected_sha is UNVERIFIED (exit 3), not PASS'
+    Assert-RuleResult (Get-TestReport $run) 'VAL-04' 'UNVERIFIED'
+}
+Test-Case 'R2-B3: non-empty but unverifiable mandatory_source => UNVERIFIED' 'AC-08,AC-09' 'Rules' {
+    $p = New-TestPolicyObject; $p['mandatory_checks'][0]['mandatory_source'] = 'ruleset required check'
+    $run = Invoke-TestRun -PolicyObj $p
+    Assert-Equal 3 $run.Result.ExitCode 'free-text source'
+    Assert-RuleResult (Get-TestReport $run) 'VAL-04' 'UNVERIFIED'
+    $p = New-TestPolicyObject; $p['mandatory_checks'][0]['mandatory_source']['context'] = 'not-required'
+    Assert-Equal 3 (Invoke-TestRun -PolicyObj $p).Result.ExitCode 'context not required by branch rules'
+    $r = New-HappyRoutes; $r['/repos/o/r/rules/branches/main?per_page=100'] = @{ Status = 200; Body = @() }
+    Assert-Equal 3 (Invoke-TestRun -Routes $r).Result.ExitCode 'no active rules on the branch'
+    $r = New-HappyRoutes; $r['/repos/o/r/rules/branches/main?per_page=100'] = @{ Status = 403; Body = '{"message":"Resource not accessible"}' }
+    Assert-Equal 3 (Invoke-TestRun -Routes $r).Result.ExitCode 'rules unreadable'
+    $r = New-HappyRoutes; $r['/repos/o/r/commits/' + $script:H + '/check-runs?per_page=100'].Body.check_runs[0]['check_suite'] = @{ id = 1234 }
+    $run = Invoke-TestRun -Routes $r
+    Assert-Equal 3 $run.Result.ExitCode 'required context belongs to another check suite than the workflow'
+    Assert-RuleResult (Get-TestReport $run) 'VAL-04' 'UNVERIFIED'
+}
+Test-Case 'R2-B3: founder_approval source is verified only if the bound approval names the check' 'AC-08,AC-09' 'Rules' {
+    $p = New-TestPolicyObject; $p['mandatory_checks'][0]['mandatory_source'] = [ordered]@{ type = 'founder_approval' }
+    $text = ConvertTo-TestPolicyText $p
+    $r = New-HappyRoutes; Set-TestApprovalBody $r ($script:ApprovalText + (Get-TestBindingText $text) + "mandatory_check: Windows WPF validation`n")
+    Assert-Equal 0 (Invoke-TestRun -Routes $r -PolicyText $text).Result.ExitCode 'approval names the mandatory check'
+    $r = New-HappyRoutes; Set-TestApprovalBody $r ($script:ApprovalText + (Get-TestBindingText $text))
+    $run = Invoke-TestRun -Routes $r -PolicyText $text
+    Assert-Equal 3 $run.Result.ExitCode 'approval does not name the check'
+    Assert-RuleResult (Get-TestReport $run) 'VAL-04' 'UNVERIFIED'
 }
 Test-Case 'Applicability: unproven => UNVERIFIED; proven N/A => NOT_APPLICABLE' 'AC-09' 'Rules' {
     $p = New-TestPolicyObject; $p['applicability'].Remove('VAL-05')

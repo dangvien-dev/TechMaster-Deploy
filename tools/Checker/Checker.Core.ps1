@@ -236,17 +236,95 @@ function Get-ChkAllowlistFromIssueBody {
     return $res
 }
 
+function ConvertTo-ChkCanonicalJson {
+    # Deterministic JSON: object keys sorted ordinally, no whitespace, non-ASCII and control characters
+    # escaped as \uXXXX, numbers in invariant culture, dates as UTC ISO-8601.
+    param($Value)
+    if ($null -eq $Value) { return 'null' }
+    if ($Value -is [bool]) { if ($Value) { return 'true' } else { return 'false' } }
+    if ($Value -is [datetime]) { $Value = Format-ChkDate $Value }
+    if ($Value -is [string] -or $Value -is [char]) {
+        $sb = New-Object System.Text.StringBuilder
+        [void]$sb.Append('"')
+        foreach ($ch in ([string]$Value).ToCharArray()) {
+            $c = [int]$ch
+            if ($ch -eq '"') { [void]$sb.Append('\"') }
+            elseif ($ch -eq '\') { [void]$sb.Append('\\') }
+            elseif ($c -lt 32 -or $c -gt 126) { [void]$sb.Append('\u' + $c.ToString('x4')) }
+            else { [void]$sb.Append($ch) }
+        }
+        [void]$sb.Append('"')
+        return $sb.ToString()
+    }
+    if ($Value -is [System.IConvertible] -and $Value -isnot [string]) {
+        return ([System.IConvertible]$Value).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+    }
+    $names = $null
+    if ($Value -is [System.Collections.IDictionary]) { $names = @($Value.Keys | ForEach-Object { [string]$_ }) }
+    elseif ($Value -is [System.Management.Automation.PSCustomObject]) { $names = @($Value.PSObject.Properties | ForEach-Object { $_.Name }) }
+    if ($null -ne $names) {
+        $sorted = [string[]]$names
+        [System.Array]::Sort($sorted, [System.StringComparer]::Ordinal)
+        $parts = New-Object System.Collections.ArrayList
+        foreach ($n in $sorted) { [void]$parts.Add((ConvertTo-ChkCanonicalJson $n) + ':' + (ConvertTo-ChkCanonicalJson (Get-ChkProp $Value $n))) }
+        return ('{' + ($parts -join ',') + '}')
+    }
+    if ($Value -is [System.Collections.IEnumerable]) {
+        $parts = New-Object System.Collections.ArrayList
+        foreach ($v in $Value) { [void]$parts.Add((ConvertTo-ChkCanonicalJson $v)) }
+        return ('[' + ($parts -join ',') + ']')
+    }
+    return (ConvertTo-ChkCanonicalJson ([string]$Value))
+}
+
+function Get-ChkPolicyDigest {
+    # SHA-256 of the canonical policy content WITHOUT the founder_approval member (the approval comment names this
+    # digest, so the digest cannot include the approval reference itself). Returns $null for invalid JSON.
+    param([string]$Json, $Policy)
+    if ($null -eq $Policy) {
+        if ([string]::IsNullOrWhiteSpace($Json)) { return $null }
+        try { $Policy = ConvertFrom-Json -InputObject $Json -ErrorAction Stop } catch { return $null }
+    }
+    if ($Policy -isnot [System.Management.Automation.PSCustomObject]) { return $null }
+    $o = [ordered]@{}
+    foreach ($pr in $Policy.PSObject.Properties) { if ($pr.Name -cne 'founder_approval') { $o[$pr.Name] = $pr.Value } }
+    return (Get-ChkSha256Hex ([System.Text.Encoding]::UTF8.GetBytes((ConvertTo-ChkCanonicalJson $o))))
+}
+
+function ConvertTo-ChkUtcText {
+    param($Value)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [datetime]) { return (Format-ChkDate $Value) }
+    $dt = [datetime]::MinValue
+    if ([datetime]::TryParse([string]$Value, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref]$dt)) {
+        return (Format-ChkDate ([datetime]::SpecifyKind($dt, [System.DateTimeKind]::Utc)))
+    }
+    return $null
+}
+
+function Get-ChkApprovalBinding {
+    # Reads 'label: <64-hex>' lines from an approval comment. Returns @{ Values; Ambiguous } for the label.
+    param([string]$Body, [string]$Label)
+    $vals = New-Object System.Collections.ArrayList
+    foreach ($m in [regex]::Matches($Body, '(?im)^[\s>*`_-]*' + [regex]::Escape($Label) + '[\s`*]*[:=][\s`*]*([0-9a-fA-F]{64})\b')) {
+        $v = $m.Groups[1].Value.ToLowerInvariant()
+        if (-not $vals.Contains($v)) { [void]$vals.Add($v) }
+    }
+    return @{ Values = $vals.ToArray(); Ambiguous = ($vals.Count -gt 1) }
+}
+
 function ConvertFrom-ChkPolicy {
     param([string]$Json, [string]$Repository, [int]$IssueNumber, [string]$BaselineSha)
     $errors = New-Object System.Collections.ArrayList
     $issues = New-Object System.Collections.ArrayList
-    $res = @{ Valid = $false; Errors = $errors; ScopeIssues = $issues; Policy = $null; Sha256 = $null }
+    $res = @{ Valid = $false; Errors = $errors; ScopeIssues = $issues; Policy = $null; Sha256 = $null; ContentSha256 = $null }
     if ([string]::IsNullOrWhiteSpace($Json)) { [void]$errors.Add('PolicyScope is empty.'); return $res }
     $res.Sha256 = Get-ChkSha256Hex ([System.Text.Encoding]::UTF8.GetBytes($Json))
     $p = $null
     try { $p = ConvertFrom-Json -InputObject $Json -ErrorAction Stop } catch { [void]$errors.Add('PolicyScope is not valid JSON.'); return $res }
     if ($null -eq $p -or $p -isnot [System.Management.Automation.PSCustomObject]) { [void]$errors.Add('PolicyScope must be a JSON object.'); return $res }
     $res.Policy = $p
+    $res.ContentSha256 = Get-ChkPolicyDigest -Policy $p
     $repoValue = Get-ChkProp $p 'repository'
     if ($null -eq $repoValue) { [void]$errors.Add('policy.repository is required.') }
     elseif (([string]$repoValue) -ine $Repository) { [void]$errors.Add('policy.repository does not match -Repository.') }
@@ -276,8 +354,6 @@ function ConvertFrom-ChkPolicy {
             if (Test-ChkBlank (Get-ChkProp $c 'name')) { [void]$errors.Add('mandatory_checks[].name is required.') }
             if (@('workflow', 'check') -cnotcontains [string](Get-ChkProp $c 'kind')) { [void]$errors.Add("mandatory_checks[].kind must be 'workflow' or 'check'.") }
             if ((Get-ChkProp $c 'mandatory') -isnot [bool]) { [void]$errors.Add('mandatory_checks[].mandatory must be true or false.') }
-            $es = Get-ChkProp $c 'expected_sha'
-            if ($null -ne $es -and -not (Test-ChkSha ([string]$es))) { [void]$errors.Add('mandatory_checks[].expected_sha must be a 40-hex SHA.') }
         }
     }
     $as = Get-ChkProp $p 'allowlist_source'
@@ -685,6 +761,13 @@ function Get-ChkAllowlist {
                 $res.Reason = 'Issue body changed since the approved version (body SHA-256 mismatch); allowlist version cannot be verified.'
                 return $res
             }
+            $approved = $null
+            if ($Run.Provenance['approval']['verified'] -eq $true) { $approved = $Run.Provenance['approval']['approved_issue_body_sha256'] }
+            if ($approved -cne $expected) {
+                $res.Status = 'NOT_APPROVED'
+                $res.Reason = 'No verified Founder approval binds issue_body_sha256 ' + $expected + ' (approval binds: ' + $approved + '); a body hash match alone is not approval.'
+                return $res
+            }
             $res.Status = 'VERIFIED'
             $parsed = Get-ChkAllowlistFromIssueBody $body
             if (-not $parsed.Ok) { $res.Reason = $parsed.Reason; return $res }
@@ -812,15 +895,34 @@ function Test-ChkFounderApproval {
     $Run.Provenance['approval']['created_at'] = $created
     $Run.Provenance['approval']['updated_at'] = $updated
     $Run.Provenance['approval']['body_sha256'] = Get-ChkBodyHash $body
+    $Run.Cache['approval_body'] = $body
     if (-not (Test-ChkBlank $updated) -and ((Test-ChkBlank $created) -or $updated -cne $created)) {
         [void]$Run.ScopeIssues.Add('founder approval comment was edited after it was created; the approved text cannot be tied to this policy version.')
         return
     }
-    $at = Get-ChkProp $fa 'approved_at'
-    $dt = [datetime]::MinValue
-    if ($at -is [datetime]) { $dt = $at }
-    elseif (-not [datetime]::TryParse([string]$at, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind, [ref]$dt)) { return }
-    if ($dt.ToUniversalTime() -gt ([datetime](& $Run.Ctx.Clock)).ToUniversalTime().AddMinutes(5)) { [void]$Run.ScopeIssues.Add('founder_approval.approved_at is in the future.'); return }
+    $approvedAt = ConvertTo-ChkUtcText (Get-ChkProp $fa 'approved_at')
+    if ((Test-ChkBlank $approvedAt) -or (Test-ChkBlank $created) -or $approvedAt -cne (ConvertTo-ChkUtcText $created)) {
+        [void]$Run.ScopeIssues.Add('founder_approval.approved_at (' + $approvedAt + ') does not equal the referenced comment created_at (' + $created + ').')
+        return
+    }
+    # Content binding: the approval comment must name the exact canonical policy digest and Issue body hash.
+    $pb = Get-ChkApprovalBinding -Body $body -Label 'policy_content_sha256'
+    $ib = Get-ChkApprovalBinding -Body $body -Label 'issue_body_sha256'
+    $Run.Provenance['approval']['approved_policy_content_sha256'] = $(if ($pb.Values.Count -eq 1) { $pb.Values[0] } else { $null })
+    $Run.Provenance['approval']['approved_issue_body_sha256'] = $(if ($ib.Values.Count -eq 1) { $ib.Values[0] } else { $null })
+    $digest = $Run.Provenance['policy_content_sha256']
+    if ($pb.Values.Count -ne 1) {
+        [void]$Run.ScopeIssues.Add('founder approval comment must contain exactly one "policy_content_sha256: <64-hex>" line (found ' + $pb.Values.Count + '); this run computed ' + $digest + '.')
+        return
+    }
+    if ($pb.Values[0] -cne $digest) {
+        [void]$Run.ScopeIssues.Add('founder approval binds policy_content_sha256 ' + $pb.Values[0] + ' but this policy content is ' + $digest + '; the approval does not cover this policy.')
+        return
+    }
+    if ($ib.Values.Count -ne 1) {
+        [void]$Run.ScopeIssues.Add('founder approval comment must contain exactly one "issue_body_sha256: <64-hex>" line (found ' + $ib.Values.Count + ').')
+        return
+    }
     $Run.Provenance['approval']['verified'] = $true
 }
 
@@ -956,6 +1058,51 @@ function Get-ChkCiOutcome {
     return @{ Result = 'UNVERIFIED'; Text = ('completed/' + $Conclusion) }
 }
 
+function Test-ChkMandatorySource {
+    # Proves that a check is mandatory from retrievable evidence. Supported sources:
+    #   { type: 'branch_rules', branch: '<name>', context: '<required status check context>' }
+    #       -> GET /repos/{o}/{r}/rules/branches/{branch}: an active required_status_checks rule lists the context.
+    #   { type: 'founder_approval' }
+    #       -> the verified, content-bound Founder approval comment contains 'mandatory_check: <name>'.
+    # Anything else (including free text) is not evidence. Returns @{ Ok; Reason; Evidence; Context; Type }.
+    param($Run, $Check)
+    $name = [string](Get-ChkProp $Check 'name'); $kind = [string](Get-ChkProp $Check 'kind')
+    $src = Get-ChkProp $Check 'mandatory_source'
+    $res = @{ Ok = $false; Reason = ''; Evidence = $null; Context = $null; Type = $null }
+    if ($src -isnot [System.Management.Automation.PSCustomObject]) { $res.Reason = 'mandatory_source must be a structured, verifiable source object; free text is not evidence.'; return $res }
+    $type = [string](Get-ChkProp $src 'type'); $res.Type = $type
+    if ($type -ceq 'founder_approval') {
+        if ($Run.Provenance['approval']['verified'] -ne $true) { $res.Reason = 'founder_approval source requires a verified, content-bound Founder approval.'; return $res }
+        $body = [string]$Run.Cache['approval_body']
+        $hit = $false
+        foreach ($m in [regex]::Matches($body, '(?im)^[\s>*`_-]*mandatory_check[\s`*]*:[\s`*]*(.+?)[\s`*]*$')) { if ($m.Groups[1].Value.Trim() -ceq $name) { $hit = $true } }
+        if (-not $hit) { $res.Reason = 'The verified Founder approval does not contain "mandatory_check: ' + $name + '".'; return $res }
+        $res.Ok = $true; $res.Evidence = [string](Get-ChkProp (Get-ChkProp $Run.Policy 'founder_approval') 'reference')
+        return $res
+    }
+    if ($type -cne 'branch_rules') { $res.Reason = "mandatory_source.type must be 'branch_rules' or 'founder_approval'."; return $res }
+    $branch = [string](Get-ChkProp $src 'branch'); $context = [string](Get-ChkProp $src 'context'); $res.Context = $context
+    if ($branch -cnotmatch '^[A-Za-z0-9._-]+$' -or $branch -ceq '.' -or $branch -ceq '..' -or (Test-ChkBlank $context)) { $res.Reason = 'branch_rules source needs a plain branch name and a required context.'; return $res }
+    if ($kind -ceq 'check' -and $context -cne $name) { $res.Reason = 'For a check, the required context must equal the check name.'; return $res }
+    $api = Get-ChkCached $Run ('rules:' + $branch) { Invoke-ChkApi -Path (Get-ChkRepoPath $Run ('/rules/branches/' + $branch + '?per_page=100')) -Context $Run.Ctx }
+    if (-not $api.Ok) { $res.Reason = 'Branch rules unavailable: ' + (Get-ChkApiReason $api); return $res }
+    $rules = @(ConvertTo-ChkArray $api.Json)
+    if ($rules.Count -ge 100) { $res.Reason = 'Branch rules exceed the supported page limit.'; return $res }
+    $contexts = New-Object System.Collections.ArrayList
+    foreach ($rule in $rules) {
+        if ([string](Get-ChkProp $rule 'type') -cne 'required_status_checks') { continue }
+        foreach ($c in @(ConvertTo-ChkArray (Get-ChkProp (Get-ChkProp $rule 'parameters') 'required_status_checks'))) { [void]$contexts.Add([string](Get-ChkProp $c 'context')) }
+    }
+    if ($contexts -cnotcontains $context) { $res.Reason = 'Context "' + $context + '" is not a required status check in the active rules for branch ' + $branch + '.'; return $res }
+    $res.Ok = $true; $res.Evidence = $api.Url
+    return $res
+}
+
+function Get-ChkCheckRuns {
+    param($Run, [string]$Sha)
+    return (Get-ChkCached $Run ('checkruns:' + $Sha) { Invoke-ChkApi -Path (Get-ChkRepoPath $Run ('/commits/' + $Sha + '/check-runs?per_page=100')) -Context $Run.Ctx })
+}
+
 function Test-ChkVal04 {
     param($Run)
     $rule = 'VAL-04'
@@ -965,22 +1112,27 @@ function Test-ChkVal04 {
     $mandCount = 0
     foreach ($c in $checks) {
         $name = [string](Get-ChkProp $c 'name'); $kind = [string](Get-ChkProp $c 'kind')
-        $isMand = ($ruleMand -and ((Get-ChkProp $c 'mandatory') -eq $true))
+        $declaredMand = ((Get-ChkProp $c 'mandatory') -eq $true)
+        $isMand = ($ruleMand -and $declaredMand)
         if ($isMand) { $mandCount++ }
-        $spec = @{ RuleId = $rule; Subject = ('CI ' + $kind); Reference = $name; Mandatory = $isMand; ShaMustMatch = $true; ExpectedCondition = ($kind + ' "' + $name + '" completed successfully on the exact expected commit SHA') }
-        if ((Get-ChkProp $c 'mandatory') -eq $true -and (Test-ChkBlank (Get-ChkProp $c 'mandatory_source'))) {
-            [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ObservedResult = 'mandatory status unproven'; Reason = 'No source proving this check is mandatory (policy mandatory_source missing).' }))
-            continue
+        $spec = @{ RuleId = $rule; Subject = ('CI ' + $kind); Reference = $name; Mandatory = $isMand; ShaMustMatch = $true; ExpectedCondition = ($kind + ' "' + $name + '" completed successfully on the exact policy-declared commit SHA') }
+        $source = $null
+        if ($declaredMand) {
+            $source = Test-ChkMandatorySource -Run $Run -Check $c
+            if (-not $source.Ok) {
+                [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ObservedResult = 'mandatory status unproven'; Reason = ('Mandatory source not verified: ' + $source.Reason) }))
+                continue
+            }
         }
+        # The expected SHA is declared by the policy; it is never inferred from the live PR head.
         $sha = [string](Get-ChkProp $c 'expected_sha')
-        $liveHead = $null
-        if ($null -ne $Run.PrNumber) { $pr = Get-ChkPull -Run $Run; if ($pr.Ok) { $liveHead = [string](Get-ChkProp (Get-ChkProp $pr.Json 'head') 'sha') } }
-        if (Test-ChkBlank $sha) { $sha = $liveHead }
         if (-not (Test-ChkSha $sha)) {
-            [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ObservedResult = 'expected SHA unknown'; Reason = 'No expected commit SHA in policy and no verifiable pull request head.' }))
+            [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ObservedResult = 'expected SHA missing or invalid'; Reason = 'policy mandatory_checks[].expected_sha must declare an exact 40-hex commit SHA; it is never inferred.' }))
             continue
         }
         $spec['ExpectedSha'] = $sha
+        $liveHead = $null
+        if ($null -ne $Run.PrNumber) { $pr = Get-ChkPull -Run $Run; if ($pr.Ok) { $liveHead = [string](Get-ChkProp (Get-ChkProp $pr.Json 'head') 'sha') } }
         if ($liveHead -and $liveHead -cne $sha) {
             [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'STALE'; ObservedSha = $liveHead; ObservedResult = ('policy expected SHA ' + $sha + ' is not the live PR head ' + $liveHead); Reason = 'CI evidence for an older SHA does not verify the current head.' }))
             continue
@@ -994,7 +1146,7 @@ function Test-ChkVal04 {
             }
         }
         else {
-            $api = Invoke-ChkApi -Path (Get-ChkRepoPath $Run ('/commits/' + $sha + '/check-runs?per_page=100')) -Context $Run.Ctx
+            $api = Get-ChkCheckRuns -Run $Run -Sha $sha
             if ($api.Ok) {
                 $runs = @(ConvertTo-ChkArray (Get-ChkProp $api.Json 'check_runs') | Where-Object { [string](Get-ChkProp $_ 'name') -ceq $name })
                 if ($runs.Count -gt 0) { $found = @($runs | Sort-Object -Property @{ Expression = { Format-ChkDate (Get-ChkProp $_ 'started_at') } } -Descending)[0] }
@@ -1021,10 +1173,28 @@ function Test-ChkVal04 {
             }
             continue
         }
+        # A workflow is proven mandatory only if the required context's check run on this SHA belongs to the
+        # same check suite as the workflow run.
+        if ($declaredMand -and $kind -ceq 'workflow' -and $source.Type -ceq 'branch_rules') {
+            $suite = [string](Get-ChkProp $found 'check_suite_id')
+            $cr = Get-ChkCheckRuns -Run $Run -Sha $sha
+            $linked = $false
+            if ($cr.Ok -and -not (Test-ChkBlank $suite)) {
+                foreach ($x in @(ConvertTo-ChkArray (Get-ChkProp $cr.Json 'check_runs'))) {
+                    if ([string](Get-ChkProp $x 'name') -ceq $source.Context -and [string](Get-ChkProp (Get-ChkProp $x 'check_suite') 'id') -ceq $suite) { $linked = $true }
+                }
+            }
+            if (-not $linked) {
+                [void](Add-ChkFinding $Run ($spec + @{ CheckResult = 'UNVERIFIED'; ObservedResult = 'required context not linked to the workflow run'; Reason = ('Required context "' + $source.Context + '" has no check run on ' + $sha + ' in the workflow run check suite ' + $suite + '; mandatory status of the workflow is unproven.') }))
+                continue
+            }
+        }
         $out = Get-ChkCiOutcome -Status ([string](Get-ChkProp $found 'status')) -Conclusion ([string](Get-ChkProp $found 'conclusion'))
         $runSha = [string](Get-ChkProp $found 'head_sha')
         if (Test-ChkBlank $runSha) { $runSha = $sha }
-        [void](Add-ChkFinding $Run ($spec + @{ CheckResult = $out.Result; ObservedSha = $runSha; ObservedResult = $out.Text; EvidenceUrl = [string](Get-ChkProp $found 'html_url'); Reason = ('Raw CI result preserved: ' + $out.Text) }))
+        $why = 'Raw CI result preserved: ' + $out.Text
+        if ($declaredMand) { $why += '; mandatory source verified (' + $source.Type + ')' }
+        [void](Add-ChkFinding $Run ($spec + @{ CheckResult = $out.Result; ObservedSha = $runSha; ObservedResult = $out.Text; EvidenceUrl = [string](Get-ChkProp $found 'html_url'); Reason = $why }))
     }
     if ($ruleMand -and $mandCount -eq 0) {
         [void](Add-ChkFinding $Run @{ RuleId = $rule; Subject = 'Mandatory CI set'; Reference = $null; Mandatory = $true; ExpectedCondition = 'Mandatory checks are explicitly identified with a source proving mandatory status'; CheckResult = 'UNVERIFIED'; ObservedResult = 'no mandatory check established'; ShaApplicability = 'NOT_APPLICABLE'; ShaNaReason = 'No check to evaluate.'; Reason = 'The mandatory CI set cannot be established; PASS is not allowed.' })
@@ -1203,7 +1373,7 @@ function New-ChkResultModel {
             scope                  = [ordered]@{ repository = $Run.Repository; work_item = $Run.IssueNumber; baseline_sha = $Run.Baseline; val_rules = @($Run.ValRules); mandatory_rules = @($Run.MandatoryRules) }
             policy_source          = [string](Get-ChkProp $policy 'policy_source')
             policy_version         = [string](Get-ChkProp $policy 'policy_version')
-            content_sha256         = $Run.PolicySha
+            content_sha256         = $Run.Provenance['policy_content_sha256']
             founder_approval       = $faOut
             applicability          = Get-ChkProp $policy 'applicability'
             mandatory_checks       = $mc
@@ -1316,6 +1486,12 @@ function Get-ChkUsage {
         '',
         '  -PolicyScope   Policy scope JSON passed directly (no config file): policy_source, policy_version, founder_approval,',
         '                 repository, work_item, baseline_sha, val_rules, mandatory_rules, applicability, allowlist_source, mandatory_checks.',
+        '                 founder_approval.reference must be an unedited same-repository comment by the approver, created at approved_at,',
+        '                 naming decision_id and policy_version and containing the lines',
+        '                   policy_content_sha256: <canonical policy digest without founder_approval; shown in every report>',
+        '                   issue_body_sha256: <SHA-256 of the Issue body that holds the allowlist>',
+        '                 mandatory_checks[]: name, kind (workflow|check), mandatory, expected_sha (40-hex, never inferred) and',
+        "                 mandatory_source {type:'branch_rules',branch,context} or {type:'founder_approval'} (comment line 'mandatory_check: <name>').",
         '  -OutputRoot    Directory outside the repository. Default: %LOCALAPPDATA%\TechMaster-Deploy\Checker\Runs\',
         '                 Each run creates a new unique sub-directory; existing data is never overwritten, appended, truncated or deleted.',
         '',
@@ -1385,15 +1561,16 @@ function Invoke-ChkMain {
         Cache = @{}; Findings = (New-Object System.Collections.ArrayList); ScopeIssues = (New-Object System.Collections.ArrayList)
         Policy = $null; PolicySha = $null; ValRules = @(); MandatoryRules = @()
         Provenance = [ordered]@{
-            policy_content_sha256 = $null; policy_version = $null
-            approval = [ordered]@{ comment_id = $null; author = $null; created_at = $null; updated_at = $null; body_sha256 = $null; verified = $false }
+            policy_text_sha256 = $null; policy_content_sha256 = $null; policy_version = $null
+            approval = [ordered]@{ comment_id = $null; author = $null; created_at = $null; updated_at = $null; body_sha256 = $null; approved_policy_content_sha256 = $null; approved_issue_body_sha256 = $null; verified = $false }
             allowlist_source = [ordered]@{ issue_number = $null; expected_body_sha256 = $null; observed_body_sha256 = $null; status = 'NOT_CHECKED' }
         }
     }
 
     $parsed = ConvertFrom-ChkPolicy -Json $PolicyScope -Repository $Repository -IssueNumber $issueInt -BaselineSha $baseSha
     $run.Policy = $parsed.Policy; $run.PolicySha = $parsed.Sha256
-    $run.Provenance['policy_content_sha256'] = $parsed.Sha256
+    $run.Provenance['policy_text_sha256'] = $parsed.Sha256
+    $run.Provenance['policy_content_sha256'] = $parsed.ContentSha256
     $run.Provenance['policy_version'] = [string](Get-ChkProp $parsed.Policy 'policy_version')
     if (-not $parsed.Valid) {
         foreach ($e in $parsed.Errors) { [void]$lines.Add('ERROR: ' + (Protect-ChkText -Text ([string]$e) -Secrets $secrets)) }
