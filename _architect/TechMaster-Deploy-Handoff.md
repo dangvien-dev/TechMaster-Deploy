@@ -7,7 +7,7 @@
 
 - **Main baseline — SOURCE_VERIFIED:** `main` = `09a2a32393439fcba36dc2d1961bdc1324ba51e6`; `version.txt` = `2.2.33.0`.
 - **Current work — Issue #105:** [Checker v1 — read-only GitHub consistency CLI (MEDIUM)](https://github.com/dangvien-dev/TechMaster-Deploy/issues/105), OPEN. Allowlist: the three files under `tools/Checker/` and `tools/Test-Checker.ps1`.
-- **PR #106:** [Draft — Checker v1](https://github.com/dangvien-dev/TechMaster-Deploy/pull/106), OPEN / Draft / unmerged. Branch `claude/issue-105-checker-v1`; base `09a2a32393439fcba36dc2d1961bdc1324ba51e6`. Always verify the live PR head and CI from GitHub.
+- **PR #106:** [Checker v1](https://github.com/dangvien-dev/TechMaster-Deploy/pull/106), OPEN / Ready for review (Founder decision; Founder marked it Ready on 21/12/2026 00:59 +07) / unmerged. Branch `claude/issue-105-checker-v1`; base `09a2a32393439fcba36dc2d1961bdc1324ba51e6`. Always verify the live PR head and CI from GitHub.
 - **Founder acceptance — NARROW ACCEPTANCE:** Founder accepts Checker v1 within the locked Issue #105 scope, including the three Round 1 fixes and approval-revocation heuristic in `989b8c5`. The residual limitation remains explicit: revocation in a separate GitHub comment is not detected; `founder_approval.verified` verifies only the referenced comment under the implemented heuristic and must not be interpreted as global/current approval status. Approval lifecycle/revocation detection is tracked separately as backlog [Issue #107](https://github.com/dangvien-dev/TechMaster-Deploy/issues/107) (not approved; needs Architect specification and Founder approval).
 - **Architect Round 2 — COMPLETE:** At PR HEAD `b3f2ffffce37019a7d285737aed55099d95edaec`, all three findings were source-reviewed; no regression found in scope. NEXT interpretations confirmed: cross-repository refs => UNVERIFIED; a closed but extant Issue is resolvable. Approval heuristic limitations are accepted as documented, not solved.
 - **Current code SHA:** `989b8c5c53a8daa9f9d100515a542193bed0eab2` also rejects approvals revoked or withdrawn on another line (residual risk disclosed in the Round 2 request); dev host PS 5.1.26100.4768 `PASS=85 FAIL=0 DEFERRED=0` (Red first at `67a6354`).
@@ -24,7 +24,7 @@
 
 1. Founder decision pending: whether to authorize a live read-only GitHub smoke test.
 2. Founder decision pending: production PolicyScope D3–D10.
-3. PR #106 remains OPEN / Draft. Ready transition and merge are NOT authorized by this acceptance; require separate explicit Founder approval.
+3. PR #106 is Ready for review by Founder decision. Merge is NOT authorized; it requires separate explicit Founder approval.
 
 ## Boundaries
 
