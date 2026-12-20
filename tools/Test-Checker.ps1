@@ -171,7 +171,8 @@ function Invoke-TestRun {
         [string]$Token = $script:Canary,
         [string]$OutputRoot,
         [string]$RunId = 'testrun00001',
-        [scriptblock]$Delay = $script:NoDelay
+        [scriptblock]$Delay = $script:NoDelay,
+        [scriptblock]$FileWriter
     )
     if (-not $Routes) { $Routes = New-HappyRoutes }
     if (-not $PolicyText) {
@@ -190,6 +191,7 @@ function Invoke-TestRun {
             RunId = $RunId; RepositoryRoots = @($script:FakeRepo)
         }
         if ($Pr) { $p['PullRequestNumber'] = $Pr }
+        if ($FileWriter) { $p['FileWriter'] = $FileWriter }
         $res = Invoke-ChkMain @p
     }
     finally {
@@ -282,7 +284,17 @@ Test-Case 'Aggregation: uncovered mandatory rule, pending review, scope issue bl
     $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'PASS')) -MandatoryRules @('VAL-01') -ScopeIssues @('approval missing') -EmptySetProven $false
     Assert-Equal 'UNVERIFIED' $s.Status 'scope issue'
     $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'FAIL')) -MandatoryRules @('VAL-01') -ScopeIssues @('approval missing') -EmptySetProven $false
-    Assert-Equal 'CONFLICT' $s.Status 'verified conflict takes precedence over scope issue'
+    Assert-Equal 'UNVERIFIED' $s.Status 'invalid provenance outranks a verified conflict (Architect review R1)'
+}
+Test-Case 'Aggregation: invalid policy provenance is always UNVERIFIED, never CONFLICT/STALE/PASS' 'AC-08,AC-09' 'Logic' {
+    $mr = @('VAL-01', 'VAL-02')
+    $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'FAIL'), (New-AggFinding 'VAL-02' 'PASS')) -MandatoryRules $mr -ScopeIssues @('founder approval unverifiable') -EmptySetProven $false
+    Assert-Equal 'UNVERIFIED' $s.Status 'fail + invalid provenance'
+    $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'STALE'), (New-AggFinding 'VAL-02' 'PASS')) -MandatoryRules $mr -ScopeIssues @('allowlist version unverifiable') -EmptySetProven $false
+    Assert-Equal 'UNVERIFIED' $s.Status 'stale + invalid provenance'
+    $s = Get-ChkPolicyStatus -Findings @((New-AggFinding 'VAL-01' 'PASS'), (New-AggFinding 'VAL-02' 'PASS')) -MandatoryRules $mr -ScopeIssues @('policy version not bound') -EmptySetProven $false
+    Assert-Equal 'UNVERIFIED' $s.Status 'pass + invalid provenance'
+    Assert-True (@($s.Reasons | Where-Object { $_ -match 'provenance|scope' }).Count -gt 0) 'reason names the provenance problem'
 }
 Test-Case 'Aggregation: empty mandatory set is not automatic PASS; non-mandatory findings do not conflict' 'AC-09' 'Logic' {
     $s = Get-ChkPolicyStatus -Findings @() -MandatoryRules @() -ScopeIssues @() -EmptySetProven $false
@@ -635,6 +647,64 @@ Test-Case 'Founder approval: missing, unresolvable, approver mismatch => run UNV
     $p = New-TestPolicyObject; $p['founder_approval']['decision_id'] = 'Different decision'
     Assert-Equal 3 (Invoke-TestRun -PolicyObj $p).Result.ExitCode 'identifier not in referenced comment'
 }
+function New-Val02OnlyPolicy {
+    $p = New-TestPolicyObject
+    $p['val_rules'] = @('VAL-02'); $p['mandatory_rules'] = @('VAL-02')
+    $app = [ordered]@{}; $app['VAL-02'] = $p['applicability']['VAL-02']; $p['applicability'] = $app
+    $p.Remove('mandatory_checks')
+    return $p
+}
+function Get-TestScopeIssues { param($Run) return @((Get-TestReport $Run).policy.scope_issues) -join ' | ' }
+Test-Case 'Provenance: approval must be bound to the policy version' 'AC-08' 'Rules' {
+    $ok = Invoke-TestRun -PolicyObj (New-Val02OnlyPolicy)
+    Assert-Equal 0 $ok.Result.ExitCode ('control: VAL-02-only policy passes; ' + ($ok.Result.ConsoleLines -join ' | '))
+    $p = New-Val02OnlyPolicy; $p['policy_version'] = '9.9'
+    $run = Invoke-TestRun -PolicyObj $p
+    Assert-Equal 3 $run.Result.ExitCode 'approval comment does not name policy_version 9.9'
+    Assert-True ((Get-TestScopeIssues $run) -match 'policy_version') 'scope issue names policy_version'
+}
+Test-Case 'Provenance: edited approval comment is not a valid approval' 'AC-08' 'Rules' {
+    $r = New-HappyRoutes
+    $r['/repos/o/r/issues/comments/555'] = @{ Status = 200; Body = @{ id = 555; user = @{ login = 'vienkendo' }; body = 'Founder decision: APPROVED. Implementation Clarification Rev 1.1'; created_at = '2026-12-20T10:36:10Z'; updated_at = '2026-12-20T10:59:00Z' } }
+    $run = Invoke-TestRun -Routes $r -PolicyObj (New-Val02OnlyPolicy)
+    Assert-Equal 3 $run.Result.ExitCode 'edited after approval'
+    Assert-True ((Get-TestScopeIssues $run) -match 'edited') 'scope issue says edited'
+}
+Test-Case 'Provenance: allowlist Issue body version is always verified, even if no rule needs the allowlist' 'AC-08,AC-17' 'Rules' {
+    $p = New-Val02OnlyPolicy; $p['allowlist_source']['body_sha256'] = ('0' * 64)
+    $run = Invoke-TestRun -PolicyObj $p
+    Assert-Equal 3 $run.Result.ExitCode 'Issue body hash mismatch => UNVERIFIED'
+    Assert-True ((Get-TestScopeIssues $run) -match 'allowlist') 'scope issue names the allowlist source'
+    $p = New-Val02OnlyPolicy; $p.Remove('allowlist_source')
+    $run = Invoke-TestRun -PolicyObj $p
+    Assert-Equal 3 $run.Result.ExitCode 'missing allowlist_source => UNVERIFIED'
+    Assert-True ((Get-TestScopeIssues $run) -match 'allowlist') 'scope issue names the allowlist source (missing)'
+    $r = New-HappyRoutes; $r.Remove('/repos/o/r/issues/105')
+    Assert-Equal 3 (Invoke-TestRun -Routes $r -PolicyObj (New-Val02OnlyPolicy)).Result.ExitCode 'Issue body unavailable'
+}
+Test-Case 'Provenance: invalid provenance outranks a verified mandatory CONFLICT (exit 3, not 1)' 'AC-08,AC-09' 'Rules' {
+    $r = New-HappyRoutes
+    $r['/repos/o/r/actions/runs?head_sha=' + $script:H + '&per_page=100'] = @{ Status = 200; Body = @{ workflow_runs = @(@{ name = 'Windows WPF validation'; head_sha = $script:H; status = 'completed'; conclusion = 'failure'; html_url = 'https://x/1'; created_at = '2026-12-20T10:50:00Z' }) } }
+    Assert-Equal 1 (Invoke-TestRun -Routes $r).Result.ExitCode 'control: CI failure with valid provenance is CONFLICT'
+    $p = New-TestPolicyObject; $p['founder_approval']['approver'] = 'someone-else'
+    $run = Invoke-TestRun -Routes $r -PolicyObj $p
+    Assert-Equal 3 $run.Result.ExitCode 'same failure with invalid approval is UNVERIFIED'
+    Assert-Equal 'UNVERIFIED' (Get-TestReport $run).policy.policy_status 'report status'
+}
+Test-Case 'Provenance: report records policy content hash, approval and allowlist source versions' 'AC-06,AC-10' 'Report' {
+    $text = ConvertTo-TestPolicyText (New-TestPolicyObject)
+    $run = Invoke-TestRun -PolicyText $text
+    $rep = Get-TestReport $run
+    $pv = $rep.policy.provenance
+    Assert-Equal (Get-ChkSha256Hex ([System.Text.Encoding]::UTF8.GetBytes($text))) $pv.policy_content_sha256 'policy content sha256'
+    Assert-Equal '1.1' $pv.policy_version 'policy version'
+    Assert-True ($pv.approval.verified -eq $true) 'approval verified'
+    Assert-Equal '555' ([string]$pv.approval.comment_id) 'approval comment id'
+    Assert-Equal 'vienkendo' $pv.approval.author 'approval author'
+    Assert-Equal 'VERIFIED' $pv.allowlist_source.status 'allowlist source verified'
+    Assert-Equal (Get-ChkBodyHash (New-TestIssueBody)) $pv.allowlist_source.observed_body_sha256 'observed Issue body hash'
+    Assert-Equal $pv.allowlist_source.expected_body_sha256 $pv.allowlist_source.observed_body_sha256 'expected equals observed'
+}
 Test-Case 'Applicability: unproven => UNVERIFIED; proven N/A => NOT_APPLICABLE' 'AC-09' 'Rules' {
     $p = New-TestPolicyObject; $p['applicability'].Remove('VAL-05')
     Assert-RuleResult (Get-TestReport (Invoke-TestRun -PolicyObj $p)) 'VAL-05' 'UNVERIFIED'
@@ -706,6 +776,56 @@ Test-Case 'Manifest hashes match written files' 'AC-10,AC-16' 'Report' {
     $man = Get-Content -LiteralPath (Join-Path $dir 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     foreach ($e in $man.files) { Assert-Equal $e.sha256 (Get-FileHash -LiteralPath (Join-Path $dir $e.name) -Algorithm SHA256).Hash.ToLowerInvariant() "hash $($e.name)" }
     Assert-Equal 2 @($man.files).Count 'report.json + report.md'
+}
+function New-RecordingWriter {
+    param([string]$FailName, [switch]$Partial, $Order)
+    return {
+        param($Path, $Bytes)
+        $n = [System.IO.Path]::GetFileName($Path)
+        [void]$Order.Add($n)
+        if ($FailName -and $n -ceq $FailName) {
+            if ($Partial) { Write-ChkNewFile -Path $Path -Bytes ([byte[]]($Bytes[0..19])) }
+            throw 'injected write failure'
+        }
+        Write-ChkNewFile -Path $Path -Bytes $Bytes
+    }.GetNewClosure()
+}
+function Assert-NoCompleteReport {
+    param([string]$Dir)
+    foreach ($f in @(Get-ChildItem -LiteralPath $Dir -File -Filter '*.json')) {
+        $j = $null
+        try { $j = Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $j = $null }
+        if ($null -ne $j) { Assert-True ($j.report_status -cne 'COMPLETE') ("exit 5 must not leave a COMPLETE report: " + $f.Name) }
+    }
+}
+Test-Case 'Report integrity: report.json is written last (completion marker)' 'AC-10,AC-16' 'Report' {
+    $order = New-Object System.Collections.ArrayList
+    $run = Invoke-TestRun -FileWriter (New-RecordingWriter -Order $order)
+    Assert-Equal 0 $run.Result.ExitCode 'success'
+    Assert-Equal 'report.md,manifest.json,report.json' ($order -join ',') 'write order'
+    $dir = $run.Result.RunDirectory
+    $man = Get-Content -LiteralPath (Join-Path $dir 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($e in $man.files) { Assert-Equal $e.sha256 (Get-FileHash -LiteralPath (Join-Path $dir $e.name) -Algorithm SHA256).Hash.ToLowerInvariant() "manifest hash $($e.name)" }
+}
+Test-Case 'Report integrity: exit 5 leaves no COMPLETE or PASS report (md / manifest / json write failures)' 'AC-16' 'Report' {
+    foreach ($case in @(@('report.md', $false), @('manifest.json', $false), @('report.json', $false), @('report.json', $true))) {
+        $order = New-Object System.Collections.ArrayList
+        $w = if ($case[1]) { New-RecordingWriter -FailName $case[0] -Partial -Order $order } else { New-RecordingWriter -FailName $case[0] -Order $order }
+        $run = Invoke-TestRun -FileWriter $w -RunId ('integrity' + $case[0].Length + [int]$case[1])
+        Assert-Equal 5 $run.Result.ExitCode ('exit 5 when ' + $case[0] + ' cannot be written, partial=' + $case[1])
+        $dir = $run.Result.RunDirectory
+        Assert-True ($dir -and (Test-Path -LiteralPath $dir)) 'run directory kept, never deleted'
+        Assert-NoCompleteReport $dir
+        Assert-True (-not (Test-Path -LiteralPath (Join-Path $dir 'report.json')) -or $case[1]) 'no intact report.json'
+        $inc = Join-Path $dir 'INCOMPLETE.json'
+        Assert-True (Test-Path -LiteralPath $inc) 'INCOMPLETE.json diagnostic exists'
+        $j = Get-Content -LiteralPath $inc -Raw -Encoding UTF8 | ConvertFrom-Json
+        Assert-Equal 'INCOMPLETE' $j.report_status 'diagnostic status'
+        Assert-Equal 'UNVERIFIED' $j.policy_status 'diagnostic policy status'
+        Assert-Equal 5 $j.exit_code 'diagnostic exit code'
+        Assert-True (($run.Result.ConsoleLines -join ' ') -notmatch 'policy_status: PASS') 'console never claims PASS'
+        Assert-True (($run.Result.ConsoleLines -join ' ') -notmatch [regex]::Escape($script:Canary)) 'no token in console'
+    }
 }
 Test-Case 'Run collision: exit 5, no report, existing bytes and timestamps unchanged' 'AC-16' 'Report' {
     $root = Join-Path (New-TestDir) 'runs'

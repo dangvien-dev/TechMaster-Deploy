@@ -177,6 +177,14 @@ function Get-ChkPolicyStatus {
     $reasons = New-Object System.Collections.ArrayList
     $all = @($Findings)
     $mand = @($all | Where-Object { $_.mandatory -eq $true })
+    # Invalid or unverifiable policy provenance outranks every finding: findings evaluated under an untrusted
+    # policy cannot declare CONFLICT, STALE or PASS (Architect review R1). The run is UNVERIFIED.
+    $provenance = @($ScopeIssues | Where-Object { -not (Test-ChkBlank $_) })
+    if ($provenance.Count -gt 0) {
+        [void]$reasons.Add('Policy provenance/scope is not verified; findings are not authoritative.')
+        foreach ($s in $provenance) { [void]$reasons.Add('Policy scope issue: ' + $s) }
+        return @{ Status = 'UNVERIFIED'; Reasons = $reasons.ToArray() }
+    }
     $fails = @($mand | Where-Object { $_.check_result -ceq 'FAIL' })
     if ($fails.Count -gt 0) {
         foreach ($f in $fails) { [void]$reasons.Add('Verified mandatory FAIL: ' + $f.rule_id) }
@@ -655,28 +663,42 @@ function Get-ChkPullFiles {
 }
 
 function Get-ChkAllowlist {
-    # VAL-03 allowlist source: the Founder-approved Issue/work item (never hardcoded).
+    # VAL-03 allowlist source: the Founder-approved Issue/work item (never hardcoded). The Issue body version is
+    # pinned by policy.allowlist_source.body_sha256; Status is VERIFIED | MISSING | UNAVAILABLE | MISMATCH.
     param($Run)
     return (Get-ChkCached $Run 'allowlist' {
-            $res = @{ Ok = $false; Paths = @(); Reason = ''; BodyHash = $null }
+            $res = @{ Ok = $false; Paths = @(); Reason = ''; BodyHash = $null; Status = 'MISSING'; ExpectedHash = $null; IssueNumber = $null }
             $src = Get-ChkProp $Run.Policy 'allowlist_source'
-            if ($null -eq $src -or (Test-ChkBlank (Get-ChkProp $src 'body_sha256')) -or [string](Get-ChkProp $src 'type') -cne 'issue') {
-                $res.Reason = 'policy.allowlist_source (type=issue, issue_number, body_sha256) is missing; allowlist provenance/version cannot be verified.'
+            $expected = ([string](Get-ChkProp $src 'body_sha256')).ToLowerInvariant()
+            $res.ExpectedHash = $(if (Test-ChkBlank $expected) { $null } else { $expected })
+            $res.IssueNumber = Get-ChkProp $src 'issue_number'
+            if ($null -eq $src -or [string](Get-ChkProp $src 'type') -cne 'issue' -or $expected -cnotmatch '^[0-9a-f]{64}$' -or [string](Get-ChkProp $src 'issue_number') -cne [string]$Run.IssueNumber) {
+                $res.Reason = 'policy.allowlist_source (type=issue, issue_number equal to the work item, 64-hex body_sha256) is missing or invalid; allowlist provenance/version cannot be verified.'
                 return $res
             }
             $api = Get-ChkIssue -Run $Run -Number $Run.IssueNumber
-            if (-not $api.Ok) { $res.Reason = 'Allowlist source unavailable: ' + (Get-ChkApiReason $api); return $res }
+            if (-not $api.Ok) { $res.Status = 'UNAVAILABLE'; $res.Reason = 'Allowlist source unavailable: ' + (Get-ChkApiReason $api); return $res }
             $body = [string](Get-ChkProp $api.Json 'body')
             $res.BodyHash = Get-ChkBodyHash $body
-            if ($res.BodyHash -cne ([string](Get-ChkProp $src 'body_sha256')).ToLowerInvariant()) {
+            if ($res.BodyHash -cne $expected) {
+                $res.Status = 'MISMATCH'
                 $res.Reason = 'Issue body changed since the approved version (body SHA-256 mismatch); allowlist version cannot be verified.'
                 return $res
             }
+            $res.Status = 'VERIFIED'
             $parsed = Get-ChkAllowlistFromIssueBody $body
             if (-not $parsed.Ok) { $res.Reason = $parsed.Reason; return $res }
             $res.Ok = $true; $res.Paths = $parsed.Paths
             $res
         })
+}
+
+function Test-ChkAllowlistProvenance {
+    # Always verifies the pinned Issue body version, even when no VAL rule needs the allowlist.
+    param($Run)
+    $a = Get-ChkAllowlist $Run
+    $Run.Provenance['allowlist_source'] = [ordered]@{ issue_number = $a.IssueNumber; expected_body_sha256 = $a.ExpectedHash; observed_body_sha256 = $a.BodyHash; status = $a.Status }
+    if ($a.Status -cne 'VERIFIED') { [void]$Run.ScopeIssues.Add('allowlist source (' + $a.Status + '): ' + $a.Reason) }
 }
 
 function Get-ChkCompare {
@@ -778,11 +800,28 @@ function Test-ChkFounderApproval {
     $body = [string](Get-ChkProp $api.Json 'body')
     if ($login -ine [string](Get-ChkProp $fa 'approver')) { [void]$Run.ScopeIssues.Add('founder_approval.approver does not match the author of the referenced comment.'); return }
     if ($body.IndexOf([string](Get-ChkProp $fa 'decision_id'), [System.StringComparison]::OrdinalIgnoreCase) -lt 0) { [void]$Run.ScopeIssues.Add('founder_approval.decision_id does not appear in the referenced comment.'); return }
+    $ver = [string](Get-ChkProp $Run.Policy 'policy_version')
+    if ((Test-ChkBlank $ver) -or $body.IndexOf($ver, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        [void]$Run.ScopeIssues.Add('founder approval comment does not name policy_version ' + $ver + '; the approval is not bound to this policy version.')
+        return
+    }
+    $created = Format-ChkDate (Get-ChkProp $api.Json 'created_at')
+    $updated = Format-ChkDate (Get-ChkProp $api.Json 'updated_at')
+    $Run.Provenance['approval']['comment_id'] = Get-ChkProp $api.Json 'id'
+    $Run.Provenance['approval']['author'] = $login
+    $Run.Provenance['approval']['created_at'] = $created
+    $Run.Provenance['approval']['updated_at'] = $updated
+    $Run.Provenance['approval']['body_sha256'] = Get-ChkBodyHash $body
+    if (-not (Test-ChkBlank $updated) -and ((Test-ChkBlank $created) -or $updated -cne $created)) {
+        [void]$Run.ScopeIssues.Add('founder approval comment was edited after it was created; the approved text cannot be tied to this policy version.')
+        return
+    }
     $at = Get-ChkProp $fa 'approved_at'
     $dt = [datetime]::MinValue
     if ($at -is [datetime]) { $dt = $at }
     elseif (-not [datetime]::TryParse([string]$at, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind, [ref]$dt)) { return }
-    if ($dt.ToUniversalTime() -gt ([datetime](& $Run.Ctx.Clock)).ToUniversalTime().AddMinutes(5)) { [void]$Run.ScopeIssues.Add('founder_approval.approved_at is in the future.') }
+    if ($dt.ToUniversalTime() -gt ([datetime](& $Run.Ctx.Clock)).ToUniversalTime().AddMinutes(5)) { [void]$Run.ScopeIssues.Add('founder_approval.approved_at is in the future.'); return }
+    $Run.Provenance['approval']['verified'] = $true
 }
 
 # ------------------------------------------------------------------ VAL-01 .. VAL-06
@@ -1171,6 +1210,7 @@ function New-ChkResultModel {
             scope_issues           = $scopeIssues
             status_reasons         = $reasons
             pending_review_count   = $pending
+            provenance             = $Run.Provenance
             authority_notice       = (Get-ChkAuthorityNotice)
         }
         findings             = $findings
@@ -1234,18 +1274,38 @@ function ConvertTo-ChkMarkdown {
 }
 
 function Write-ChkReport {
-    # Writes report.json, report.md, then manifest.json (the integrity seal) - all create-new.
-    param([string]$RunDirectory, $Model)
+    # Completion protocol: report.md, then manifest.json (hashes computed from the in-memory bytes), then
+    # report.json LAST. report.json is the completion marker: if any earlier write fails, no report.json (and so
+    # no COMPLETE/PASS report) exists. All writes are create-new; nothing is overwritten, renamed or deleted.
+    param([string]$RunDirectory, $Model, [scriptblock]$Writer)
+    if (-not $Writer) { $Writer = { param($Path, $Bytes) Write-ChkNewFile -Path $Path -Bytes $Bytes } }
     $enc = New-Object System.Text.UTF8Encoding($false)
     $jsonBytes = $enc.GetBytes((ConvertTo-ChkJson $Model))
     $mdBytes = $enc.GetBytes((ConvertTo-ChkMarkdown $Model))
-    Write-ChkNewFile -Path (Join-Path $RunDirectory 'report.json') -Bytes $jsonBytes
-    Write-ChkNewFile -Path (Join-Path $RunDirectory 'report.md') -Bytes $mdBytes
     $files = New-Object System.Collections.ArrayList
     [void]$files.Add([ordered]@{ name = 'report.json'; bytes = $jsonBytes.Length; sha256 = (Get-ChkSha256Hex $jsonBytes) })
     [void]$files.Add([ordered]@{ name = 'report.md'; bytes = $mdBytes.Length; sha256 = (Get-ChkSha256Hex $mdBytes) })
-    $manifest = [ordered]@{ schema_version = $script:ChkSchemaVersion; run_id = $Model['run_id']; report_status = $Model['report_status']; files = $files }
-    Write-ChkNewFile -Path (Join-Path $RunDirectory 'manifest.json') -Bytes ($enc.GetBytes((ConvertTo-Json -InputObject $manifest -Depth 6)))
+    $manifest = [ordered]@{ schema_version = $script:ChkSchemaVersion; run_id = $Model['run_id']; completion_marker = 'report.json (written last)'; files = $files }
+    $manifestBytes = $enc.GetBytes((ConvertTo-Json -InputObject $manifest -Depth 6))
+    & $Writer (Join-Path $RunDirectory 'report.md') $mdBytes
+    & $Writer (Join-Path $RunDirectory 'manifest.json') $manifestBytes
+    & $Writer (Join-Path $RunDirectory 'report.json') $jsonBytes
+}
+
+function Write-ChkIncomplete {
+    # Best-effort diagnostic after exit 5: never PASS, never COMPLETE. Uses create-new only.
+    param([string]$RunDirectory, [string]$RunId, [string]$Reason, [string[]]$Secrets)
+    try {
+        $d = [ordered]@{
+            schema_version = $script:ChkSchemaVersion; run_id = $RunId; report_status = 'INCOMPLETE'; policy_status = 'UNVERIFIED'; exit_code = 5
+            reason = (Protect-ChkText -Text $Reason -Secrets $Secrets)
+            note = 'This run did not complete. Do not rely on any other file in this directory as a verification result.'
+            authority_notice = (Get-ChkAuthorityNotice)
+        }
+        Write-ChkNewFile -Path (Join-Path $RunDirectory 'INCOMPLETE.json') -Bytes ((New-Object System.Text.UTF8Encoding($false)).GetBytes((ConvertTo-Json -InputObject $d -Depth 4)))
+        return $true
+    }
+    catch { return $false }
 }
 
 function Get-ChkUsage {
@@ -1272,7 +1332,7 @@ function Invoke-ChkMain {
         [string]$Repository, [string]$IssueNumber, [string]$ApprovedBaselineSha, [string]$PolicyScope,
         [string]$PullRequestNumber, [string]$OutputRoot, [switch]$Help,
         [scriptblock]$Transport, [scriptblock]$Delay, [scriptblock]$Clock, [string]$RunId,
-        [string[]]$RepositoryRoots, [string]$ScriptRoot
+        [string[]]$RepositoryRoots, [string]$ScriptRoot, [scriptblock]$FileWriter
     )
     $lines = New-Object System.Collections.ArrayList
     $out = @{ ExitCode = 5; ConsoleLines = $lines; RunDirectory = $null; Model = $null }
@@ -1324,16 +1384,23 @@ function Invoke-ChkMain {
         Repository = $Repository; IssueNumber = $issueInt; PrNumber = $prInt; Baseline = $baseSha; Ctx = $ctx
         Cache = @{}; Findings = (New-Object System.Collections.ArrayList); ScopeIssues = (New-Object System.Collections.ArrayList)
         Policy = $null; PolicySha = $null; ValRules = @(); MandatoryRules = @()
+        Provenance = [ordered]@{
+            policy_content_sha256 = $null; policy_version = $null
+            approval = [ordered]@{ comment_id = $null; author = $null; created_at = $null; updated_at = $null; body_sha256 = $null; verified = $false }
+            allowlist_source = [ordered]@{ issue_number = $null; expected_body_sha256 = $null; observed_body_sha256 = $null; status = 'NOT_CHECKED' }
+        }
     }
 
     $parsed = ConvertFrom-ChkPolicy -Json $PolicyScope -Repository $Repository -IssueNumber $issueInt -BaselineSha $baseSha
     $run.Policy = $parsed.Policy; $run.PolicySha = $parsed.Sha256
+    $run.Provenance['policy_content_sha256'] = $parsed.Sha256
+    $run.Provenance['policy_version'] = [string](Get-ChkProp $parsed.Policy 'policy_version')
     if (-not $parsed.Valid) {
         foreach ($e in $parsed.Errors) { [void]$lines.Add('ERROR: ' + (Protect-ChkText -Text ([string]$e) -Secrets $secrets)) }
         foreach ($e in $parsed.Errors) { [void]$run.ScopeIssues.Add([string]$e) }
         $model = New-ChkResultModel -Run $run -ReportStatus 'INCOMPLETE' -PolicyStatus 'UNVERIFIED' -StatusReasons @('Invalid policy input; the policy was not evaluated and no policy assessment was made.') -RunId $RunId
         $out.Model = $model
-        try { Write-ChkReport -RunDirectory $runDir -Model $model; [void]$lines.Add('Diagnostic (INCOMPLETE) report: ' + $runDir) }
+        try { Write-ChkReport -RunDirectory $runDir -Model $model -Writer $FileWriter; [void]$lines.Add('Diagnostic (INCOMPLETE) report: ' + $runDir) }
         catch { [void]$lines.Add('Diagnostic report could not be written safely: ' + (Protect-ChkText -Text $_.Exception.Message -Secrets $secrets)) }
         $out.ExitCode = 4
         return $out
@@ -1345,6 +1412,7 @@ function Invoke-ChkMain {
     try {
         [void](Get-ChkRepoProbe $run)
         Test-ChkFounderApproval $run
+        Test-ChkAllowlistProvenance $run
         foreach ($rule in $script:ChkRuleIds) {
             if ($run.ValRules -ccontains $rule) { Invoke-ChkRule -Run $run -RuleId $rule }
         }
@@ -1355,12 +1423,14 @@ function Invoke-ChkMain {
         $status = Get-ChkPolicyStatus -Findings $run.Findings.ToArray() -MandatoryRules $run.MandatoryRules -ScopeIssues $run.ScopeIssues.ToArray() -EmptySetProven $emptyProven
         $model = New-ChkResultModel -Run $run -ReportStatus 'COMPLETE' -PolicyStatus $status.Status -StatusReasons $status.Reasons -RunId $RunId
         $out.Model = $model
-        Write-ChkReport -RunDirectory $runDir -Model $model
+        Write-ChkReport -RunDirectory $runDir -Model $model -Writer $FileWriter
     }
     catch {
         $msg = Protect-ChkText -Text $_.Exception.Message -Secrets $secrets
         [void]$lines.Add('ERROR: operational failure: ' + $msg)
-        [void]$lines.Add('Run directory is incomplete (no manifest.json means the report must not be relied on): ' + $runDir)
+        $diag = Write-ChkIncomplete -RunDirectory $runDir -RunId $RunId -Reason $msg -Secrets $secrets
+        $out.Model = $null
+        [void]$lines.Add('Run directory is INCOMPLETE; no verification result is available and nothing in it may be relied on (diagnostic written: ' + $diag + '): ' + $runDir)
         $out.ExitCode = 5
         return $out
     }
