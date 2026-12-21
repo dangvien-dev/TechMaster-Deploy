@@ -1313,7 +1313,18 @@ Test-Case 'L107: legacy approval without protocol block is UNVERIFIED' 'L-AC09' 
     Assert-Lifecycle $x 'UNVERIFIED' 'legacy'
     Assert-True ((Get-TestScopeIssues $x.Run) -match 'techmaster-approval-protocol') 'reason names the protocol'
     $y = Invoke-TestLifecycle -Approval (Get-TestApprovalComment -Extra '') -Comments @(New-TestComment 600 (New-TestRevoke))
-    Assert-Lifecycle $y 'REVOKED' 'legacy approval referenced by comment id'
+    Assert-Lifecycle $y 'UNVERIFIED' 'legacy + REVOKE stays UNVERIFIED'
+    Assert-Equal '600' (@($y.Approval.revoked_by) -join ',') 'legacy + REVOKE: event still reported'
+    Assert-True ((Get-TestScopeIssues $y.Run) -match 'legacy approval') 'legacy + REVOKE: reason names the legacy condition'
+}
+Test-Case 'L107: legacy approval with SUPERSEDE stays UNVERIFIED' 'L-AC09' 'Rules' {
+    $legacy = Get-TestApprovalComment -Extra ''
+    $rep2 = New-TestComment 602 (New-TestBlock -EventName 'APPROVE' -Decision 'Rev 2') -Created '2026-12-20T10:39:00Z'
+    $x = Invoke-TestLifecycle -Approval $legacy -Comments @($rep2, (New-TestComment 600 (New-TestSupersede)))
+    Assert-Lifecycle $x 'UNVERIFIED' 'legacy + SUPERSEDE with a valid replacement'
+    Assert-Equal '600' (@($x.Approval.superseded_by) -join ',') 'legacy + SUPERSEDE: event still reported'
+    Assert-True ((Get-TestScopeIssues $x.Run) -match 'legacy approval') 'legacy + SUPERSEDE: reason names the legacy condition'
+    Assert-Lifecycle (Invoke-TestLifecycle -Approval $legacy -Comments @(New-TestComment 600 (New-TestSupersede))) 'UNVERIFIED' 'legacy + SUPERSEDE without replacement'
 }
 Test-Case 'L107: approval block must be the single APPROVE block naming the decision id' 'L-AC05' 'Rules' {
     $fence = '`' * 3
@@ -1488,6 +1499,55 @@ Test-Case 'L107: real protocol discussion comments produce no lifecycle event' '
     }
 }
 
+function ConvertTo-TestJsonString {
+    # Hand-built so the payload does not depend on ConvertTo-Json of the host.
+    param([string]$Value)
+    return '"' + $Value.Replace('\', '\\').Replace('"', '\"').Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t') + '"'
+}
+function ConvertTo-TestRawPage {
+    param([object[]]$Comments)
+    $items = foreach ($c in $Comments) {
+        '{"id":' + $c.id + ',"user":{"login":' + (ConvertTo-TestJsonString $c.user.login) + ',"id":' + $c.user.id + ',"type":"' + $c.user.type + '"},"body":' +
+        (ConvertTo-TestJsonString $c.body) + ',"created_at":"' + $c.created_at + '","updated_at":"' + $c.updated_at + '"}'
+    }
+    return '[' + (@($items) -join ',') + ']'
+}
+Test-Case 'L107: PS 5.1 parses a raw 100-comment page larger than 2 MiB without loss' 'L-AC06' 'Rules' {
+    $v = $PSVersionTable.PSVersion
+    if (-not ($v.Major -eq 5 -and $v.Minor -eq 1)) { Skip-Deferred ('host is PowerShell ' + $v.ToString() + '; only a Windows PowerShell 5.1 run is evidence') }
+    # 99 noise comments near the GitHub body limit (65536), with characters that need JSON escaping.
+    $line = 'filler "quoted" C:\temp\x `code` ' + [char]0x0111 + [char]0x1EBF + ' ' + [char]::ConvertFromUtf32(0x1F600) + "`t<b> & {x}`r`n"
+    $filler = $line * [int][Math]::Floor(64000 / $line.Length)
+    $approval = Get-TestApprovalComment
+    $noise = @(1..99 | ForEach-Object { New-TestComment (1000 + $_) ($filler + 'END-' + (1000 + $_)) })
+    foreach ($case in @(@{ Tail = ''; Status = 'NO_VISIBLE_REVOCATION' }, @{ Tail = "`n`n" + (New-TestRevoke); Status = 'REVOKED' })) {
+        $last = New-TestComment 1099 ($filler + 'END-1099' + $case.Tail)
+        $comments = @($approval) + @($noise[0..97]) + @($last)
+        $raw = ConvertTo-TestRawPage $comments
+        $bytes = [System.Text.Encoding]::UTF8.GetByteCount($raw)
+        Write-Host ('  large page: comments=' + $comments.Count + ' chars=' + $raw.Length + ' utf8_bytes=' + $bytes + ' PS=' + $v.ToString())
+        Assert-Equal 100 $comments.Count 'full page'
+        Assert-True ($raw.Length -gt 2MB) 'more than 2 MiB of characters'
+
+        $calls = New-Object System.Collections.ArrayList; $delays = New-Object System.Collections.ArrayList
+        $ctx = New-HttpCtx -Responses @(@{ Status = 200; Body = $raw }) -Calls $calls -Delays $delays
+        $api = Invoke-ChkApi -Path $script:ThreadPath -Context $ctx
+        Assert-True $api.Ok ('parsed: ' + $api.Kind)
+        $parsed = @(ConvertTo-ChkArray $api.Json)
+        Assert-Equal 100 $parsed.Count 'no comment lost'
+        for ($i = 0; $i -lt 100; $i++) {
+            Assert-Equal ([string]$comments[$i].id) ([string]$parsed[$i].id) ('id at ' + $i)
+            Assert-True ([string]::Equals([string]$comments[$i].body, [string]$parsed[$i].body, [System.StringComparison]::Ordinal)) ('body unchanged at ' + $i)
+        }
+
+        $x = Invoke-TestLifecycle -Approval $approval -Extra @{ $script:ThreadPath = @{ Status = 200; Body = $raw } }
+        Assert-Lifecycle $x $case.Status 'large page'
+        Assert-Equal '100' ([string]$x.Approval.scan.comments_read) 'comments read'
+        Assert-Equal $true $x.Approval.scan.complete 'scan complete'
+    }
+    $x = Invoke-TestLifecycle -Approval $approval -Extra @{ $script:ThreadPath = @{ Status = 200; Body = $raw.Substring(0, $raw.Length - 20) } }
+    Assert-Lifecycle $x 'UNVERIFIED' 'cut-off large page fails closed'
+}
 # ---------------------------------------------------------------- summary
 $pass = @($script:Results | Where-Object { $_.Status -eq 'PASS' }).Count
 $fail = @($script:Results | Where-Object { $_.Status -eq 'FAIL' }).Count

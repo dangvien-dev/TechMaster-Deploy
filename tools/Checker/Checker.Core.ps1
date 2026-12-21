@@ -1153,10 +1153,11 @@ function Resolve-ChkApprovalLifecycle {
     $out['ignored_events'] = $ignored.ToArray()
 
     if ($revokes.Count -gt 0 -and $supersedes.Count -gt 0) { [void]$doubts.Add('both REVOKE and SUPERSEDE target this approval') }
+    # Legacy stays UNVERIFIED whatever events target it; they are only reported.
+    if ($legacy) { [void]$doubts.Add('legacy approval without a techmaster-approval-protocol: v1 APPROVE block; it must be re-approved') }
     if ($doubts.Count -eq 0) {
         if ($revokes.Count -gt 0) { $out['status'] = 'REVOKED' }
         elseif ($supersedes.Count -gt 0) { $out['status'] = 'SUPERSEDED' }
-        elseif ($legacy) { [void]$doubts.Add('legacy approval without a techmaster-approval-protocol: v1 APPROVE block; it must be re-approved') }
         else { $out['status'] = 'NO_VISIBLE_REVOCATION'; return $true }
     }
     $why = $doubts -join '; '
