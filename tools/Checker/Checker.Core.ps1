@@ -18,6 +18,7 @@ $script:ChkMaxAttempts = 3
 $script:ChkMaxBackoffSeconds = 10
 $script:ChkMaxRetryAfterSeconds = 30
 $script:ChkMaxPages = 30
+$script:ChkMaxCommentsScanned = 500
 $script:ChkMaxNextReferences = 10
 
 # ------------------------------------------------------------------ small helpers
@@ -941,6 +942,230 @@ function Get-ChkCommitUrl {
     return ('https://github.com/' + $Run.Repository + '/commit/' + $Sha)
 }
 
+# ------------------------------------------------------------------ approval lifecycle (Issue #107)
+$script:ChkProtocolMarker = '(?im)^[ \t>*_+#-]*(?:techmaster-approval-protocol[ \t]*:|end-approval-protocol\b|event[ \t]*:[ \t*_`]*(?:APPROVE|REVOKE|SUPERSEDE)\b|(?:target_comment_id|target_decision_id|replacement_decision_id)[ \t]*:)'
+
+function Get-ChkProtocolScan {
+    # Parses one comment body. Returns @{ Block; Problems }. Text inside fenced/indented code, blockquotes,
+    # inline code and HTML comment/pre/code is never read as a marker. Anything uncertain is a problem (fail closed).
+    param([string]$Body)
+    $problems = New-Object System.Collections.ArrayList
+    $kept = New-Object System.Collections.ArrayList
+    $hidden = New-Object System.Collections.ArrayList
+    $fence = $null; $fenceIndent = 0; $htmlEnd = $null; $quoted = $false
+    foreach ($raw in (([string]$Body).TrimStart([char]0xFEFF) -split '\r\n|\n|\r')) {
+        $line = $raw
+        if ($null -ne $fence) {
+            if ($line -match ('^ {0,' + $fenceIndent + '}' + $fence + '+[ \t]*$')) { $fence = $null; $hidden.Clear() } else { [void]$hidden.Add($line) }
+            [void]$kept.Add(''); continue
+        }
+        if ($null -ne $htmlEnd) {
+            $at = $line.IndexOf($htmlEnd, [System.StringComparison]::OrdinalIgnoreCase)
+            if ($at -lt 0) { [void]$hidden.Add($line); [void]$kept.Add(''); continue }
+            $line = $line.Substring($at + $htmlEnd.Length); $htmlEnd = $null; $hidden.Clear()
+        }
+        if ($line -match '^[ \t]*$') { $quoted = $false; [void]$kept.Add(''); continue }
+        $m = [regex]::Match($line, '^( {0,3}(?:(?:[-+*]|\d{1,9}[.)])[ \t]+)?)(?:(`{3,})[^`]*$|(~{3,}))')
+        if ($m.Success) { $fence = $m.Groups[2].Value + $m.Groups[3].Value; $fenceIndent = $m.Groups[1].Length + 3; $quoted = $false; $hidden.Clear(); [void]$kept.Add(''); continue }
+        if ($line -match '^(?: {4}| {0,3}\t)') { [void]$kept.Add(''); continue }
+        if ($line -match '^ {0,3}>') { $quoted = $true; [void]$kept.Add(''); continue }
+        if ($quoted) {
+            # A line right after a quote is a lazy continuation of it; a marker there is uncertain.
+            if ($line -match $script:ChkProtocolMarker) { [void]$problems.Add('protocol marker directly after a quoted line') }
+            [void]$kept.Add(''); continue
+        }
+        $line = [regex]::Replace($line, '(?i)<!--.*?-->|<(pre|code)\b[^>]*>.*?</\1>', ' ')
+        $open = [regex]::Match($line, '(?i)<!--|<(pre|code)\b[^>]*>')
+        if ($open.Success) {
+            if ($open.Value -ceq '<!--') { $htmlEnd = '-->' } else { $htmlEnd = '</' + $open.Groups[1].Value + '>' }
+            $hidden.Clear(); [void]$hidden.Add($line.Substring($open.Index + $open.Length))
+            $line = $line.Substring(0, $open.Index)
+        }
+        [void]$kept.Add($line)
+    }
+    if (($null -ne $fence -or $null -ne $htmlEnd) -and (($hidden -join "`n") -match $script:ChkProtocolMarker)) {
+        [void]$problems.Add('protocol marker inside an unclosed code fence or HTML block')
+    }
+    $text = $kept -join "`n"
+    $span = '(?<!`)(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])*?)(?<!`)\1(?!`)'
+    foreach ($m in [regex]::Matches($text, $span)) {
+        if ($m.Value.Contains("`n") -and $m.Groups[2].Value -match $script:ChkProtocolMarker) { [void]$problems.Add('protocol marker inside a multi-line inline code span') }
+    }
+    $text = [regex]::Replace($text, $span, ' ')
+
+    $block = $null; $current = $null; $count = 0
+    foreach ($line in ($text -split "`n")) {
+        if ($null -ne $current) {
+            if ($line -cmatch '^ {0,3}end-approval-protocol[ \t]*$') { $block = $current; $current = $null; continue }
+            $m = [regex]::Match($line, '^ {0,3}(event|target_comment_id|target_decision_id|replacement_decision_id):[ \t]*(\S(?:.*\S)?)[ \t]*$')
+            if (-not $m.Success -or $current.ContainsKey($m.Groups[1].Value)) { [void]$problems.Add('malformed line or duplicated key in protocol block') }
+            else { $current[$m.Groups[1].Value] = $m.Groups[2].Value }
+            continue
+        }
+        if ($line -cmatch '^ {0,3}techmaster-approval-protocol:[ \t]*v1[ \t]*$') { $current = @{}; $count++; continue }
+        if ($line -match $script:ChkProtocolMarker) { [void]$problems.Add('protocol marker outside a valid protocol block') }
+    }
+    if ($null -ne $current) { [void]$problems.Add('protocol block is not terminated') }
+    if ($count -gt 1) { [void]$problems.Add('more than one protocol block') }
+
+    $result = $null
+    if ($null -ne $block) {
+        $e = [string]$block['event']
+        $tc = [string]$block['target_comment_id']; $td = [string]$block['target_decision_id']; $rd = [string]$block['replacement_decision_id']
+        $valid = $false
+        if ($e -ceq 'APPROVE') { $valid = ($td -and -not $tc -and -not $rd) }
+        elseif ($e -ceq 'REVOKE') { $valid = ($tc -cmatch '^[1-9][0-9]{0,18}$' -and -not $rd) }
+        elseif ($e -ceq 'SUPERSEDE') { $valid = ($tc -cmatch '^[1-9][0-9]{0,18}$' -and $rd) }
+        if (-not $valid) { [void]$problems.Add('protocol block has an invalid event or field set') }
+        elseif ($problems.Count -eq 0) { $result = @{ Event = $e; TargetCommentId = $tc; TargetDecisionId = $td; ReplacementDecisionId = $rd } }
+    }
+    return @{ Block = $result; Problems = @($problems | Select-Object -Unique) }
+}
+
+function Get-ChkThreadPass {
+    # One full read of the conversation thread. Follows rel="next" only as "there is one more page": the link must
+    # point at the same thread, and the request is rebuilt here so the URL is never taken from the response.
+    param($Run, [int]$Thread)
+    $res = @{ Ok = $false; Truncated = $false; Reason = ''; Pages = 0; Comments = (New-Object System.Collections.ArrayList); Stamps = @{} }
+    $base = '/issues/' + $Thread + '/comments'
+    $page = 1
+    while ($true) {
+        $suffix = $base + '?per_page=100'
+        if ($page -gt 1) { $suffix += '&page=' + $page }
+        $api = Invoke-ChkApi -Path (Get-ChkRepoPath $Run $suffix) -Context $Run.Ctx
+        if (-not $api.Ok) { $res.Reason = 'thread page ' + $page + ' unavailable: ' + (Get-ChkApiReason $api); return $res }
+        $res.Pages = $page
+        foreach ($c in @(ConvertTo-ChkArray $api.Json)) {
+            $id = [string](Get-ChkProp $c 'id')
+            if ($id -cnotmatch '^[1-9][0-9]{0,18}$') { $res.Reason = 'thread contains an item without a valid comment id'; return $res }
+            $stamp = (Format-ChkDate (Get-ChkProp $c 'updated_at')) + '|' + (Get-ChkBodyHash ([string](Get-ChkProp $c 'body')))
+            if ($res.Stamps.ContainsKey($id)) {
+                if ($res.Stamps[$id] -cne $stamp) { $res.Reason = 'inconsistent read: comment ' + $id + ' appears with different content'; return $res }
+                continue
+            }
+            $res.Stamps[$id] = $stamp
+            [void]$res.Comments.Add($c)
+        }
+        $next = [regex]::Match([string](Get-ChkHeader $api.Headers 'link'), '<([^>]*)>\s*;\s*rel="next"')
+        if ($res.Comments.Count -gt $script:ChkMaxCommentsScanned -or ($next.Success -and ($res.Comments.Count -ge $script:ChkMaxCommentsScanned -or $page -ge $script:ChkMaxPages))) {
+            $res.Truncated = $true; $res.Reason = 'thread exceeds the scan bound; completeness cannot be established'; return $res
+        }
+        if (-not $next.Success) { $res.Ok = $true; return $res }
+        $u = $null; $sameThread = $false
+        if ([System.Uri]::TryCreate($next.Groups[1].Value, [System.UriKind]::Absolute, [ref]$u) -and $u.Scheme -ceq 'https' -and $u.Host -ceq $script:ChkApiHost -and $u.Port -eq 443 -and -not $u.UserInfo) {
+            if ($u.AbsolutePath -ceq (Get-ChkRepoPath $Run $base)) { $sameThread = $true }
+            elseif ($u.AbsolutePath -cmatch ('^/repositories/([0-9]+)' + [regex]::Escape($base) + '$')) {
+                # GitHub writes Link URLs with the numeric repository id; accept only this repository's id.
+                $linkRepo = $Matches[1]
+                $probe = Get-ChkRepoProbe $Run
+                $sameThread = ($probe.Ok -and $linkRepo -ceq [string](Get-ChkProp $probe.Json 'id'))
+            }
+        }
+        $page++
+        if (-not $sameThread -or $u.Query -cnotmatch ('[?&]page=' + $page + '(&|$)')) { $res.Reason = 'pagination link does not point to the next page of the same thread'; return $res }
+    }
+}
+
+function Resolve-ChkApprovalLifecycle {
+    # Evaluates the current lifecycle state of an approval that already passed every v1 check.
+    # Only NO_VISIBLE_REVOCATION returns $true.
+    param($Run, $Comment, [int]$Thread, [string]$DecisionId)
+    $out = $Run.Provenance['approval']
+    $user = Get-ChkProp $Comment 'user'
+    $actorId = [string](Get-ChkProp $user 'id'); $actorType = [string](Get-ChkProp $user 'type')
+    $out['actor_id'] = Get-ChkProp $user 'id'; $out['actor_login'] = [string](Get-ChkProp $user 'login'); $out['actor_type'] = $actorType
+    $aid = [string](Get-ChkProp $Comment 'id')
+    $approvedAt = Format-ChkDate (Get-ChkProp $Comment 'created_at')
+    if ($actorId -cnotmatch '^[1-9][0-9]{0,18}$' -or $actorType -cne 'User') {
+        [void]$Run.ScopeIssues.Add('founder approval lifecycle UNVERIFIED: the approval author has no verifiable GitHub user account identity.')
+        return $false
+    }
+    $out['account_verified'] = $true
+    $doubts = New-Object System.Collections.ArrayList
+    $own = Get-ChkProtocolScan -Body ([string](Get-ChkProp $Comment 'body'))
+    $legacy = ($null -eq $own.Block -and $own.Problems.Count -eq 0)
+    foreach ($p in $own.Problems) { [void]$doubts.Add('approval comment: ' + $p) }
+    if ($null -ne $own.Block -and ($own.Block.Event -cne 'APPROVE' -or $own.Block.TargetDecisionId -cne $DecisionId)) {
+        [void]$doubts.Add('approval comment protocol block is not an APPROVE of this decision_id')
+    }
+
+    $scan = $out['scan']
+    $scan['thread_number'] = $Thread
+    $scan['started_at'] = Get-ChkTimestamp $Run.Ctx.Clock
+    $first = Get-ChkThreadPass -Run $Run -Thread $Thread
+    $scan['pages_read'] = $first.Pages; $scan['comments_read'] = $first.Comments.Count; $scan['truncated'] = $first.Truncated
+    if (-not $first.Ok) { [void]$doubts.Add($first.Reason) }
+    else {
+        # REST has no snapshot: read the thread a second time and require the same comments and content.
+        $second = Get-ChkThreadPass -Run $Run -Thread $Thread
+        $same = ($second.Ok -and $second.Stamps.Count -eq $first.Stamps.Count)
+        if ($same) { foreach ($k in @($first.Stamps.Keys)) { if ($second.Stamps[$k] -cne $first.Stamps[$k]) { $same = $false } } }
+        if (-not $same) { [void]$doubts.Add('inconsistent read: the thread changed or became unavailable during the scan') }
+        $scan['complete'] = $same
+        $singleStamp = (Format-ChkDate (Get-ChkProp $Comment 'updated_at')) + '|' + (Get-ChkBodyHash ([string](Get-ChkProp $Comment 'body')))
+        if ($first.Stamps[$aid] -cne $singleStamp) { [void]$doubts.Add('the approval comment is not in this thread as referenced') }
+    }
+    $scan['completed_at'] = Get-ChkTimestamp $Run.Ctx.Clock
+
+    $revokes = New-Object System.Collections.ArrayList
+    $supersedes = New-Object System.Collections.ArrayList
+    $allSupersedes = New-Object System.Collections.ArrayList
+    $approvals = New-Object System.Collections.ArrayList
+    $ignored = New-Object System.Collections.ArrayList
+    foreach ($c in $first.Comments) {
+        $id = [string](Get-ChkProp $c 'id')
+        if ($id -ceq $aid) { continue }
+        $parsed = Get-ChkProtocolScan -Body ([string](Get-ChkProp $c 'body'))
+        $ev = $parsed.Block
+        if ($null -eq $ev -and $parsed.Problems.Count -eq 0) { continue }
+        $note = { param([string]$Why) [void]$ignored.Add([ordered]@{ comment_id = Get-ChkProp $c 'id'; actor_id = Get-ChkProp (Get-ChkProp $c 'user') 'id'; reason = $Why }) }
+        if ([string](Get-ChkProp (Get-ChkProp $c 'user') 'id') -cne $actorId) { & $note 'other account: untrusted'; continue }
+        if ($parsed.Problems.Count -gt 0) { [void]$doubts.Add('comment ' + $id + ': ' + ($parsed.Problems -join '; ')); continue }
+        $created = Format-ChkDate (Get-ChkProp $c 'created_at')
+        $edited = ((Test-ChkBlank $created) -or (Format-ChkDate (Get-ChkProp $c 'updated_at')) -cne $created)
+        if ($ev.Event -ceq 'APPROVE') {
+            if ($edited -or [string]::CompareOrdinal($created, $approvedAt) -le 0) { & $note 'APPROVE is edited or not later than the approval' }
+            else { [void]$approvals.Add(@{ Id = Get-ChkProp $c 'id'; DecisionId = $ev.TargetDecisionId }) }
+            continue
+        }
+        if ($ev.Event -ceq 'SUPERSEDE') { [void]$allSupersedes.Add($ev) }
+        $idMatch = ($ev.TargetCommentId -ceq $aid)
+        $decisionMatch = ($ev.TargetDecisionId -ceq $DecisionId)
+        if (-not $idMatch -and -not $decisionMatch) { & $note 'targets another approval'; continue }
+        if (-not $idMatch -or ($ev.TargetDecisionId -and -not $decisionMatch)) { [void]$doubts.Add('comment ' + $id + ': target_comment_id and target_decision_id disagree'); continue }
+        if ($edited) { [void]$doubts.Add('comment ' + $id + ': ' + $ev.Event + ' comment was edited'); continue }
+        $order = [string]::CompareOrdinal($created, $approvedAt)
+        if ($order -lt 0) { & $note 'created before the approval'; continue }
+        if ($order -eq 0) { [void]$doubts.Add('comment ' + $id + ': same timestamp as the approval; order cannot be established'); continue }
+        if ($ev.Event -ceq 'REVOKE') { [void]$revokes.Add((Get-ChkProp $c 'id')) }
+        else { [void]$supersedes.Add(@{ Id = Get-ChkProp $c 'id'; Replacement = $ev.ReplacementDecisionId }) }
+    }
+
+    if ($supersedes.Count -gt 0) {
+        $names = @($supersedes | ForEach-Object { $_.Replacement } | Select-Object -Unique)
+        $found = @($approvals | Where-Object { $names -ccontains $_.DecisionId })
+        $cycle = @($allSupersedes | Where-Object { $_.ReplacementDecisionId -ceq $DecisionId -and $found.Count -eq 1 -and $_.TargetCommentId -ceq [string]$found[0].Id })
+        if ($names.Count -ne 1 -or $names[0] -ceq $DecisionId -or $found.Count -ne 1 -or $cycle.Count -gt 0) { [void]$doubts.Add('the replacement approval of SUPERSEDE is missing or ambiguous') }
+        else { $out['replacement_comment_id'] = $found[0].Id }
+    }
+    $out['revoked_by'] = $revokes.ToArray()
+    $out['superseded_by'] = @($supersedes | ForEach-Object { $_.Id })
+    $out['ignored_events'] = $ignored.ToArray()
+
+    if ($revokes.Count -gt 0 -and $supersedes.Count -gt 0) { [void]$doubts.Add('both REVOKE and SUPERSEDE target this approval') }
+    # Legacy stays UNVERIFIED whatever events target it; they are only reported.
+    if ($legacy) { [void]$doubts.Add('legacy approval without a techmaster-approval-protocol: v1 APPROVE block; it must be re-approved') }
+    if ($doubts.Count -eq 0) {
+        if ($revokes.Count -gt 0) { $out['status'] = 'REVOKED' }
+        elseif ($supersedes.Count -gt 0) { $out['status'] = 'SUPERSEDED' }
+        else { $out['status'] = 'NO_VISIBLE_REVOCATION'; return $true }
+    }
+    $why = $doubts -join '; '
+    if ($out['status'] -cne 'UNVERIFIED') { $why = 'the approval is no longer in effect' }
+    [void]$Run.ScopeIssues.Add('founder approval lifecycle ' + $out['status'] + ': ' + $why + '.')
+    return $false
+}
+
 function Test-ChkFounderApproval {
     # Verifies the approval reference through read-only GET: same-repository Issue/PR comment, approver and
     # decision identifier must match. Anything else is unverifiable => policy scope issue (run UNVERIFIED).
@@ -949,12 +1174,12 @@ function Test-ChkFounderApproval {
     if ($null -eq $fa) { return }
     foreach ($k in 'decision_id', 'approver', 'approved_at', 'reference') { if (Test-ChkBlank (Get-ChkProp $fa $k)) { return } }
     $ref = [string](Get-ChkProp $fa 'reference')
-    $m = [regex]::Match($ref, '^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(?:issues|pull)/\d+#issuecomment-(\d+)$')
+    $m = [regex]::Match($ref, '^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/(?:issues|pull)/([1-9]\d{0,8})#issuecomment-(\d+)$')
     if (-not $m.Success -or $m.Groups[1].Value -ine $Run.Repository) {
         [void]$Run.ScopeIssues.Add('founder_approval.reference is not a same-repository Issue/PR comment URL; approval cannot be verified.')
         return
     }
-    $api = Invoke-ChkApi -Path (Get-ChkRepoPath $Run ('/issues/comments/' + $m.Groups[2].Value)) -Context $Run.Ctx
+    $api = Invoke-ChkApi -Path (Get-ChkRepoPath $Run ('/issues/comments/' + $m.Groups[3].Value)) -Context $Run.Ctx
     if (-not $api.Ok) { [void]$Run.ScopeIssues.Add('founder_approval.reference could not be verified: ' + (Get-ChkApiReason $api)); return }
     $login = [string](Get-ChkProp (Get-ChkProp $api.Json 'user') 'login')
     $body = [string](Get-ChkProp $api.Json 'body')
@@ -1002,7 +1227,7 @@ function Test-ChkFounderApproval {
         [void]$Run.ScopeIssues.Add('founder approval comment must contain exactly one "issue_body_sha256: <64-hex>" line (found ' + $ib.Values.Count + ').')
         return
     }
-    $Run.Provenance['approval']['verified'] = $true
+    $Run.Provenance['approval']['verified'] = [bool](Resolve-ChkApprovalLifecycle -Run $Run -Comment $api.Json -Thread ([int]$m.Groups[2].Value) -DecisionId ([string](Get-ChkProp $fa 'decision_id')))
 }
 
 # ------------------------------------------------------------------ VAL-01 .. VAL-06
@@ -1501,6 +1726,15 @@ function ConvertTo-ChkMarkdown {
     [void]$l.Add('')
     [void]$l.Add('> ' + $p['authority_notice'])
     [void]$l.Add('')
+    $ap = $p['provenance']['approval']
+    [void]$l.Add('## Approval lifecycle')
+    [void]$l.Add('')
+    [void]$l.Add('- status: ' + $ap['status'] + ' (verified: ' + $ap['verified'] + ')')
+    [void]$l.Add('- account_verified: ' + $ap['account_verified'] + '; actor id: ' + $ap['actor_id'] + '; decision maker: ' + $ap['decision_maker_verification'])
+    [void]$l.Add('- scan: thread #' + $ap['scan']['thread_number'] + ', pages ' + $ap['scan']['pages_read'] + ', comments ' + $ap['scan']['comments_read'] + ', complete ' + $ap['scan']['complete'] + ', truncated ' + $ap['scan']['truncated'])
+    [void]$l.Add('- revoked_by: ' + (@($ap['revoked_by']) -join ', ') + '; superseded_by: ' + (@($ap['superseded_by']) -join ', '))
+    foreach ($r in $ap['residual_limitations']) { [void]$l.Add('- limitation: ' + (ConvertTo-ChkMdCell $r)) }
+    [void]$l.Add('')
     [void]$l.Add('## Policy status reasons')
     foreach ($r in $p['status_reasons']) { [void]$l.Add('- ' + (ConvertTo-ChkMdCell $r)) }
     if (@($p['scope_issues']).Count -gt 0) {
@@ -1645,7 +1879,14 @@ function Invoke-ChkMain {
         Policy = $null; PolicySha = $null; ValRules = @(); MandatoryRules = @()
         Provenance = [ordered]@{
             policy_text_sha256 = $null; policy_content_sha256 = $null; policy_version = $null
-            approval = [ordered]@{ comment_id = $null; author = $null; created_at = $null; updated_at = $null; body_sha256 = $null; approved_policy_content_sha256 = $null; approved_issue_body_sha256 = $null; verified = $false }
+            approval = [ordered]@{ comment_id = $null; author = $null; created_at = $null; updated_at = $null; body_sha256 = $null; approved_policy_content_sha256 = $null; approved_issue_body_sha256 = $null; verified = $false
+                status = 'UNVERIFIED'; account_verified = $false; decision_maker_verification = 'NOT_ESTABLISHED_SHARED_ACCOUNT'
+                actor_id = $null; actor_login = $null; actor_type = $null; revoked_by = @(); superseded_by = @(); replacement_comment_id = $null; ignored_events = @()
+                scan = [ordered]@{ thread_number = $null; complete = $false; truncated = $false; pages_read = 0; comments_read = 0; max_comments = $script:ChkMaxCommentsScanned; started_at = $null; completed_at = $null }
+                residual_limitations = @(
+                    'GitHub REST does not show deleted comments; a deleted REVOKE or SUPERSEDE cannot be detected.',
+                    'GitHub REST does not show earlier versions of an edited comment.',
+                    'The scan covers only the conversation thread of the approval, and only the time window between started_at and completed_at.') }
             allowlist_source = [ordered]@{ issue_number = $null; expected_body_sha256 = $null; observed_body_sha256 = $null; status = 'NOT_CHECKED' }
         }
     }

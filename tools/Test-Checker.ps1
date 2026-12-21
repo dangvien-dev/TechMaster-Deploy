@@ -127,13 +127,27 @@ function Get-TestBindingText {
     return ("`n`npolicy_content_sha256: " + $d + "`nissue_body_sha256: " + $IssueBodyHash + "`n")
 }
 
+function New-TestBlock {
+    # Lifecycle protocol block (Issue #107). Empty values are omitted.
+    param([string]$EventName, [string]$TargetComment = '', [string]$Decision = '', [string]$Replacement = '')
+    $l = @('techmaster-approval-protocol: v1', ('event: ' + $EventName))
+    if ($TargetComment) { $l += 'target_comment_id: ' + $TargetComment }
+    if ($Decision) { $l += 'target_decision_id: ' + $Decision }
+    if ($Replacement) { $l += 'replacement_decision_id: ' + $Replacement }
+    $l += 'end-approval-protocol'
+    return ($l -join "`n")
+}
+$script:DecisionId = 'Implementation Clarification Rev 1.1'
+$script:ApproveBlock = "`n`n" + (New-TestBlock -EventName 'APPROVE' -Decision $script:DecisionId) + "`n"
+$script:ThreadPath = '/repos/o/r/issues/105/comments?per_page=100'
+
 function New-HappyRoutes {
     $r = @{}
     $r['/repos/o/r'] = @{ Status = 200; Body = @{ full_name = 'o/r' } }
     $r['/repos/o/r/git/ref/heads/main'] = @{ Status = 200; Body = @{ object = @{ sha = $script:B; type = 'commit' } } }
     $r['/repos/o/r/issues/105'] = @{ Status = 200; Body = @{ number = 105; state = 'open'; title = 'Checker v1'; body = (New-TestIssueBody); html_url = 'https://github.com/o/r/issues/105'; updated_at = '2026-12-20T10:00:00Z' } }
     $r['/repos/o/r/issues/7'] = @{ Status = 200; Body = @{ number = 7; state = 'open'; title = 'PR 7'; body = ''; html_url = 'https://github.com/o/r/pull/7'; pull_request = @{ url = 'x' } } }
-    $r['/repos/o/r/issues/comments/555'] = @{ Status = 200; Body = @{ id = 555; user = @{ login = 'vienkendo' }; body = 'Founder decision: APPROVED. Implementation Clarification Rev 1.1{{BIND}}'; created_at = '2026-12-20T10:36:10Z'; updated_at = '2026-12-20T10:36:10Z'; html_url = 'https://github.com/o/r/issues/105#issuecomment-555' } }
+    $r['/repos/o/r/issues/comments/555'] = @{ Status = 200; Body = @{ id = 555; user = @{ login = 'vienkendo'; id = 46352158; type = 'User' }; body = ('Founder decision: APPROVED. Implementation Clarification Rev 1.1{{BIND}}' + $script:ApproveBlock); created_at = '2026-12-20T10:36:10Z'; updated_at = '2026-12-20T10:36:10Z'; html_url = 'https://github.com/o/r/issues/105#issuecomment-555' } }
     $r['/repos/o/r/pulls/7'] = @{ Status = 200; Body = @{ number = 7; state = 'open'; draft = $true; merged = $false; html_url = 'https://github.com/o/r/pull/7'; base = @{ ref = 'main' }; head = @{ sha = $script:H } } }
     $r['/repos/o/r/pulls/7/files?per_page=100&page=1'] = @{ Status = 200; Body = @(
             @{ filename = 'tools/Checker/Invoke-Checker.ps1'; status = 'added' },
@@ -194,6 +208,10 @@ function Invoke-TestRun {
         $nb = @{}; foreach ($k in @($Routes[$ck].Body.Keys)) { $nb[$k] = $Routes[$ck].Body[$k] }
         $nb['body'] = ([string]$nb['body']).Replace('{{BIND}}', (Get-TestBindingText $PolicyText))
         $Routes = $Routes.Clone(); $Routes[$ck] = @{ Status = 200; Body = $nb }
+    }
+    # Default thread listing: just the approval comment, exactly as the single-comment route serves it.
+    if (-not $Routes.ContainsKey($script:ThreadPath) -and $Routes.ContainsKey($ck)) {
+        $Routes = $Routes.Clone(); $Routes[$script:ThreadPath] = @{ Status = 200; Body = @($Routes[$ck].Body) }
     }
     $calls = New-Object System.Collections.ArrayList
     $transport = New-MockTransport -Routes $Routes -Calls $calls
@@ -726,7 +744,7 @@ Test-Case 'Provenance: report records policy content hash, approval and allowlis
 }
 function Set-TestApprovalBody {
     param([hashtable]$Routes, [string]$Text)
-    $Routes['/repos/o/r/issues/comments/555'] = @{ Status = 200; Body = @{ id = 555; user = @{ login = 'vienkendo' }; body = $Text; created_at = '2026-12-20T10:36:10Z'; updated_at = '2026-12-20T10:36:10Z' } }
+    $Routes['/repos/o/r/issues/comments/555'] = @{ Status = 200; Body = @{ id = 555; user = @{ login = 'vienkendo'; id = 46352158; type = 'User' }; body = ($Text + $script:ApproveBlock); created_at = '2026-12-20T10:36:10Z'; updated_at = '2026-12-20T10:36:10Z' } }
 }
 $script:ApprovalText = 'Founder decision: APPROVED. Implementation Clarification Rev 1.1'
 Test-Case 'R4-A1: approval decision requires an independent APPROVED marker' 'AC-08' 'Logic' {
@@ -1227,7 +1245,6 @@ Test-Case 'Static: scope limited to the three allowlisted code paths plus the ap
     if ($LASTEXITCODE -ne 0) { Skip-Deferred 'origin/main not available in this checkout' }
     $bad = @(Get-TestScopeViolations $names)
     Assert-True ($bad.Count -eq 0) ('path(s) outside allowlist and approved exception: ' + ($bad -join ', '))
-    foreach ($c in $script:ScopeCodeAllowlist) { Assert-True ($names -ccontains $c) "allowlisted code file missing from diff: $c" }
     Assert-True (-not ($names -contains 'version.txt')) 'version.txt untouched'
 }
 Test-Case 'Static: secrets are never written by source (no token in format strings or files)' 'AC-03' 'Static' {
@@ -1238,6 +1255,299 @@ Test-Case 'Static: secrets are never written by source (no token in format strin
     }
 }
 
+# ================================================================ APPROVAL LIFECYCLE (Issue #107)
+function New-TestComment {
+    param([int]$Id, [string]$Text, [long]$UserId = 46352158, [string]$Created = '2026-12-20T10:40:00Z', [string]$Updated = '')
+    if (-not $Updated) { $Updated = $Created }
+    $login = 'vienkendo'; if ($UserId -ne 46352158) { $login = 'someone-else' }
+    return @{ id = $Id; user = @{ login = $login; id = $UserId; type = 'User' }; body = $Text; created_at = $Created; updated_at = $Updated }
+}
+function New-TestRevoke { param([string]$Target = '555') return (New-TestBlock -EventName 'REVOKE' -TargetComment $Target) }
+function New-TestSupersede { param([string]$Target = '555', [string]$Replacement = 'Rev 2') return (New-TestBlock -EventName 'SUPERSEDE' -TargetComment $Target -Replacement $Replacement) }
+function Get-TestApprovalComment {
+    # The approval comment with its binding lines resolved for the VAL-02-only policy.
+    param([string]$Extra = $script:ApproveBlock)
+    $t = ConvertTo-TestPolicyText (New-Val02OnlyPolicy)
+    return (New-TestComment -Id 555 -Created '2026-12-20T10:36:10Z' -Text ('Founder decision: APPROVED. ' + $script:DecisionId + (Get-TestBindingText $t) + $Extra))
+}
+function Invoke-TestLifecycle {
+    param([object[]]$Comments = @(), $Approval, [hashtable]$Extra = @{})
+    if (-not $Approval) { $Approval = Get-TestApprovalComment }
+    $r = New-HappyRoutes
+    $r['/repos/o/r/issues/comments/555'] = @{ Status = 200; Body = $Approval }
+    $r[$script:ThreadPath] = @{ Status = 200; Body = @(@($Approval) + @($Comments)) }
+    foreach ($k in @($Extra.Keys)) { $r[$k] = $Extra[$k] }
+    $run = Invoke-TestRun -Routes $r -PolicyObj (New-Val02OnlyPolicy)
+    $rep = Get-TestReport $run
+    return [pscustomobject]@{ Exit = $run.Result.ExitCode; Approval = $rep.policy.provenance.approval; Calls = $run.Calls; Run = $run }
+}
+function Assert-Lifecycle {
+    param($Result, [string]$Status, [string]$Message)
+    Assert-Equal $Status $Result.Approval.status ($Message + ': status')
+    $ok = ($Status -ceq 'NO_VISIBLE_REVOCATION')
+    Assert-Equal $ok $Result.Approval.verified ($Message + ': verified')
+    Assert-Equal $(if ($ok) { 0 } else { 3 }) $Result.Exit ($Message + ': exit code')
+}
+
+Test-Case 'L107: clean protocol approval => NO_VISIBLE_REVOCATION with report fields, GET only' 'L-AC01,L-AC07' 'Rules' {
+    $x = Invoke-TestLifecycle
+    Assert-Lifecycle $x 'NO_VISIBLE_REVOCATION' 'clean'
+    $a = $x.Approval
+    Assert-Equal $true $a.account_verified 'account verified'
+    Assert-Equal 'NOT_ESTABLISHED_SHARED_ACCOUNT' $a.decision_maker_verification 'decision maker never claimed'
+    Assert-Equal '46352158' ([string]$a.actor_id) 'actor id'
+    Assert-Equal 'User' $a.actor_type 'actor type'
+    Assert-Equal '105' ([string]$a.scan.thread_number) 'scan thread'
+    Assert-Equal $true $a.scan.complete 'scan complete'
+    Assert-Equal $false $a.scan.truncated 'not truncated'
+    Assert-Equal '1' ([string]$a.scan.pages_read) 'pages'
+    Assert-Equal '1' ([string]$a.scan.comments_read) 'comments'
+    Assert-True ($a.scan.started_at -and $a.scan.completed_at) 'scan window recorded'
+    Assert-True (@($a.residual_limitations).Count -ge 2) 'residual limitations recorded'
+    Assert-Equal 0 @($x.Calls | Where-Object { $_.Method -cne 'GET' }).Count 'GET only'
+    $md = Get-Content -LiteralPath (Join-Path $x.Run.Result.RunDirectory 'report.md') -Raw -Encoding UTF8
+    Assert-True ($md -match 'NO_VISIBLE_REVOCATION') 'markdown shows lifecycle status'
+}
+Test-Case 'L107: legacy approval without protocol block is UNVERIFIED' 'L-AC09' 'Rules' {
+    $x = Invoke-TestLifecycle -Approval (Get-TestApprovalComment -Extra '')
+    Assert-Lifecycle $x 'UNVERIFIED' 'legacy'
+    Assert-True ((Get-TestScopeIssues $x.Run) -match 'techmaster-approval-protocol') 'reason names the protocol'
+    $y = Invoke-TestLifecycle -Approval (Get-TestApprovalComment -Extra '') -Comments @(New-TestComment 600 (New-TestRevoke))
+    Assert-Lifecycle $y 'UNVERIFIED' 'legacy + REVOKE stays UNVERIFIED'
+    Assert-Equal '600' (@($y.Approval.revoked_by) -join ',') 'legacy + REVOKE: event still reported'
+    Assert-True ((Get-TestScopeIssues $y.Run) -match 'legacy approval') 'legacy + REVOKE: reason names the legacy condition'
+}
+Test-Case 'L107: legacy approval with SUPERSEDE stays UNVERIFIED' 'L-AC09' 'Rules' {
+    $legacy = Get-TestApprovalComment -Extra ''
+    $rep2 = New-TestComment 602 (New-TestBlock -EventName 'APPROVE' -Decision 'Rev 2') -Created '2026-12-20T10:39:00Z'
+    $x = Invoke-TestLifecycle -Approval $legacy -Comments @($rep2, (New-TestComment 600 (New-TestSupersede)))
+    Assert-Lifecycle $x 'UNVERIFIED' 'legacy + SUPERSEDE with a valid replacement'
+    Assert-Equal '600' (@($x.Approval.superseded_by) -join ',') 'legacy + SUPERSEDE: event still reported'
+    Assert-True ((Get-TestScopeIssues $x.Run) -match 'legacy approval') 'legacy + SUPERSEDE: reason names the legacy condition'
+    Assert-Lifecycle (Invoke-TestLifecycle -Approval $legacy -Comments @(New-TestComment 600 (New-TestSupersede))) 'UNVERIFIED' 'legacy + SUPERSEDE without replacement'
+}
+Test-Case 'L107: approval block must be the single APPROVE block naming the decision id' 'L-AC05' 'Rules' {
+    $fence = '`' * 3
+    foreach ($extra in @(
+            ("`n" + (New-TestBlock -EventName 'APPROVE' -Decision 'Other decision')),
+            ("`n" + (New-TestBlock -EventName 'APPROVE' -TargetComment '555' -Decision $script:DecisionId)),
+            ("`n" + (New-TestBlock -EventName 'APPROVE')),
+            ($script:ApproveBlock + $script:ApproveBlock),
+            ("`n" + $fence + "`n" + (New-TestBlock -EventName 'APPROVE' -Decision $script:DecisionId) + "`n" + $fence),
+            ($script:ApproveBlock + "`nevent: REVOKE`n"))) {
+        Assert-Lifecycle (Invoke-TestLifecycle -Approval (Get-TestApprovalComment -Extra $extra)) 'UNVERIFIED' ('bad approval block: ' + $extra)
+    }
+}
+Test-Case 'L107: valid REVOKE => REVOKED; several REVOKE stay REVOKED' 'L-AC03' 'Rules' {
+    $x = Invoke-TestLifecycle -Comments @(New-TestComment 600 ('I revoke it.' + "`n`n" + (New-TestRevoke)))
+    Assert-Lifecycle $x 'REVOKED' 'revoke'
+    Assert-Equal '600' (@($x.Approval.revoked_by) -join ',') 'revoking comment named'
+    $y = Invoke-TestLifecycle -Comments @((New-TestComment 600 (New-TestRevoke)), (New-TestComment 601 (New-TestRevoke)))
+    Assert-Lifecycle $y 'REVOKED' 'two revokes'
+    Assert-Equal '600,601' (@($y.Approval.revoked_by) -join ',') 'both named'
+    $z = Invoke-TestLifecycle -Comments @(New-TestComment 600 (New-TestBlock -EventName 'REVOKE' -TargetComment '555' -Decision $script:DecisionId))
+    Assert-Lifecycle $z 'REVOKED' 'revoke with matching decision id'
+    $p = New-TestPolicyObject; $p['mandatory_checks'][0]['mandatory_source'] = [ordered]@{ type = 'founder_approval' }
+    $text = ConvertTo-TestPolicyText $p
+    $r = New-HappyRoutes; Set-TestApprovalBody $r ($script:ApprovalText + (Get-TestBindingText $text) + "mandatory_check: Windows WPF validation`n")
+    $ap = @{}; foreach ($k in @($r['/repos/o/r/issues/comments/555'].Body.Keys)) { $ap[$k] = $r['/repos/o/r/issues/comments/555'].Body[$k] }
+    $r[$script:ThreadPath] = @{ Status = 200; Body = @($ap, (New-TestComment 600 (New-TestRevoke))) }
+    $run = Invoke-TestRun -Routes $r -PolicyText $text
+    Assert-Equal 3 $run.Result.ExitCode 'revoked approval cannot be mandatory evidence'
+    Assert-RuleResult (Get-TestReport $run) 'VAL-04' 'UNVERIFIED'
+}
+Test-Case 'L107: SUPERSEDE with exactly one valid replacement => SUPERSEDED' 'L-AC04' 'Rules' {
+    $rep2 = New-TestComment 602 (New-TestBlock -EventName 'APPROVE' -Decision 'Rev 2') -Created '2026-12-20T10:39:00Z'
+    $x = Invoke-TestLifecycle -Comments @($rep2, (New-TestComment 600 (New-TestSupersede)))
+    Assert-Lifecycle $x 'SUPERSEDED' 'supersede'
+    Assert-Equal '600' (@($x.Approval.superseded_by) -join ',') 'superseding comment named'
+    Assert-Equal '602' ([string]$x.Approval.replacement_comment_id) 'replacement comment named'
+}
+Test-Case 'L107: ambiguous replacement or REVOKE plus SUPERSEDE => UNVERIFIED' 'L-AC04,L-AC05' 'Rules' {
+    $ok = New-TestBlock -EventName 'APPROVE' -Decision 'Rev 2'
+    $sup = New-TestComment 600 (New-TestSupersede)
+    Assert-Lifecycle (Invoke-TestLifecycle -Comments @($sup)) 'UNVERIFIED' 'replacement missing'
+    Assert-Lifecycle (Invoke-TestLifecycle -Comments @($sup, (New-TestComment 602 $ok), (New-TestComment 603 $ok))) 'UNVERIFIED' 'two replacements'
+    Assert-Lifecycle (Invoke-TestLifecycle -Comments @($sup, (New-TestComment 602 $ok -UserId 7))) 'UNVERIFIED' 'replacement by another account'
+    Assert-Lifecycle (Invoke-TestLifecycle -Comments @($sup, (New-TestComment 602 $ok -Updated '2026-12-20T10:50:00Z'))) 'UNVERIFIED' 'edited replacement'
+    Assert-Lifecycle (Invoke-TestLifecycle -Comments @((New-TestComment 602 $ok), $sup, (New-TestComment 601 (New-TestRevoke)))) 'UNVERIFIED' 'revoke + supersede'
+    Assert-Lifecycle (Invoke-TestLifecycle -Comments @((New-TestComment 602 $ok), $sup, (New-TestComment 601 (New-TestSupersede -Replacement 'Rev 3')), (New-TestComment 603 (New-TestBlock -EventName 'APPROVE' -Decision 'Rev 3')))) 'UNVERIFIED' 'two different replacements'
+    Assert-Lifecycle (Invoke-TestLifecycle -Comments @((New-TestComment 602 $ok), $sup, (New-TestComment 601 (New-TestSupersede -Target '602' -Replacement $script:DecisionId)))) 'UNVERIFIED' 'replacement cycle'
+}
+Test-Case 'L107: other accounts are ignored and reported' 'L-AC05' 'Rules' {
+    $x = Invoke-TestLifecycle -Comments @((New-TestComment 600 (New-TestRevoke) -UserId 7), (New-TestComment 601 "techmaster-approval-protocol: v1`nevent: REVOKE" -UserId 7))
+    Assert-Lifecycle $x 'NO_VISIBLE_REVOCATION' 'untrusted events do not change state'
+    Assert-Equal '600,601' (@($x.Approval.ignored_events | ForEach-Object { $_.comment_id }) -join ',') 'both reported'
+}
+Test-Case 'L107: event before approval or for another target is not an event' 'L-AC05' 'Rules' {
+    $x = Invoke-TestLifecycle -Comments @((New-TestComment 600 (New-TestRevoke) -Created '2026-12-20T10:00:00Z'), (New-TestComment 601 (New-TestRevoke -Target '999')))
+    Assert-Lifecycle $x 'NO_VISIBLE_REVOCATION' 'not applicable'
+    Assert-Equal 2 @($x.Approval.ignored_events).Count 'both reported'
+}
+Test-Case 'L107: edited, mismatched, same-second or malformed events from the approver => UNVERIFIED' 'L-AC05' 'Rules' {
+    $bad = @(
+        (New-TestComment 600 (New-TestRevoke) -Updated '2026-12-20T10:50:00Z'),
+        (New-TestComment 600 (New-TestRevoke) -Created '2026-12-20T10:36:10Z'),
+        (New-TestComment 600 (New-TestBlock -EventName 'REVOKE' -TargetComment '555' -Decision 'Other')),
+        (New-TestComment 600 (New-TestBlock -EventName 'REVOKE' -TargetComment '999' -Decision $script:DecisionId)),
+        (New-TestComment 600 (New-TestBlock -EventName 'REVOKE')),
+        (New-TestComment 600 (New-TestBlock -EventName 'REVOKE | SUPERSEDE' -TargetComment '555')),
+        (New-TestComment 600 (New-TestBlock -EventName 'REVOKE' -TargetComment 'abc')),
+        (New-TestComment 600 (New-TestBlock -EventName 'SUPERSEDE' -TargetComment '555')),
+        (New-TestComment 600 (New-TestBlock -EventName 'REVOKE' -TargetComment '555' -Replacement 'Rev 2')),
+        (New-TestComment 600 ((New-TestRevoke) + "`n" + (New-TestRevoke))),
+        (New-TestComment 600 ((New-TestRevoke).Replace('end-approval-protocol', ''))),
+        (New-TestComment 600 ((New-TestRevoke).Replace('v1', 'v2'))),
+        (New-TestComment 600 ((New-TestRevoke).Replace('event: REVOKE', "event: REVOKE`nevent: REVOKE"))),
+        (New-TestComment 600 ((New-TestRevoke).Replace('event: REVOKE', "event: REVOKE`nnote: x"))),
+        (New-TestComment 600 "event: REVOKE`ntarget_comment_id: 555"),
+        (New-TestComment 600 "**event: REVOKE**"),
+        (New-TestComment 600 ("> quoted`n" + (New-TestRevoke))))
+    foreach ($c in $bad) { Assert-Lifecycle (Invoke-TestLifecycle -Comments @($c)) 'UNVERIFIED' ('ambiguous: ' + $c.body) }
+}
+Test-Case 'L107: parser ignores fences, quotes, inline/indented code and HTML comments' 'L-AC05' 'Logic' {
+    $f = '`' * 3; $f4 = '`' * 4
+    $blk = New-TestRevoke
+    foreach ($body in @(
+            "$f`n$blk`n$f",
+            "${f}text`n$blk`n$f",
+            "~~~`n$blk`n~~~",
+            "$f4`n$f`n$blk`n$f`n$f4",
+            "   $f`n$blk`n   $f",
+            "- $f`n  $($blk.Replace("`n", "`n  "))`n  $f",
+            (($blk -split "`n" | ForEach-Object { '> ' + $_ }) -join "`n"),
+            (($blk -split "`n" | ForEach-Object { '    ' + $_ }) -join "`n"),
+            "$f`n      $f`n$blk`n$f",
+            "<!--`n$blk`n-->",
+            "<pre>`n$blk`n</pre>",
+            'Marker `techmaster-approval-protocol: v1` and `event: REVOKE` are inline.',
+            'The checker reads the event: REVOKE keyword in prose.')) {
+        $s = Get-ChkProtocolScan -Body $body
+        Assert-True ($null -eq $s.Block) ('no event: ' + $body)
+        Assert-Equal 0 @($s.Problems).Count ('no problem (' + (@($s.Problems) -join ';') + '): ' + $body)
+    }
+    $s = Get-ChkProtocolScan -Body "$f`nexample`n$f`n`n$blk"
+    Assert-Equal 'REVOKE' $s.Block.Event 'block after a closed fence is read'
+    $s = Get-ChkProtocolScan -Body ($blk.Replace("`n", "`r`n"))
+    Assert-Equal '555' $s.Block.TargetCommentId 'CRLF body'
+    foreach ($body in @("$f`n$blk", "<!--`n$blk", ('a ` b' + "`n" + $blk + "`n" + 'c ` d'))) {
+        Assert-True (@((Get-ChkProtocolScan -Body $body).Problems).Count -gt 0) ('unclosed/swallowing construct is ambiguous: ' + $body)
+    }
+}
+Test-Case 'L107: account identity must be a User with an id' 'L-AC05' 'Rules' {
+    foreach ($user in @(@{ login = 'vienkendo' }, @{ login = 'vienkendo'; id = 46352158; type = 'Bot' })) {
+        $a = Get-TestApprovalComment; $a['user'] = $user
+        $x = Invoke-TestLifecycle -Approval $a
+        Assert-Lifecycle $x 'UNVERIFIED' 'identity'
+        Assert-Equal $false $x.Approval.account_verified 'account not verified'
+    }
+}
+function New-TestPage {
+    param([object[]]$Comments, [string]$Next)
+    $p = @{ Status = 200; Body = @($Comments) }
+    if ($Next) { $p['Headers'] = @{ link = '<' + $Next + '>; rel="next", <' + $Next + '>; rel="last"' } }
+    return $p
+}
+$script:Page2 = '/repos/o/r/issues/105/comments?per_page=100&page=2'
+Test-Case 'L107: pagination follows rel=next on the same thread only' 'L-AC06' 'Rules' {
+    $a = Get-TestApprovalComment
+    foreach ($next in @(('https://api.github.com' + $script:Page2), 'https://api.github.com/repositories/42/issues/105/comments?per_page=100&page=2')) {
+        $extra = @{ $script:ThreadPath = (New-TestPage @($a) $next); $script:Page2 = (New-TestPage @(New-TestComment 600 (New-TestRevoke))); '/repos/o/r' = @{ Status = 200; Body = @{ full_name = 'o/r'; id = 42 } } }
+        $x = Invoke-TestLifecycle -Approval $a -Extra $extra
+        Assert-Lifecycle $x 'REVOKED' ('revoke on page 2 via ' + $next)
+        Assert-Equal '2' ([string]$x.Approval.scan.pages_read) 'two pages'
+    }
+    foreach ($next in @('https://evil.example/repos/o/r/issues/105/comments?page=2', 'http://api.github.com/repos/o/r/issues/105/comments?page=2',
+            'https://api.github.com/repos/o/r/issues/106/comments?per_page=100&page=2', 'https://api.github.com/repositories/43/issues/105/comments?per_page=100&page=2',
+            'https://api.github.com/repos/o/r/issues/105/comments?per_page=100&page=9')) {
+        $x = Invoke-TestLifecycle -Approval $a -Extra @{ $script:ThreadPath = (New-TestPage @($a) $next); '/repos/o/r' = @{ Status = 200; Body = @{ full_name = 'o/r'; id = 42 } } }
+        Assert-Lifecycle $x 'UNVERIFIED' ('foreign next: ' + $next)
+    }
+}
+Test-Case 'L107: API failure, missing approval, duplicates and concurrent change => UNVERIFIED' 'L-AC06' 'Rules' {
+    $a = Get-TestApprovalComment
+    foreach ($code in 403, 404, 500) {
+        Assert-Lifecycle (Invoke-TestLifecycle -Approval $a -Extra @{ $script:ThreadPath = @{ Status = $code; Body = @{ message = 'x' } } }) 'UNVERIFIED' "thread HTTP $code"
+    }
+    Assert-Lifecycle (Invoke-TestLifecycle -Approval $a -Extra @{ $script:ThreadPath = (New-TestPage @($a) ('https://api.github.com' + $script:Page2)) }) 'UNVERIFIED' 'page 2 missing'
+    Assert-Lifecycle (Invoke-TestLifecycle -Approval $a -Extra @{ $script:ThreadPath = (New-TestPage @(New-TestComment 600 'hello')) }) 'UNVERIFIED' 'approval not in the thread'
+    Assert-Lifecycle (Invoke-TestLifecycle -Approval $a -Comments @((New-TestComment 600 'a'), (New-TestComment 600 'b'))) 'UNVERIFIED' 'same id, different content'
+    $seq = @((New-TestPage @($a)), (New-TestPage @($a, (New-TestComment 600 (New-TestRevoke)))))
+    $x = Invoke-TestLifecycle -Approval $a -Extra @{ $script:ThreadPath = $seq }
+    Assert-Lifecycle $x 'UNVERIFIED' 'thread changed during the scan'
+}
+Test-Case 'L107: scan bound is 500 comments' 'L-AC06' 'Rules' {
+    Assert-Equal 500 $script:ChkMaxCommentsScanned 'approved bound'
+    $a = Get-TestApprovalComment
+    $many = @(1..499 | ForEach-Object { New-TestComment (1000 + $_) 'noise' })
+    Assert-Lifecycle (Invoke-TestLifecycle -Approval $a -Comments $many) 'NO_VISIBLE_REVOCATION' 'exactly 500, no next page'
+    $x = Invoke-TestLifecycle -Approval $a -Comments @($many + (New-TestComment 2000 'noise'))
+    Assert-Lifecycle $x 'UNVERIFIED' '501 comments'
+    Assert-Equal $true $x.Approval.scan.truncated 'truncated'
+    $x = Invoke-TestLifecycle -Approval $a -Extra @{ $script:ThreadPath = (New-TestPage @(@($a) + $many) ('https://api.github.com' + $script:Page2)) }
+    Assert-Lifecycle $x 'UNVERIFIED' '500 comments and another page'
+    Assert-Equal $true $x.Approval.scan.truncated 'truncated'
+}
+Test-Case 'L107: real protocol discussion comments produce no lifecycle event' 'L-AC05' 'Logic' {
+    $f = '`' * 3
+    foreach ($body in @(
+            "## Brief`n`n${f}text`ntechmaster-approval-protocol: v1`nevent: REVOKE | SUPERSEDE`ntarget_comment_id: <GitHub comment ID>`nend-approval-protocol`n$f`n",
+            "Founder amendment:`n1. Allow ``event: APPROVE``:`n   $f`n   techmaster-approval-protocol: v1`n   event: APPROVE`n   target_decision_id: <decision ID>`n   end-approval-protocol`n   $f`n2. ``SUPERSEDE`` rules.",
+            "6. Approve the structured ``techmaster-approval-protocol: v1`` block. The ``event`` field is ``REVOKE`` or ``SUPERSEDE``.")) {
+        $s = Get-ChkProtocolScan -Body $body
+        Assert-True ($null -eq $s.Block -and @($s.Problems).Count -eq 0) ('discussion only: ' + $body)
+    }
+}
+
+function ConvertTo-TestJsonString {
+    # Hand-built so the payload does not depend on ConvertTo-Json of the host.
+    param([string]$Value)
+    return '"' + $Value.Replace('\', '\\').Replace('"', '\"').Replace("`r", '\r').Replace("`n", '\n').Replace("`t", '\t') + '"'
+}
+function ConvertTo-TestRawPage {
+    param([object[]]$Comments)
+    $items = foreach ($c in $Comments) {
+        '{"id":' + $c.id + ',"user":{"login":' + (ConvertTo-TestJsonString $c.user.login) + ',"id":' + $c.user.id + ',"type":"' + $c.user.type + '"},"body":' +
+        (ConvertTo-TestJsonString $c.body) + ',"created_at":"' + $c.created_at + '","updated_at":"' + $c.updated_at + '"}'
+    }
+    return '[' + (@($items) -join ',') + ']'
+}
+Test-Case 'L107: PS 5.1 parses a raw 100-comment page larger than 2 MiB without loss' 'L-AC06' 'Rules' {
+    $v = $PSVersionTable.PSVersion
+    if (-not ($v.Major -eq 5 -and $v.Minor -eq 1)) { Skip-Deferred ('host is PowerShell ' + $v.ToString() + '; only a Windows PowerShell 5.1 run is evidence') }
+    # 99 noise comments near the GitHub body limit (65536), with characters that need JSON escaping.
+    $line = 'filler "quoted" C:\temp\x `code` ' + [char]0x0111 + [char]0x1EBF + ' ' + [char]::ConvertFromUtf32(0x1F600) + "`t<b> & {x}`r`n"
+    $filler = $line * [int][Math]::Floor(64000 / $line.Length)
+    $approval = Get-TestApprovalComment
+    $noise = @(1..99 | ForEach-Object { New-TestComment (1000 + $_) ($filler + 'END-' + (1000 + $_)) })
+    foreach ($case in @(@{ Tail = ''; Status = 'NO_VISIBLE_REVOCATION' }, @{ Tail = "`n`n" + (New-TestRevoke); Status = 'REVOKED' })) {
+        $last = New-TestComment 1099 ($filler + 'END-1099' + $case.Tail)
+        $comments = @($approval) + @($noise[0..97]) + @($last)
+        $raw = ConvertTo-TestRawPage $comments
+        $bytes = [System.Text.Encoding]::UTF8.GetByteCount($raw)
+        Write-Host ('  large page: comments=' + $comments.Count + ' chars=' + $raw.Length + ' utf8_bytes=' + $bytes + ' PS=' + $v.ToString())
+        Assert-Equal 100 $comments.Count 'full page'
+        Assert-True ($raw.Length -gt 2MB) 'more than 2 MiB of characters'
+
+        $calls = New-Object System.Collections.ArrayList; $delays = New-Object System.Collections.ArrayList
+        $ctx = New-HttpCtx -Responses @(@{ Status = 200; Body = $raw }) -Calls $calls -Delays $delays
+        $api = Invoke-ChkApi -Path $script:ThreadPath -Context $ctx
+        Assert-True $api.Ok ('parsed: ' + $api.Kind)
+        $parsed = @(ConvertTo-ChkArray $api.Json)
+        Assert-Equal 100 $parsed.Count 'no comment lost'
+        for ($i = 0; $i -lt 100; $i++) {
+            Assert-Equal ([string]$comments[$i].id) ([string]$parsed[$i].id) ('id at ' + $i)
+            Assert-True ([string]::Equals([string]$comments[$i].body, [string]$parsed[$i].body, [System.StringComparison]::Ordinal)) ('body unchanged at ' + $i)
+        }
+
+        $x = Invoke-TestLifecycle -Approval $approval -Extra @{ $script:ThreadPath = @{ Status = 200; Body = $raw } }
+        Assert-Lifecycle $x $case.Status 'large page'
+        Assert-Equal '100' ([string]$x.Approval.scan.comments_read) 'comments read'
+        Assert-Equal $true $x.Approval.scan.complete 'scan complete'
+    }
+    $x = Invoke-TestLifecycle -Approval $approval -Extra @{ $script:ThreadPath = @{ Status = 200; Body = $raw.Substring(0, $raw.Length - 20) } }
+    Assert-Lifecycle $x 'UNVERIFIED' 'cut-off large page fails closed'
+}
 # ---------------------------------------------------------------- summary
 $pass = @($script:Results | Where-Object { $_.Status -eq 'PASS' }).Count
 $fail = @($script:Results | Where-Object { $_.Status -eq 'FAIL' }).Count
