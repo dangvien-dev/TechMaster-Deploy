@@ -6,7 +6,11 @@
 ## Current state
 
 - **Main baseline:** `main` = `c654aa390de6cdc7ea5e8de5649d2604e48de801`; `version.txt` = `2.2.33.0`. CI `Windows WPF validation` success ([run 50766715878](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/50766715878)).
-- **Current work:** no implementation work item is recorded as authorized and in progress.
+- **Current work — Issue #92, RG-02 Release Gate (HIGH):** Founder chose it as the next work item on 21/12/2026. Draft PR #93 (`claude/rg-02-release-gate`), partial, synced with `main` `c654aa3` by merge commit (no rebase/force-push). Verify the live head and CI on GitHub.
+  - Delivered: read-only workflow, verify-only `verify-index` (replaces `sync-index`), candidate/provenance checks (AC5). **Not implemented:** AC3 approval gate, AC6 publish job. Blocker: automation and Founder share GitHub identity `vienkendo`; Environments/rulesets not configured or not readable.
+  - Review: both rounds used (CLAUDE.md §3); R2 closed the AC5 P1 at `c47f3c7`. The later P2 fixes (`f5bb8d4`, `29a6ed3`, `de4ad5f`) have no recorded review.
+  - Evidence: CI success at `5b82093` (run 50454258712), before this sync. Windows VM 41/41 at `c47f3c7` (REPORTED; package `repo/` folder empty) does not cover the later test/workflow changes. `verify-index` and internal-machine validation: NOT RUN.
+  - Risk if merged: `main` has no branch protection and nothing auto-syncs the index, so a stale `update-source.json` is only reported after merge. RG-01 ADR is on `main`. Compatibility Bridge remains P0.
 
 ## Recently closed
 
@@ -14,7 +18,7 @@
 - **Checker v1, Issue #105 (MEDIUM): CLOSED.** PR #106 merged (`7ce90e2`).
 - **Approval lifecycle, Issue #107 (MEDIUM): CLOSED.** PR #108 merged by Founder (`c654aa3`). It scans only the approval's own Issue/PR thread; legacy approvals are `UNVERIFIED`.
   - Architect R2 (HEAD `3542964`): P2-01 and P2-02 resolved; Windows PowerShell 5.1 run `PASS=102 FAIL=0 DEFERRED=0` classified REPORTED.
-  - **Windows VM at `3542964`: NOT RUN** (earlier VM run at `8f832a8`: `PASS=100 FAIL=0`, REPORTED). No written Founder acceptance of this gap was found on PR #108.
+  - **Windows VM at `3542964`: NOT RUN** (earlier VM run at `8f832a8`: `PASS=100 FAIL=0`, REPORTED). The `c654aa3` commit message states Founder accepted this gap for the merge.
 
 ## Not proven
 
@@ -23,10 +27,10 @@
 
 ## NEXT
 
-1. Founder: record acceptance of the missing VM run for #107, or schedule it.
+1. Founder (RG-02): accept, narrow (e.g. ship AC1/AC2/AC5, move AC3/AC6 to a new work item) or cancel.
 2. Founder decision pending: whether to authorize a live read-only GitHub smoke test.
 3. Founder decision pending: production PolicyScope D3–D10.
-4. Founder: choose the next work item. Open: #92 (RG-02, Draft PR #93), #84, #81, #80, #75, #70.
+4. Before any RG-02 merge: green CI on the exact head, Windows VM and internal-machine validation. Other open issues: #84, #81, #80, #75, #70.
 
 ## Boundaries
 
