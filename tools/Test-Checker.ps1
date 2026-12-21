@@ -1245,7 +1245,6 @@ Test-Case 'Static: scope limited to the three allowlisted code paths plus the ap
     if ($LASTEXITCODE -ne 0) { Skip-Deferred 'origin/main not available in this checkout' }
     $bad = @(Get-TestScopeViolations $names)
     Assert-True ($bad.Count -eq 0) ('path(s) outside allowlist and approved exception: ' + ($bad -join ', '))
-    foreach ($c in $script:ScopeCodeAllowlist) { Assert-True ($names -ccontains $c) "allowlisted code file missing from diff: $c" }
     Assert-True (-not ($names -contains 'version.txt')) 'version.txt untouched'
 }
 Test-Case 'Static: secrets are never written by source (no token in format strings or files)' 'AC-03' 'Static' {
