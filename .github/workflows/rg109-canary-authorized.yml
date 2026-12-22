@@ -1,0 +1,55 @@
+# OFFLINE DRAFT - Issue #109, test 1. implementation_authorized: false.
+# Shows that the Environment sentinel is readable only after a reviewer approves the job.
+# It holds no real credential, does not publish, and does not create or change any ref.
+# Refs reserved for a later test, never touched here:
+#   refs/heads/rg109-canary-release
+#   refs/tags/rg109-canary-v*
+name: RG109 canary (authorized)
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # Negative control: no Environment reference, so the sentinel must be absent.
+  control:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Sentinel must be absent before approval
+        shell: bash
+        env:
+          SENTINEL_PRESENT: ${{ secrets.RG109_CANARY_SENTINEL != '' }}
+          INITIATOR: ${{ github.actor }}
+          INITIATOR_ID: ${{ github.actor_id }}
+        run: |
+          printf 'workflow=authorized job=control initiator=%s initiator_id=%s sentinel_present=%s\n' \
+            "$INITIATOR" "$INITIATOR_ID" "$SENTINEL_PRESENT"
+          if [ "$SENTINEL_PRESENT" != 'false' ]; then
+            echo '::error::Sentinel is visible without the Environment. Check for a repository or organization secret with the same name.'
+            exit 1
+          fi
+
+  # Waits for the Environment reviewer. No step runs before approval.
+  gated:
+    needs: control
+    if: github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    environment:
+      name: rg109-canary
+    steps:
+      - name: Sentinel must be present after approval
+        shell: bash
+        env:
+          SENTINEL_PRESENT: ${{ secrets.RG109_CANARY_SENTINEL != '' }}
+        run: |
+          printf 'workflow=authorized job=gated sentinel_present=%s\n' "$SENTINEL_PRESENT"
+          if [ "$SENTINEL_PRESENT" != 'true' ]; then
+            echo '::error::Sentinel is missing. The Environment may be absent or not configured.'
+            exit 1
+          fi
