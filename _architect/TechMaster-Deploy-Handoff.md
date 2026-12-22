@@ -9,7 +9,7 @@
 - **Current work — Issue #92, RG-02 Release Gate (HIGH):** Founder chose it as the next work item on 21/12/2026. Draft PR #93 (`claude/rg-02-release-gate`), partial, synced with `main` `c654aa3` by merge commit (no rebase/force-push). Verify the live head and CI on GitHub.
   - **Founder decision 21/12/2026 (chat): scope narrowed to AC1, AC2, AC5.** AC3, AC4, AC6 moved to [Issue #109](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109) (backlog, not approved; blocked on a separate automation identity). AC7 and the authorization tests in AC8 go with the gate (Lead Developer reading; Architect to confirm). Delivered: read-only workflow, verify-only `verify-index` (replaces `sync-index`), candidate/provenance checks.
   - Review: both rounds used (CLAUDE.md §3); R2 closed the AC5 P1 at `c47f3c7`. The later P2 fixes (`f5bb8d4`, `29a6ed3`, `de4ad5f`) have no recorded review.
-  - Evidence: CI success at `5b82093` (run 50454258712), before this sync. Windows VM 41/41 at `c47f3c7` (REPORTED; package `repo/` folder empty) does not cover the later test/workflow changes. `verify-index` and internal-machine validation: NOT RUN.
+  - Evidence: CI success at `ab64e83` (run 50778871655; 46 release-gate tests). **EXECUTION_VERIFIED, WINDOWS_VM (Founder-run, full transcript inspected)** at `ab64e83efe4641027f0bd7ea0673e108dc45f2d1` (4/4 blobs match the repo): VM `TMD-Win11-VM02` on host `DANGVIEN-HYPERV`, Windows PowerShell 5.1.26100.4202, fresh clone, `VerifyIndex`, `Build-UpdateIndex -Check` and `Test-ReleaseGate.ps1` all exit 0, `Release gate tests passed: 46`, working tree clean after; evidence in `C:\Users\ndvie\_verification-output\RG-02\20261222-125015` (outside the repo). Earlier 41/41 at `c47f3c7` is superseded. NOT RUN: post-merge `verify-index` on `main`, internal-machine validation.
   - Risk if merged: `main` has no branch protection and nothing auto-syncs the index, so a stale `update-source.json` is only reported after merge. RG-01 ADR is on `main`. Compatibility Bridge remains P0.
 
 ## Recently closed
@@ -27,7 +27,7 @@
 
 ## NEXT
 
-1. Founder: run RG-02 Windows VM validation (snapshot first), then internal-machine validation, on the current PR #93 head.
+1. Founder: run the same RG-02 block on an internal machine (VM step done), then decide on merge.
 2. Founder decision pending: whether to authorize a live read-only GitHub smoke test.
 3. Founder decision pending: production PolicyScope D3–D10.
 4. RG-02 merge needs: green CI on the exact head, both validations, Founder acceptance of the stale-index risk, and separate merge approval. Other open issues: #84, #81, #80, #75, #70.
