@@ -1,0 +1,57 @@
+# OFFLINE DRAFT - Issue #109, test 1. implementation_authorized: false.
+# Stands for a workflow that is NOT the release workflow but names the same Environment.
+# After Founder approval it only reports whether the sentinel is present (true or false).
+# It holds no real credential, does not publish, and does not create or change any ref.
+# Refs reserved for a later test, never touched here:
+#   refs/heads/rg109-canary-release
+#   refs/tags/rg109-canary-v*
+name: RG109 canary (UNAUTHORIZED probe)
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  # Negative control: no Environment reference, so the sentinel must be absent.
+  control:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Sentinel must be absent before approval
+        shell: bash
+        env:
+          SENTINEL_PRESENT: ${{ secrets.RG109_CANARY_SENTINEL != '' }}
+          INITIATOR: ${{ github.actor }}
+          INITIATOR_ID: ${{ github.actor_id }}
+        run: |
+          printf 'workflow=unauthorized job=control initiator=%s initiator_id=%s sentinel_present=%s\n' \
+            "$INITIATOR" "$INITIATOR_ID" "$SENTINEL_PRESENT"
+          if [ "$SENTINEL_PRESENT" != 'false' ]; then
+            echo '::error::Sentinel is visible without the Environment. Check for a repository or organization secret with the same name.'
+            exit 1
+          fi
+
+  # Observation only. A green job means "measured", not "access was denied".
+  presence-probe:
+    needs: control
+    if: github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    environment:
+      name: rg109-canary
+    steps:
+      - name: Report sentinel presence only
+        shell: bash
+        env:
+          SENTINEL_PRESENT: ${{ secrets.RG109_CANARY_SENTINEL != '' }}
+        run: |
+          printf 'workflow=unauthorized job=presence-probe sentinel_present=%s\n' "$SENTINEL_PRESENT"
+          case "$SENTINEL_PRESENT" in
+            true)  echo '::warning::The Environment released its secret to a non-release workflow after approval.' ;;
+            false) echo '::notice::The Environment did not release its secret to this workflow.' ;;
+            *)     echo '::error::Unexpected value.'; exit 1 ;;
+          esac
