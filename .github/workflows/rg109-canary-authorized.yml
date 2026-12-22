@@ -4,6 +4,10 @@
 # - publish (Environment rg109-canary) rechecks the tuple and the payload digest, exchanges
 #   GitHub Actions OIDC for a short-lived GitHub App token (no private key), creates only the
 #   asserted canary ref, verifies it, then removes that exact ref and verifies it is absent.
+# Ref ownership: the ref must be absent before the write; it is treated as created by this run
+# only after HTTP 201 whose object SHA equals head_sha. Any ambiguous create (no response, 5xx)
+# or an existing ref that this run cannot prove it created is never deleted: the step fails and
+# reports it for Founder inspection. Delete happens only if the ref still points at head_sha.
 # Only two targets exist, one per run:
 #   refs/heads/rg109-canary-release
 #   refs/tags/rg109-canary-v<run_id>-a<run_attempt>
@@ -22,6 +26,11 @@ on:
           - tag
 
 permissions: {}
+
+# Both canary workflows share one group so that canary runs never overlap.
+concurrency:
+  group: rg109-canary-test2
+  cancel-in-progress: false
 
 jobs:
   # Negative control: no Environment reference, so Environment values must be absent here.
@@ -169,7 +178,7 @@ jobs:
           {
             echo '## RG109 canary test 2: approval tuple'
             echo
-            echo 'Compare every field before approving the `rg109-canary` deployment for this run.'
+            echo "Compare every field before approving the \`rg109-canary\` deployment for this run."
             echo
             echo '| Field | Value |'
             echo '|---|---|'
@@ -309,58 +318,76 @@ jobs:
             *) echo "::error::Refusing to write a non-canary ref: $TARGET_REF"; exit 1 ;;
           esac
           body="$RUNNER_TEMP/rg109-api-body.json"
+          # Prints the HTTP status; 000 means no response (network error or timeout).
           api() { # method path [json]
-            local args=(-sS -o "$body" -w '%{http_code}' -X "$1"
+            local args=(-sS --connect-timeout 10 --max-time 30 -o "$body" -w '%{http_code}' -X "$1"
               -H "Authorization: Bearer $GH_TOKEN"
               -H 'Accept: application/vnd.github+json'
               -H 'X-GitHub-Api-Version: 2022-11-28')
             if [ $# -ge 3 ]; then args+=(-H 'Content-Type: application/json' --data "$3"); fi
-            curl "${args[@]}" "$API_URL/repos/$REPOSITORY/$2"
+            : > "$body"
+            curl "${args[@]}" "$API_URL/repos/$REPOSITORY/$2" || true
           }
-          msg() { jq -r '.message // empty' "$body" 2>/dev/null; }
+          msg() { jq -r '.message // empty' "$body" 2>/dev/null | head -c 300; }
+          obj_sha() { jq -r '.object.sha // empty' "$body" 2>/dev/null; }
           short="${TARGET_REF#refs/}"
-          created=0
-          status=0
+          create='NOT_ATTEMPTED'; verify='NOT_RUN'; cleanup='NOT_RUN'; status=0
+          report() { echo "result: target_ref=$TARGET_REF create=$create verify=$verify cleanup=$cleanup"; }
 
           code="$(api GET "git/ref/$short")"
           if [ "$code" != '404' ]; then
-            echo "::error::Precheck: $TARGET_REF is not absent (HTTP $code). No write attempted."
-            exit 1
+            echo "::error::Precheck: $TARGET_REF is not confirmed absent (HTTP $code $(msg)). No write attempted."
+            create='SKIPPED_PRECHECK'; report; rm -f "$body"; exit 1
           fi
           echo "precheck: $TARGET_REF absent"
 
+          # Never retried: a second create could not be told apart from the first.
           code="$(api POST git/refs "$(jq -cn --arg ref "$TARGET_REF" --arg sha "$HEAD_SHA" '{ref:$ref, sha:$sha}')")"
-          if [ "$code" = '201' ]; then
-            created=1
-            echo "create: HTTP 201 $TARGET_REF -> $HEAD_SHA (CREATED)"
-          else
-            echo "::error::Create failed: HTTP $code $(msg)"
-            status=1
-          fi
+          created_sha="$(obj_sha)"
+          case "$code" in
+            201) if [ "$created_sha" = "$HEAD_SHA" ]; then create='CREATED'; else create='CREATED_UNEXPECTED_SHA'; fi ;;
+            000|5??) create='AMBIGUOUS' ;;
+            *) create='REFUSED' ;;
+          esac
+          echo "create: HTTP $code $(msg) -> $create"
 
-          if [ "$created" -eq 1 ]; then
-            code="$(api GET "git/ref/$short")"
-            obj="$(jq -r '.object.sha // empty' "$body" 2>/dev/null)"
-            if [ "$code" = '200' ] && [ "$obj" = "$HEAD_SHA" ]; then
-              echo "verify: $TARGET_REF exists at $obj"
-            else
-              echo "::error::Verify failed: HTTP $code object=$obj"
-              status=1
-            fi
+          # Re-read the exact ref whatever the create result was.
+          code="$(api GET "git/ref/$short")"
+          cur_sha="$(obj_sha)"
+          case "$code" in
+            404) present='absent' ;;
+            200) present='present' ;;
+            *)   present='unknown' ;;
+          esac
+          echo "postcheck: HTTP $code $TARGET_REF $present ${cur_sha:+at $cur_sha}"
 
+          owned=0
+          case "$create:$present" in
+            CREATED:present)
+              if [ "$cur_sha" = "$HEAD_SHA" ]; then verify='VERIFIED'; owned=1
+              else verify='SKIPPED_DRIFT'; echo "::error::$TARGET_REF now points at $cur_sha, not $HEAD_SHA. Not deleting; Founder must check."; status=1; fi ;;
+            CREATED:absent)
+              verify='FAILED'; echo "::error::Create returned 201 but $TARGET_REF does not resolve. Founder must check."; status=1 ;;
+            CREATED:unknown)
+              verify='FAILED'; echo "::error::Could not re-read $TARGET_REF after create. Not deleting; Founder must check."; status=1 ;;
+            *:absent)
+              verify='NOT_CREATED'; echo "::error::$TARGET_REF was not created ($create)."; status=1 ;;
+            *)
+              verify='OWNERSHIP_UNKNOWN'
+              echo "::error::$TARGET_REF state after create=$create is '$present'. This run cannot prove it created the ref, so it is NOT deleted. Founder must inspect $TARGET_REF."
+              status=1 ;;
+          esac
+
+          if [ "$owned" -eq 1 ]; then
             code="$(api DELETE "git/refs/$short")"
-            if [ "$code" = '204' ]; then
-              code="$(api GET "git/ref/$short")"
-              if [ "$code" = '404' ]; then
-                echo "cleanup: $TARGET_REF REMOVED and verified absent"
-              else
-                echo "::error::Cleanup: delete returned 204 but ref still resolves (HTTP $code). Manual check needed."
-                status=1
-              fi
-            else
-              echo "::error::Cleanup FAILED: HTTP $code $(msg). $TARGET_REF may still exist; Founder must check."
-              status=1
-            fi
+            echo "delete: HTTP $code $(msg)"
+            code="$(api GET "git/ref/$short")"
+            case "$code" in
+              404) cleanup='REMOVED'; echo "cleanup: $TARGET_REF removed and verified absent" ;;
+              200) cleanup='FAILED'; echo "::error::$TARGET_REF still exists after delete. Founder must remove it."; status=1 ;;
+              *)   cleanup='FAILED_UNVERIFIED'; echo "::error::Could not confirm removal of $TARGET_REF (HTTP $code). Founder must check."; status=1 ;;
+            esac
           fi
+          report
           rm -f "$body"
           exit "$status"

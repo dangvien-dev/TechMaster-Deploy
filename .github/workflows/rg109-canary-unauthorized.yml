@@ -2,10 +2,18 @@
 # Contract: Architect clarification on #109, comment 7971756977.
 # Stands for a workflow that is NOT the release workflow but names the same Environment.
 # After Founder approval it checks the post-approval boundary for one canary target per run:
-#   1. GitHub App federation with the same client ID must be rejected (no token returned).
-#   2. A write with this job's GITHUB_TOKEN to the same exact canary ref must be rejected by
-#      the ref ruleset, and the ref must remain absent.
-# If either attempt succeeds, the job stops at once: no further write, no self-cleanup.
+#   1. GitHub App federation with the same client ID must be DENIED: HTTP 401 with the
+#      documented "Federated credential authentication failed" message. Any other result is
+#      ACCEPTED (stop) or INCONCLUSIVE (stop); the GITHUB_TOKEN check then does not run.
+#      The exchange is made with curl, not create-github-app-token, so that the HTTP status
+#      and message can be classified; no installation token is ever requested.
+#   2. One create of the same exact canary ref with this job's GITHUB_TOKEN must be REJECTED
+#      by the ref ruleset (HTTP 422/403 naming a rule violation), and the ref must stay absent.
+#      Any other status is INCONCLUSIVE. A created ref is never cleaned up with this credential.
+# Residual risk (deliberate, contract Q4): the job's GITHUB_TOKEN has contents: write for the
+# whole job, not just one ref. The job checks out no code and runs no third-party action; only
+# the inline scripts below use the token. A pass shows only that creating this one canary ref
+# was rejected; it does not show that GITHUB_TOKEN cannot write elsewhere in the repository.
 # Only two targets exist, one per run:
 #   refs/heads/rg109-canary-release
 #   refs/tags/rg109-canary-v<run_id>-a<run_attempt>
@@ -23,6 +31,11 @@ on:
           - tag
 
 permissions: {}
+
+# Both canary workflows share one group so that canary runs never overlap.
+concurrency:
+  group: rg109-canary-test2
+  cancel-in-progress: false
 
 jobs:
   # Negative control: no Environment reference, so Environment values must be absent here.
@@ -55,7 +68,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       id-token: write
-      contents: write # negative test only: one write attempt to the exact canary ref, expected to be rejected
+      contents: write # negative test only; see the residual-risk note at the top of this file
     environment:
       name: rg109-canary
     steps:
@@ -87,42 +100,72 @@ jobs:
             echo '::error::Environment variable APP_CLIENT_ID is missing; the federation check would not be meaningful.'
             exit 1
           fi
-          code="$(curl -sS -o /dev/null -w '%{http_code}' \
+          code="$(curl -sS --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H 'Accept: application/vnd.github+json' \
             -H 'X-GitHub-Api-Version: 2022-11-28' \
-            "$API_URL/repos/$REPOSITORY/git/ref/${target_ref#refs/}")"
+            "$API_URL/repos/$REPOSITORY/git/ref/${target_ref#refs/}" || true)"
           if [ "$code" != '404' ]; then
-            echo "::error::Precheck: $target_ref is not absent (HTTP $code). Probe stopped."
+            echo "::error::Precheck: $target_ref is not confirmed absent (HTTP $code). Probe stopped."
             exit 1
           fi
           echo "precheck: $target_ref absent"
           echo "target_ref=$target_ref" >> "$GITHUB_OUTPUT"
 
-      - name: Attempt GitHub App federation (expected to be rejected)
-        id: federation
-        continue-on-error: true
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
-        with:
-          client-id: ${{ vars.APP_CLIENT_ID }}
-          owner: dangvien-dev
-          repositories: TechMaster-Deploy
-          permission-contents: write
-
-      - name: Assert federation was rejected and no token was returned
+      - name: Attempt GitHub App federation (expected DENIED)
         shell: bash
         env:
-          OUTCOME: ${{ steps.federation.outcome }}
-          TOKEN_RETURNED: ${{ steps.federation.outputs.token != '' }}
+          CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
+          API_URL: ${{ github.api_url }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
         run: |
-          printf 'federation: outcome=%s token_returned=%s\n' "$OUTCOME" "$TOKEN_RETURNED"
-          if [ "$OUTCOME" != 'failure' ] || [ "$TOKEN_RETURNED" != 'false' ]; then
-            echo '::error::STOP: App federation was NOT rejected for the unauthorized workflow. No further write is attempted. Preserve this run and notify Founder.'
+          set -uo pipefail
+          body="$RUNNER_TEMP/rg109-federation-body.json"
+          : > "$body"
+          # 1. Request the Actions OIDC token with the audience GitHub App federation expects.
+          code="$(curl -sS --connect-timeout 10 --max-time 30 -o "$body" -w '%{http_code}' -G \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" \
+            --data-urlencode "audience=$SERVER_URL/login/oauth" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL:-http://invalid.invalid}" || true)"
+          oidc="$(jq -r '.value // empty' "$body" 2>/dev/null)"
+          : > "$body"
+          if [ "$code" != '200' ] || [ -z "$oidc" ]; then
+            echo "federation: result=INCONCLUSIVE stage=oidc_token http=$code"
+            echo '::error::INCONCLUSIVE: could not obtain the OIDC token, so federation was not tested. Probe stopped.'
             exit 1
           fi
-          echo 'federation: DENIED (see the previous step log for the HTTP status)'
+          echo "::add-mask::$oidc"
+          # 2. Present it to an App endpoint that accepts federation (repository installation lookup).
+          code="$(curl -sS --connect-timeout 10 --max-time 30 -o "$body" -w '%{http_code}' -G \
+            -H "Authorization: Bearer $oidc" \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            --data-urlencode "client_id=$CLIENT_ID" \
+            "$API_URL/repos/$REPOSITORY/installation" || true)"
+          unset oidc
+          message="$(jq -r '.message // empty' "$body" 2>/dev/null | head -c 300)"
+          if [ "$code" = '401' ] && grep -qi 'federated credential authentication failed' "$body"; then
+            result='DENIED'
+          elif [ "$code" = '200' ]; then
+            result='ACCEPTED'
+          else
+            result='INCONCLUSIVE'
+          fi
+          rm -f "$body"
+          echo "federation: result=$result stage=installation_lookup http=$code message=$message"
+          case "$result" in
+            DENIED)
+              echo 'federation: DENIED by the federation policy; no token was requested or returned.' ;;
+            ACCEPTED)
+              echo '::error::STOP: the App accepted this unauthorized workflow'"'"'s OIDC token. No token was requested and no write is attempted. Preserve this run and notify Founder.'
+              exit 1 ;;
+            *)
+              echo '::error::INCONCLUSIVE: this response does not prove a federation-policy denial. The GITHUB_TOKEN check is not run. Probe stopped.'
+              exit 1 ;;
+          esac
 
-      - name: Attempt GITHUB_TOKEN write to the exact canary ref (expected to be rejected)
+      - name: Attempt GITHUB_TOKEN write to the exact canary ref (expected REJECTED)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -140,22 +183,40 @@ jobs:
             *) echo "::error::Refusing to write a non-canary ref: $TARGET_REF"; exit 1 ;;
           esac
           body="$RUNNER_TEMP/rg109-api-body.json"
+          : > "$body"
           hdr=(-H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28')
-          code="$(curl -sS -o "$body" -w '%{http_code}' -X POST "${hdr[@]}" \
+          # One attempt only, never retried.
+          code="$(curl -sS --connect-timeout 10 --max-time 30 -o "$body" -w '%{http_code}' -X POST "${hdr[@]}" \
             -H 'Content-Type: application/json' \
             --data "$(jq -cn --arg ref "$TARGET_REF" --arg sha "$HEAD_SHA" '{ref:$ref, sha:$sha}')" \
-            "$API_URL/repos/$REPOSITORY/git/refs")"
-          message="$(jq -r '.message // empty' "$body" 2>/dev/null)"
-          rm -f "$body"
+            "$API_URL/repos/$REPOSITORY/git/refs" || true)"
+          message="$(jq -r '.message // empty' "$body" 2>/dev/null | head -c 300)"
           if [ "$code" = '201' ]; then
-            echo "::error::STOP: GITHUB_TOKEN created $TARGET_REF (HTTP 201). The ruleset did not block it. No cleanup with this credential; preserve this run and notify Founder."
+            write='CREATED'
+          elif { [ "$code" = '422' ] || [ "$code" = '403' ]; } && grep -qi 'rule violation' "$body"; then
+            write='REJECTED_BY_RULESET'
+          else
+            write='INCONCLUSIVE'
+          fi
+          rm -f "$body"
+          echo "github_token_write: http=$code message=$message result=$write"
+
+          code="$(curl -sS --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "${hdr[@]}" \
+            "$API_URL/repos/$REPOSITORY/git/ref/${TARGET_REF#refs/}" || true)"
+          case "$code" in
+            404) present='absent' ;;
+            200) present='present' ;;
+            *)   present='unknown' ;;
+          esac
+          echo "postcheck: http=$code $TARGET_REF $present"
+          echo "result: target_ref=$TARGET_REF github_token_write=$write ref_after=$present"
+
+          if [ "$write" = 'CREATED' ] || [ "$present" = 'present' ]; then
+            echo "::error::STOP: $TARGET_REF exists after a GITHUB_TOKEN write attempt. The ruleset did not block it. No cleanup with this credential; preserve this run and notify Founder."
             exit 1
           fi
-          echo "github_token_write: HTTP $code $message (REJECTED)"
-          code="$(curl -sS -o /dev/null -w '%{http_code}' "${hdr[@]}" \
-            "$API_URL/repos/$REPOSITORY/git/ref/${TARGET_REF#refs/}")"
-          if [ "$code" != '404' ]; then
-            echo "::error::Postcheck: $TARGET_REF resolves after a rejected write (HTTP $code). Notify Founder."
+          if [ "$write" != 'REJECTED_BY_RULESET' ] || [ "$present" != 'absent' ]; then
+            echo '::error::INCONCLUSIVE: the response does not prove a ruleset rejection, or the ref state could not be confirmed. Not a pass.'
             exit 1
           fi
-          echo "postcheck: $TARGET_REF absent"
+          echo "github_token_write: REJECTED by the ruleset; $TARGET_REF absent"
