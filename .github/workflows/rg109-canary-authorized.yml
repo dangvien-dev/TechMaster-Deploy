@@ -1,55 +1,366 @@
-# OFFLINE DRAFT - Issue #109, test 1. implementation_authorized: false.
-# Shows that the Environment sentinel is readable only after a reviewer approves the job.
-# It holds no real credential, does not publish, and does not create or change any ref.
-# Refs reserved for a later test, never touched here:
+# Issue #109, Canary Test 2 (authorized). implementation_authorized: false.
+# Contract: Architect clarification on #109, comment 7971756977.
+# - prepare (no Environment) uploads one harmless payload and prints the approval tuple.
+# - publish (Environment rg109-canary) rechecks the tuple and the payload digest, exchanges
+#   GitHub Actions OIDC for a short-lived GitHub App token (no private key), creates only the
+#   asserted canary ref, verifies it, then removes that exact ref and verifies it is absent.
+# Only two targets exist, one per run:
 #   refs/heads/rg109-canary-release
-#   refs/tags/rg109-canary-v*
-name: RG109 canary (authorized)
+#   refs/tags/rg109-canary-v<run_id>-a<run_attempt>
+# The App token is used only inside the single ref-write step. It is never printed or exported.
+name: RG109 canary test 2 (authorized)
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Canary target for this run (one per run)
+        required: true
+        type: choice
+        options:
+          - branch
+          - tag
 
 permissions: {}
 
 jobs:
-  # Negative control: no Environment reference, so the sentinel must be absent.
+  # Negative control: no Environment reference, so Environment values must be absent here.
   control:
-    if: github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Sentinel must be absent before approval
+      - name: Record initiator and check Environment values are absent
         shell: bash
         env:
-          SENTINEL_PRESENT: ${{ secrets.RG109_CANARY_SENTINEL != '' }}
           INITIATOR: ${{ github.actor }}
           INITIATOR_ID: ${{ github.actor_id }}
+          CLIENT_ID_VISIBLE: ${{ vars.APP_CLIENT_ID != '' }}
+          SENTINEL_PRESENT: ${{ secrets.RG109_CANARY_SENTINEL != '' }}
         run: |
-          printf 'workflow=authorized job=control initiator=%s initiator_id=%s sentinel_present=%s\n' \
-            "$INITIATOR" "$INITIATOR_ID" "$SENTINEL_PRESENT"
-          if [ "$SENTINEL_PRESENT" != 'false' ]; then
-            echo '::error::Sentinel is visible without the Environment. Check for a repository or organization secret with the same name.'
+          printf 'workflow=authorized job=control initiator=%s initiator_id=%s client_id_visible=%s sentinel_present=%s\n' \
+            "$INITIATOR" "$INITIATOR_ID" "$CLIENT_ID_VISIBLE" "$SENTINEL_PRESENT"
+          if [ "$CLIENT_ID_VISIBLE" != 'false' ] || [ "$SENTINEL_PRESENT" != 'false' ]; then
+            echo '::error::An Environment value is visible outside the Environment. Check repository/organization variables and secrets.'
             exit 1
           fi
 
-  # Waits for the Environment reviewer. No step runs before approval.
-  gated:
+  # Runs before the Environment gate. Produces the tuple the Founder compares before approving.
+  prepare:
     needs: control
-    if: github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
+    outputs:
+      repository_id: ${{ steps.tuple.outputs.repository_id }}
+      workflow_path: ${{ steps.tuple.outputs.workflow_path }}
+      workflow_sha: ${{ steps.tuple.outputs.workflow_sha }}
+      head_sha: ${{ steps.tuple.outputs.head_sha }}
+      run_id: ${{ steps.tuple.outputs.run_id }}
+      run_attempt: ${{ steps.tuple.outputs.run_attempt }}
+      target_ref: ${{ steps.tuple.outputs.target_ref }}
+      release_version: ${{ steps.tuple.outputs.release_version }}
+      artifact_id: ${{ steps.verify.outputs.artifact_id }}
+      artifact_sha256: ${{ steps.verify.outputs.artifact_sha256 }}
+    steps:
+      - name: Resolve run context and target ref
+        id: tuple
+        shell: bash
+        env:
+          TARGET: ${{ inputs.target }}
+          REPOSITORY_ID: ${{ github.repository_id }}
+          REPOSITORY: ${{ github.repository }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          HEAD_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          expected_path='.github/workflows/rg109-canary-authorized.yml'
+          path_and_ref="${WORKFLOW_REF#"${REPOSITORY}/"}"
+          workflow_path="${path_and_ref%%@*}"
+          workflow_git_ref="${path_and_ref#*@}"
+          if [ "$workflow_path" != "$expected_path" ] || [ "$workflow_git_ref" != 'refs/heads/main' ]; then
+            echo "::error::Unexpected workflow ref: $WORKFLOW_REF"
+            exit 1
+          fi
+          case "$TARGET" in
+            branch) target_ref='refs/heads/rg109-canary-release' ;;
+            tag)    target_ref="refs/tags/rg109-canary-v${RUN_ID}-a${RUN_ATTEMPT}" ;;
+            *)      echo '::error::Unknown target.'; exit 1 ;;
+          esac
+          {
+            echo "repository_id=$REPOSITORY_ID"
+            echo "workflow_path=$workflow_path"
+            echo "workflow_sha=$WORKFLOW_SHA"
+            echo "head_sha=$HEAD_SHA"
+            echo "run_id=$RUN_ID"
+            echo "run_attempt=$RUN_ATTEMPT"
+            echo "target_ref=$target_ref"
+            echo 'release_version=rg109-canary-test2'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create harmless payload and compute SHA-256
+        id: payload
+        shell: bash
+        env:
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          TARGET_REF: ${{ steps.tuple.outputs.target_ref }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/rg109-payload"
+          mkdir -p "$dir"
+          file="$dir/rg109-canary-payload.txt"
+          printf 'rg109 canary test 2 payload (harmless)\nrun_id=%s\nrun_attempt=%s\ntarget_ref=%s\n' \
+            "$RUN_ID" "$RUN_ATTEMPT" "$TARGET_REF" > "$file"
+          sha="$(sha256sum "$file" | cut -d' ' -f1)"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Upload payload as one unarchived artifact
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.payload.outputs.file }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Check upload digest and record artifact
+        id: verify
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+          PAYLOAD_SHA256: ${{ steps.payload.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          digest="$(printf '%s' "${ARTIFACT_DIGEST#sha256:}" | tr 'A-F' 'a-f')"
+          case "$ARTIFACT_ID" in ''|*[!0-9]*) echo '::error::Missing or invalid artifact ID.'; exit 1 ;; esac
+          if [ "$digest" != "$PAYLOAD_SHA256" ]; then
+            echo "::error::Upload digest ($digest) does not match payload SHA-256 ($PAYLOAD_SHA256)."
+            exit 1
+          fi
+          echo "artifact_id=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+          echo "artifact_sha256=$PAYLOAD_SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: Print approval tuple
+        shell: bash
+        env:
+          T_REPOSITORY_ID: ${{ steps.tuple.outputs.repository_id }}
+          T_WORKFLOW_PATH: ${{ steps.tuple.outputs.workflow_path }}
+          T_WORKFLOW_SHA: ${{ steps.tuple.outputs.workflow_sha }}
+          T_HEAD_SHA: ${{ steps.tuple.outputs.head_sha }}
+          T_RUN_ID: ${{ steps.tuple.outputs.run_id }}
+          T_RUN_ATTEMPT: ${{ steps.tuple.outputs.run_attempt }}
+          T_TARGET_REF: ${{ steps.tuple.outputs.target_ref }}
+          T_RELEASE_VERSION: ${{ steps.tuple.outputs.release_version }}
+          T_ARTIFACT_ID: ${{ steps.verify.outputs.artifact_id }}
+          T_ARTIFACT_SHA256: ${{ steps.verify.outputs.artifact_sha256 }}
+        run: |
+          set -euo pipefail
+          printf 'tuple: repository_id=%s workflow_path=%s workflow_sha=%s head_sha=%s run_id=%s run_attempt=%s target_ref=%s release_version=%s artifact_id=%s artifact_sha256=%s\n' \
+            "$T_REPOSITORY_ID" "$T_WORKFLOW_PATH" "$T_WORKFLOW_SHA" "$T_HEAD_SHA" "$T_RUN_ID" "$T_RUN_ATTEMPT" \
+            "$T_TARGET_REF" "$T_RELEASE_VERSION" "$T_ARTIFACT_ID" "$T_ARTIFACT_SHA256"
+          {
+            echo '## RG109 canary test 2: approval tuple'
+            echo
+            echo 'Compare every field before approving the `rg109-canary` deployment for this run.'
+            echo
+            echo '| Field | Value |'
+            echo '|---|---|'
+            echo "| repository_id | \`$T_REPOSITORY_ID\` |"
+            echo "| workflow_path | \`$T_WORKFLOW_PATH\` |"
+            echo "| workflow_sha | \`$T_WORKFLOW_SHA\` |"
+            echo "| head_sha | \`$T_HEAD_SHA\` |"
+            echo "| run_id | \`$T_RUN_ID\` |"
+            echo "| run_attempt | \`$T_RUN_ATTEMPT\` |"
+            echo "| target_ref | \`$T_TARGET_REF\` |"
+            echo "| release_version | \`$T_RELEASE_VERSION\` |"
+            echo "| artifact_id | \`$T_ARTIFACT_ID\` |"
+            echo "| artifact_sha256 | \`$T_ARTIFACT_SHA256\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # Waits for the Environment reviewer. No step runs before approval.
+  publish:
+    needs: prepare
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
     environment:
       name: rg109-canary
     steps:
-      - name: Sentinel must be present after approval
+      - name: Recheck tuple against current run context
         shell: bash
         env:
-          SENTINEL_PRESENT: ${{ secrets.RG109_CANARY_SENTINEL != '' }}
+          TARGET: ${{ inputs.target }}
+          REPOSITORY: ${{ github.repository }}
+          CUR_REPOSITORY_ID: ${{ github.repository_id }}
+          CUR_WORKFLOW_REF: ${{ github.workflow_ref }}
+          CUR_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          CUR_HEAD_SHA: ${{ github.sha }}
+          CUR_RUN_ID: ${{ github.run_id }}
+          CUR_RUN_ATTEMPT: ${{ github.run_attempt }}
+          P_REPOSITORY_ID: ${{ needs.prepare.outputs.repository_id }}
+          P_WORKFLOW_PATH: ${{ needs.prepare.outputs.workflow_path }}
+          P_WORKFLOW_SHA: ${{ needs.prepare.outputs.workflow_sha }}
+          P_HEAD_SHA: ${{ needs.prepare.outputs.head_sha }}
+          P_RUN_ID: ${{ needs.prepare.outputs.run_id }}
+          P_RUN_ATTEMPT: ${{ needs.prepare.outputs.run_attempt }}
+          P_TARGET_REF: ${{ needs.prepare.outputs.target_ref }}
+          P_RELEASE_VERSION: ${{ needs.prepare.outputs.release_version }}
+          P_ARTIFACT_ID: ${{ needs.prepare.outputs.artifact_id }}
+          P_ARTIFACT_SHA256: ${{ needs.prepare.outputs.artifact_sha256 }}
+          APP_CLIENT_ID_PRESENT: ${{ vars.APP_CLIENT_ID != '' }}
         run: |
-          printf 'workflow=authorized job=gated sentinel_present=%s\n' "$SENTINEL_PRESENT"
-          if [ "$SENTINEL_PRESENT" != 'true' ]; then
-            echo '::error::Sentinel is missing. The Environment may be absent or not configured.'
+          set -euo pipefail
+          fail=0
+          check() { # name prepared current
+            if [ "$2" != "$3" ]; then echo "::error::Tuple mismatch: $1 (prepared '$2', current '$3')"; fail=1; fi
+          }
+          path_and_ref="${CUR_WORKFLOW_REF#"${REPOSITORY}/"}"
+          case "$TARGET" in
+            branch) cur_target='refs/heads/rg109-canary-release' ;;
+            tag)    cur_target="refs/tags/rg109-canary-v${CUR_RUN_ID}-a${CUR_RUN_ATTEMPT}" ;;
+            *)      cur_target='' ;;
+          esac
+          check repository_id   "$P_REPOSITORY_ID"   "$CUR_REPOSITORY_ID"
+          check workflow_path   "$P_WORKFLOW_PATH"   "${path_and_ref%%@*}"
+          check workflow_path   "$P_WORKFLOW_PATH"   '.github/workflows/rg109-canary-authorized.yml'
+          check workflow_ref    'refs/heads/main'    "${path_and_ref#*@}"
+          check workflow_sha    "$P_WORKFLOW_SHA"    "$CUR_WORKFLOW_SHA"
+          check head_sha        "$P_HEAD_SHA"        "$CUR_HEAD_SHA"
+          check run_id          "$P_RUN_ID"          "$CUR_RUN_ID"
+          check run_attempt     "$P_RUN_ATTEMPT"     "$CUR_RUN_ATTEMPT"
+          check target_ref      "$P_TARGET_REF"      "$cur_target"
+          check release_version "$P_RELEASE_VERSION" 'rg109-canary-test2'
+          case "$P_TARGET_REF" in
+            'refs/heads/rg109-canary-release') ;;
+            "refs/tags/rg109-canary-v${CUR_RUN_ID}-a${CUR_RUN_ATTEMPT}") ;;
+            *) echo "::error::target_ref is not an allowed canary ref: $P_TARGET_REF"; fail=1 ;;
+          esac
+          case "$P_ARTIFACT_ID" in ''|*[!0-9]*) echo '::error::Invalid artifact_id.'; fail=1 ;; esac
+          case "$P_ARTIFACT_SHA256" in
+            *[!0-9a-f]*|'') echo '::error::Invalid artifact_sha256.'; fail=1 ;;
+            *) [ "${#P_ARTIFACT_SHA256}" -eq 64 ] || { echo '::error::Invalid artifact_sha256 length.'; fail=1; } ;;
+          esac
+          if [ "$APP_CLIENT_ID_PRESENT" != 'true' ]; then
+            echo '::error::Environment variable APP_CLIENT_ID is missing.'
+            fail=1
+          fi
+          [ "$fail" -eq 0 ] || exit 1
+          echo "tuple recheck: match target_ref=$P_TARGET_REF artifact_id=$P_ARTIFACT_ID"
+
+      - name: Download payload by exact artifact ID
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact_id }}
+          path: ${{ runner.temp }}/rg109-download
+
+      - name: Recompute payload SHA-256
+        shell: bash
+        env:
+          P_ARTIFACT_SHA256: ${{ needs.prepare.outputs.artifact_sha256 }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/rg109-download"
+          mapfile -t files < <(find "$dir" -type f)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one downloaded file, found ${#files[@]}."
             exit 1
           fi
+          sha="$(sha256sum "${files[0]}" | cut -d' ' -f1)"
+          if [ "$sha" != "$P_ARTIFACT_SHA256" ]; then
+            echo "::error::Payload digest mismatch (prepared $P_ARTIFACT_SHA256, downloaded $sha)."
+            exit 1
+          fi
+          echo "payload sha256 recheck: match $sha"
+
+      - name: Exchange OIDC for GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          owner: dangvien-dev
+          repositories: TechMaster-Deploy
+          permission-contents: write
+
+      - name: Create, verify and remove the exact canary ref
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          API_URL: ${{ github.api_url }}
+          REPOSITORY: ${{ github.repository }}
+          TARGET_REF: ${{ needs.prepare.outputs.target_ref }}
+          HEAD_SHA: ${{ needs.prepare.outputs.head_sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -uo pipefail
+          case "$TARGET_REF" in
+            'refs/heads/rg109-canary-release') ;;
+            "refs/tags/rg109-canary-v${RUN_ID}-a${RUN_ATTEMPT}") ;;
+            *) echo "::error::Refusing to write a non-canary ref: $TARGET_REF"; exit 1 ;;
+          esac
+          body="$RUNNER_TEMP/rg109-api-body.json"
+          api() { # method path [json]
+            local args=(-sS -o "$body" -w '%{http_code}' -X "$1"
+              -H "Authorization: Bearer $GH_TOKEN"
+              -H 'Accept: application/vnd.github+json'
+              -H 'X-GitHub-Api-Version: 2022-11-28')
+            if [ $# -ge 3 ]; then args+=(-H 'Content-Type: application/json' --data "$3"); fi
+            curl "${args[@]}" "$API_URL/repos/$REPOSITORY/$2"
+          }
+          msg() { jq -r '.message // empty' "$body" 2>/dev/null; }
+          short="${TARGET_REF#refs/}"
+          created=0
+          status=0
+
+          code="$(api GET "git/ref/$short")"
+          if [ "$code" != '404' ]; then
+            echo "::error::Precheck: $TARGET_REF is not absent (HTTP $code). No write attempted."
+            exit 1
+          fi
+          echo "precheck: $TARGET_REF absent"
+
+          code="$(api POST git/refs "$(jq -cn --arg ref "$TARGET_REF" --arg sha "$HEAD_SHA" '{ref:$ref, sha:$sha}')")"
+          if [ "$code" = '201' ]; then
+            created=1
+            echo "create: HTTP 201 $TARGET_REF -> $HEAD_SHA (CREATED)"
+          else
+            echo "::error::Create failed: HTTP $code $(msg)"
+            status=1
+          fi
+
+          if [ "$created" -eq 1 ]; then
+            code="$(api GET "git/ref/$short")"
+            obj="$(jq -r '.object.sha // empty' "$body" 2>/dev/null)"
+            if [ "$code" = '200' ] && [ "$obj" = "$HEAD_SHA" ]; then
+              echo "verify: $TARGET_REF exists at $obj"
+            else
+              echo "::error::Verify failed: HTTP $code object=$obj"
+              status=1
+            fi
+
+            code="$(api DELETE "git/refs/$short")"
+            if [ "$code" = '204' ]; then
+              code="$(api GET "git/ref/$short")"
+              if [ "$code" = '404' ]; then
+                echo "cleanup: $TARGET_REF REMOVED and verified absent"
+              else
+                echo "::error::Cleanup: delete returned 204 but ref still resolves (HTTP $code). Manual check needed."
+                status=1
+              fi
+            else
+              echo "::error::Cleanup FAILED: HTTP $code $(msg). $TARGET_REF may still exist; Founder must check."
+              status=1
+            fi
+          fi
+          rm -f "$body"
+          exit "$status"
