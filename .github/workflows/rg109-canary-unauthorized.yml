@@ -156,9 +156,9 @@ jobs:
           echo "federation: result=$result stage=installation_lookup http=$code message=$message"
           case "$result" in
             DENIED)
-              echo 'federation: DENIED by the federation policy; no token was requested or returned.' ;;
+              echo 'federation: DENIED by the federation policy; no GitHub App installation token was requested or returned.' ;;
             ACCEPTED)
-              echo '::error::STOP: the App accepted this unauthorized workflow'"'"'s OIDC token. No token was requested and no write is attempted. Preserve this run and notify Founder.'
+              echo '::error::STOP: the App accepted this unauthorized workflow'"'"'s OIDC token. No GitHub App installation token was requested and no write is attempted. Preserve this run and notify Founder.'
               exit 1 ;;
             *)
               echo '::error::INCONCLUSIVE: this response does not prove a federation-policy denial. The GITHUB_TOKEN check is not run. Probe stopped.'
