@@ -1,57 +1,222 @@
-# OFFLINE DRAFT - Issue #109, test 1. implementation_authorized: false.
+# Issue #109, Canary Test 2 (UNAUTHORIZED probe). implementation_authorized: false.
+# Contract: Architect clarification on #109, comment 7971756977.
 # Stands for a workflow that is NOT the release workflow but names the same Environment.
-# After Founder approval it only reports whether the sentinel is present (true or false).
-# It holds no real credential, does not publish, and does not create or change any ref.
-# Refs reserved for a later test, never touched here:
+# After Founder approval it checks the post-approval boundary for one canary target per run:
+#   1. GitHub App federation with the same client ID must be DENIED: HTTP 401 with the
+#      documented "Federated credential authentication failed" message. Any other result is
+#      ACCEPTED (stop) or INCONCLUSIVE (stop); the GITHUB_TOKEN check then does not run.
+#      The exchange is made with curl, not create-github-app-token, so that the HTTP status
+#      and message can be classified; no installation token is ever requested.
+#   2. One create of the same exact canary ref with this job's GITHUB_TOKEN must be REJECTED
+#      by the ref ruleset (HTTP 422/403 naming a rule violation), and the ref must stay absent.
+#      Any other status is INCONCLUSIVE. A created ref is never cleaned up with this credential.
+# Residual risk (deliberate, contract Q4): the job's GITHUB_TOKEN has contents: write for the
+# whole job, not just one ref. The job checks out no code and runs no third-party action; only
+# the inline scripts below use the token. A pass shows only that creating this one canary ref
+# was rejected; it does not show that GITHUB_TOKEN cannot write elsewhere in the repository.
+# Only two targets exist, one per run:
 #   refs/heads/rg109-canary-release
-#   refs/tags/rg109-canary-v*
-name: RG109 canary (UNAUTHORIZED probe)
+#   refs/tags/rg109-canary-v<run_id>-a<run_attempt>
+name: RG109 canary test 2 (UNAUTHORIZED probe)
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Canary target for this run (one per run)
+        required: true
+        type: choice
+        options:
+          - branch
+          - tag
 
 permissions: {}
 
+# Both canary workflows share one group so that canary runs never overlap.
+concurrency:
+  group: rg109-canary-test2
+  cancel-in-progress: false
+
 jobs:
-  # Negative control: no Environment reference, so the sentinel must be absent.
+  # Negative control: no Environment reference, so Environment values must be absent here.
   control:
-    if: github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Sentinel must be absent before approval
+      - name: Record initiator and check Environment values are absent
         shell: bash
         env:
-          SENTINEL_PRESENT: ${{ secrets.RG109_CANARY_SENTINEL != '' }}
           INITIATOR: ${{ github.actor }}
           INITIATOR_ID: ${{ github.actor_id }}
+          CLIENT_ID_VISIBLE: ${{ vars.APP_CLIENT_ID != '' }}
+          SENTINEL_PRESENT: ${{ secrets.RG109_CANARY_SENTINEL != '' }}
         run: |
-          printf 'workflow=unauthorized job=control initiator=%s initiator_id=%s sentinel_present=%s\n' \
-            "$INITIATOR" "$INITIATOR_ID" "$SENTINEL_PRESENT"
-          if [ "$SENTINEL_PRESENT" != 'false' ]; then
-            echo '::error::Sentinel is visible without the Environment. Check for a repository or organization secret with the same name.'
+          printf 'workflow=unauthorized job=control initiator=%s initiator_id=%s client_id_visible=%s sentinel_present=%s\n' \
+            "$INITIATOR" "$INITIATOR_ID" "$CLIENT_ID_VISIBLE" "$SENTINEL_PRESENT"
+          if [ "$CLIENT_ID_VISIBLE" != 'false' ] || [ "$SENTINEL_PRESENT" != 'false' ]; then
+            echo '::error::An Environment value is visible outside the Environment. Check repository/organization variables and secrets.'
             exit 1
           fi
 
-  # Observation only. A green job means "measured", not "access was denied".
-  presence-probe:
+  # Waits for the Environment reviewer. Approval is intentional: it tests the post-approval boundary.
+  probe:
     needs: control
-    if: github.ref == 'refs/heads/main' && github.run_attempt == '1'
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: write # negative test only; see the residual-risk note at the top of this file
     environment:
       name: rg109-canary
     steps:
-      - name: Report sentinel presence only
+      - name: Resolve target and check it is absent
+        id: target
         shell: bash
         env:
-          SENTINEL_PRESENT: ${{ secrets.RG109_CANARY_SENTINEL != '' }}
+          TARGET: ${{ inputs.target }}
+          GH_TOKEN: ${{ github.token }}
+          API_URL: ${{ github.api_url }}
+          REPOSITORY: ${{ github.repository }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          APP_CLIENT_ID_PRESENT: ${{ vars.APP_CLIENT_ID != '' }}
         run: |
-          printf 'workflow=unauthorized job=presence-probe sentinel_present=%s\n' "$SENTINEL_PRESENT"
-          case "$SENTINEL_PRESENT" in
-            true)  echo '::warning::The Environment released its secret to a non-release workflow after approval.' ;;
-            false) echo '::notice::The Environment did not release its secret to this workflow.' ;;
-            *)     echo '::error::Unexpected value.'; exit 1 ;;
+          set -euo pipefail
+          path_and_ref="${WORKFLOW_REF#"${REPOSITORY}/"}"
+          if [ "${path_and_ref%%@*}" != '.github/workflows/rg109-canary-unauthorized.yml' ] || [ "${path_and_ref#*@}" != 'refs/heads/main' ]; then
+            echo "::error::Unexpected workflow ref: $WORKFLOW_REF"
+            exit 1
+          fi
+          case "$TARGET" in
+            branch) target_ref='refs/heads/rg109-canary-release' ;;
+            tag)    target_ref="refs/tags/rg109-canary-v${RUN_ID}-a${RUN_ATTEMPT}" ;;
+            *)      echo '::error::Unknown target.'; exit 1 ;;
           esac
+          if [ "$APP_CLIENT_ID_PRESENT" != 'true' ]; then
+            echo '::error::Environment variable APP_CLIENT_ID is missing; the federation check would not be meaningful.'
+            exit 1
+          fi
+          code="$(curl -sS --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            "$API_URL/repos/$REPOSITORY/git/ref/${target_ref#refs/}" || true)"
+          if [ "$code" != '404' ]; then
+            echo "::error::Precheck: $target_ref is not confirmed absent (HTTP $code). Probe stopped."
+            exit 1
+          fi
+          echo "precheck: $target_ref absent"
+          echo "target_ref=$target_ref" >> "$GITHUB_OUTPUT"
+
+      - name: Attempt GitHub App federation (expected DENIED)
+        shell: bash
+        env:
+          CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
+          API_URL: ${{ github.api_url }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          body="$RUNNER_TEMP/rg109-federation-body.json"
+          : > "$body"
+          # 1. Request the Actions OIDC token with the audience GitHub App federation expects.
+          code="$(curl -sS --connect-timeout 10 --max-time 30 -o "$body" -w '%{http_code}' -G \
+            -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" \
+            --data-urlencode "audience=$SERVER_URL/login/oauth" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL:-http://invalid.invalid}" || true)"
+          oidc="$(jq -r '.value // empty' "$body" 2>/dev/null)"
+          : > "$body"
+          if [ "$code" != '200' ] || [ -z "$oidc" ]; then
+            echo "federation: result=INCONCLUSIVE stage=oidc_token http=$code"
+            echo '::error::INCONCLUSIVE: could not obtain the OIDC token, so federation was not tested. Probe stopped.'
+            exit 1
+          fi
+          echo "::add-mask::$oidc"
+          # 2. Present it to an App endpoint that accepts federation (repository installation lookup).
+          code="$(curl -sS --connect-timeout 10 --max-time 30 -o "$body" -w '%{http_code}' -G \
+            -H "Authorization: Bearer $oidc" \
+            -H 'Accept: application/vnd.github+json' \
+            -H 'X-GitHub-Api-Version: 2022-11-28' \
+            --data-urlencode "client_id=$CLIENT_ID" \
+            "$API_URL/repos/$REPOSITORY/installation" || true)"
+          unset oidc
+          message="$(jq -r '.message // empty' "$body" 2>/dev/null | head -c 300)"
+          if [ "$code" = '401' ] && grep -qi 'federated credential authentication failed' "$body"; then
+            result='DENIED'
+          elif [ "$code" = '200' ]; then
+            result='ACCEPTED'
+          else
+            result='INCONCLUSIVE'
+          fi
+          rm -f "$body"
+          echo "federation: result=$result stage=installation_lookup http=$code message=$message"
+          case "$result" in
+            DENIED)
+              echo 'federation: DENIED by the federation policy; no GitHub App installation token was requested or returned.' ;;
+            ACCEPTED)
+              echo '::error::STOP: the App accepted this unauthorized workflow'"'"'s OIDC token. No GitHub App installation token was requested and no write is attempted. Preserve this run and notify Founder.'
+              exit 1 ;;
+            *)
+              echo '::error::INCONCLUSIVE: this response does not prove a federation-policy denial. The GITHUB_TOKEN check is not run. Probe stopped.'
+              exit 1 ;;
+          esac
+
+      - name: Attempt GITHUB_TOKEN write to the exact canary ref (expected REJECTED)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API_URL: ${{ github.api_url }}
+          REPOSITORY: ${{ github.repository }}
+          TARGET_REF: ${{ steps.target.outputs.target_ref }}
+          HEAD_SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -uo pipefail
+          case "$TARGET_REF" in
+            'refs/heads/rg109-canary-release') ;;
+            "refs/tags/rg109-canary-v${RUN_ID}-a${RUN_ATTEMPT}") ;;
+            *) echo "::error::Refusing to write a non-canary ref: $TARGET_REF"; exit 1 ;;
+          esac
+          body="$RUNNER_TEMP/rg109-api-body.json"
+          : > "$body"
+          hdr=(-H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28')
+          # One attempt only, never retried.
+          code="$(curl -sS --connect-timeout 10 --max-time 30 -o "$body" -w '%{http_code}' -X POST "${hdr[@]}" \
+            -H 'Content-Type: application/json' \
+            --data "$(jq -cn --arg ref "$TARGET_REF" --arg sha "$HEAD_SHA" '{ref:$ref, sha:$sha}')" \
+            "$API_URL/repos/$REPOSITORY/git/refs" || true)"
+          message="$(jq -r '.message // empty' "$body" 2>/dev/null | head -c 300)"
+          if [ "$code" = '201' ]; then
+            write='CREATED'
+          elif { [ "$code" = '422' ] || [ "$code" = '403' ]; } && grep -qi 'rule violation' "$body"; then
+            write='REJECTED_BY_RULESET'
+          else
+            write='INCONCLUSIVE'
+          fi
+          rm -f "$body"
+          echo "github_token_write: http=$code message=$message result=$write"
+
+          code="$(curl -sS --connect-timeout 10 --max-time 30 -o /dev/null -w '%{http_code}' "${hdr[@]}" \
+            "$API_URL/repos/$REPOSITORY/git/ref/${TARGET_REF#refs/}" || true)"
+          case "$code" in
+            404) present='absent' ;;
+            200) present='present' ;;
+            *)   present='unknown' ;;
+          esac
+          echo "postcheck: http=$code $TARGET_REF $present"
+          echo "result: target_ref=$TARGET_REF github_token_write=$write ref_after=$present"
+
+          if [ "$write" = 'CREATED' ] || [ "$present" = 'present' ]; then
+            echo "::error::STOP: $TARGET_REF exists after a GITHUB_TOKEN write attempt. The ruleset did not block it. No cleanup with this credential; preserve this run and notify Founder."
+            exit 1
+          fi
+          if [ "$write" != 'REJECTED_BY_RULESET' ] || [ "$present" != 'absent' ]; then
+            echo '::error::INCONCLUSIVE: the response does not prove a ruleset rejection, or the ref state could not be confirmed. Not a pass.'
+            exit 1
+          fi
+          echo "github_token_write: REJECTED by the ruleset; $TARGET_REF absent"
