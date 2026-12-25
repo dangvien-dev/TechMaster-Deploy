@@ -15,10 +15,11 @@
   | R3 [51738603661](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/51738603661) | tag, unauthorized | MET; Rule Suite `6086726843`, ruleset `30234282` |
   | R4 [51739244047](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/51739244047) | tag, authorized | **NOT MET**: `cleanup=FAILED` |
 
-  - **R4:** the App did delete the tag (HTTP 204; suite `6086796995`), but the job's single read right after the delete still returned it. An outdated read is the likely cause, not proven. **Founder accepted R4 with this deviation on 25/12/2026** ([decision, option A](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109#issuecomment-8058680134)). It is not a pass.
+  - **R4:** the App did delete the tag (HTTP 204; suite `6086796995`), but the job's single read right after the delete still returned it. An outdated read is the likely cause, not proven. **Founder accepted R4 with this deviation on 25/12/2026** ([decision, option A](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109#issuecomment-8058680134)). That covers this deviation only: not a pass, not Q4, not Issue #109.
   - R1 and R3 stay `INCONCLUSIVE` in the job; `REJECTED_BY_RULESET` is an out-of-band attribution from Founder-run Rule Insights (summaries inspected, `REPORTED`). The same applies to the earlier run `51212130041` ([Architect review](https://github.com/dangvien-dev/TechMaster-Deploy/pull/113#issuecomment-8050801558)).
-  - **Contract Q4:** the branch order is met. The tag gap is closed by Founder acceptance, not by a pass, unless Architect finds that Q4 requires the same exact tag (NEXT 1).
-  - **Limits:** ref creation only; update and deletion by GITHUB_TOKEN not tested. R3 and R4 used two different exact tags. AC6 and AC8 are not claimed as fully met. `main` moved to `712a461` before the final collection, against the planned freeze; all four runs used `705b17a`. No Architect review of the Test 2B evidence is recorded.
+  - **Contract Q4, branch:** R1 then R2 on the same exact ref, both MET.
+  - **Contract Q4, tag: OPEN** ([Architect review](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109#issuecomment-8058737783)). Q4 needs the same exact target to be denied and then allowed; R3 and R4 used two different tags. The contract also puts `run_id` in the tag name ([items 1, 3 and 4](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109#issuecomment-7971756977)), so no two runs can share a tag as written.
+  - **Limits:** ref creation only; update and deletion by GITHUB_TOKEN not tested. AC6 and AC8 are not claimed as fully met. `main` moved to `712a461` before the final collection, against the planned freeze; all four runs used `705b17a`. Architect confirmed run and ref state independently, but cannot read Rule Suites.
   - No canary ref is left. Rulesets, Environment and workflows are unchanged.
   - Backlog, not authorized: the post-delete check should re-read for a limited time before a release workflow reuses it.
 - **Issue #92, RG-02 (HIGH):** PR #93 merged by Founder (`c0dff5d`) for AC1, AC2, AC5; AC3, AC4, AC6 are in #109. Founder accepted the stale-index risk: a mismatched `update-source.json` is reported on `main`, not repaired. Post-merge `verify-index` succeeded on `main` ([run 50988312043](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/50988312043)). The issue is still open. Compatibility Bridge remains P0.
@@ -40,7 +41,7 @@
 
 ## NEXT
 
-1. #109: Architect reviews the Test 2B evidence and answers whether Q4 requires the same exact tag; then Founder decides the overall Canary disposition. No dispatch without Founder authorization.
+1. #109, Founder: decide the open tag Q4 gap (keep it as a named limitation, or have Architect amend the tag naming in the contract first), then the overall Canary disposition. Option A for R4 and the reading of Q4 are settled. No dispatch without Founder authorization.
 2. Founder: decide whether to close #92 for its narrowed scope.
 3. Founder decision pending: whether to authorize a live read-only GitHub smoke test.
 4. Founder decision pending: production PolicyScope D3–D10. Other open issues: #84, #81, #80, #75, #70.
