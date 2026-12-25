@@ -42,6 +42,12 @@ try{
     Assert (-not ((Get-DeployPrinterErrorText 283 $old) -match 'Chế độ tương thích')) 'The RPC mode is not suggested on Windows 10'
     Assert ((Get-DeployPrinterErrorText 1801 $modern) -match '0x00000709' -and (Get-DeployPrinterErrorText 1801 ([pscustomobject]@{Build=22631;RpcNamedPipes=$true})) -notmatch 'Chế độ tương thích') '0x00000709 suggests the RPC mode only while it is off'
     Assert ((Get-DeployPrinterErrorText 3019 $modern) -match '0x00000bcb' -and (Get-DeployPrinterErrorText 3019 $modern) -match 'thư mục driver') '0x00000bcb leads to installing the driver as administrator'
+    # T0-2 (#81): 0x00000bcb with the driver already installed must not ask for the same driver again.
+    $noDriver='Máy này cần driver của máy in trước khi kết nối (0x00000bcb). Bấm Chọn thư mục driver…, chọn bộ driver của hãng có đúng model máy chủ đang dùng (Canon LBP2900) để app cài bằng quyền Administrator, rồi kết nối lại.'
+    Assert ((Get-DeployPrinterErrorText 3019 ([pscustomobject]@{Build=26200;Architecture='amd64';RpcNamedPipes=$true;RemoteDriver='Canon LBP2900';LocalDriver=$false;RemoteQuery='Found'})) -ceq $noDriver -and (Get-DeployPrinterErrorText 3019) -ceq $noDriver.Replace(' (Canon LBP2900)','')) '0x00000bcb without the local driver, or without data, keeps its exact message'
+    $text=Get-DeployPrinterErrorText 3019 ([pscustomobject]@{Build=26200;Architecture='amd64';RpcNamedPipes=$true;RemoteDriver='Canon LBP2900';LocalDriver=$true;RemoteQuery='Found'})
+    Assert ($text -match '0x00000bcb' -and $text -match 'dù máy này đã có driver cùng tên' -and $text -match 'chưa xác định được nguyên nhân' -and $text -match 'driver máy chủ Canon LBP2900' -and $text -match 'Windows build 26200' -and $text -match 'RPC qua named pipes' -and $text -match 'đối chiếu phiên bản driver' -and $text -match 'chỉ xem, không nới lỏng' -and $text -match 'theo IP') "0x00000bcb with the driver installed shows the observed data and the next checks ($text)"
+    Assert ($text -notmatch 'Chọn thư mục driver|cần driver của máy in') '0x00000bcb with the driver installed does not ask for the driver again'
     Assert ((Get-DeployPrinterErrorText 1326) -match 'Sai tài khoản' -and (Get-DeployPrinterErrorText 1272) -match 'Guest' -and (Get-DeployPrinterErrorText 4321) -match '0x000010e1') 'Logon codes reuse the LAN messages; others show their hex code'
 
     # ---------- INF ----------
@@ -857,6 +863,12 @@ ESTUDIO="TOSHIBA e-STUDIO2010AC PCL6"
         Assert ($run.Failure -match ('Bước kết nối máy in \(Add-Printer\): .*'+$pair[1]) -and $e.Stage -ceq 'AddPrinter' -and $e.Hex -ceq $pair[1] -and $e.Code -eq $pair[0] -and $e.Build -eq 22631 -and $e.Architecture -ceq 'amd64' -and $e.RemoteQuery -ceq 'Found' -and $e.RemoteDriver -ceq 'Canon LBP2900; Series' -and $e.Smb -eq $true) "B04-AC07 $($pair[1]) is tied to the Add-Printer stage with the environment in the log"
         Assert (-not $run.Log.Contains($secret) -and -not $run.Failure.Contains($secret)) "B04-AC09 $($pair[1]): the password is in neither the log nor the message"
     }
+
+    # T0-2 (#81): the whole message of a run must not contradict itself when the client already has the server driver.
+    Reset-B04;[void]$script:drivers.Add('Canon LBP2900; Series');$script:connectFailure=[Exception]::new('Add-Printer failed',[ComponentModel.Win32Exception]::new(3019))
+    $run=Apply-B04
+    $e=@($run.Events | Where-Object {$_.Event -eq 'connect-failed'})[0].Data
+    Assert ($e.Hex -ceq '0x00000bcb' -and $run.Failure -match 'Bước kết nối máy in \(Add-Printer\): .*0x00000bcb' -and $run.Failure -match 'đã có driver cùng tên' -and $run.Failure -notmatch 'Chọn thư mục driver|cần driver của máy in|chưa có driver') "0x00000bcb end to end with the driver already installed ($($run.Failure))"
 
     # AC08 partial side effects
     Reset-B04;$script:connectFailure=[Exception]::new('Add-Printer failed',[ComponentModel.Win32Exception]::new(1003))
