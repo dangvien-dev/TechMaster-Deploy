@@ -298,6 +298,6 @@ function Get-DeployHealthSorted($Items) {
 }
 function Format-DeployHealthText($Items,$Summary,[datetime]$Time,[string]$Computer) {
     $lines=@('KHÁM SỨC KHỎE MÁY – TechMaster Deploy',('Máy: '+$Computer),('Thời điểm: '+$Time.ToString('dd/MM/yyyy HH:mm',[Globalization.CultureInfo]::InvariantCulture)),$Summary.Text,'')
-    foreach($item in @(Get-DeployHealthSorted $Items)){$lines+='['+(Get-DeployHealthStateText $item)+'] '+$item.Title+': '+$item.Detail+$(if($item.Advice){' → '+$item.Advice}else{''})}
+    foreach($item in @(Get-DeployHealthSorted $Items)){$lines+='['+(Get-DeployHealthStateText $item)+'] '+$item.Title.TrimEnd(':')+': '+$item.Detail+$(if($item.Advice){' → '+$item.Advice}else{''})}
     ($lines+''+(Get-DeployHealthNote)) -join "`r`n"
 }

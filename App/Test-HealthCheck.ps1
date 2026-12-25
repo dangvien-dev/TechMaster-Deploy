@@ -189,7 +189,8 @@ try{
     Assert ($script:batteryFolders.Count -eq 1 -and -not (Test-Path -LiteralPath $script:batteryFolders[0])) 'The temporary battery report folder is removed'
     Assert-Private $run 'Normal run'
     $copy=Format-DeployHealthText $run.Items $run.Result.Summary ([datetime]'2026-12-25T08:00:00') 'MAY-KHACH'
-    Assert ($copy -match 'MAY-KHACH' -and $copy -match '25/12/2026 08:00' -and $copy -match 'ngưỡng sàng lọc' -and @($run.Items | Where-Object {-not $copy.Contains($_.Title+': ')}).Count -eq 0) 'The copied text has the computer, the time, the threshold note and every item'
+    Assert ($copy -match 'MAY-KHACH' -and $copy -match '25/12/2026 08:00' -and $copy -match 'ngưỡng sàng lọc' -and @($run.Items | Where-Object {-not $copy.Contains($_.Title.TrimEnd(':')+': ')}).Count -eq 0) 'The copied text has the computer, the time, the threshold note and every item'
+    Assert (-not $copy.Contains('::') -and $copy.Contains('Ổ '+$env:SystemDrive+' trống')) 'A drive letter is followed by one colon only (seen on a real desktop)'
 
     # ---------- One failing source does not stop the others ----------
     foreach($case in @(@('MSFT_PhysicalDisk','disk','Không đọc được thông tin ổ đĩa'),@('Win32_LogicalDisk','volume','Không đọc được'),@('Win32_PhysicalMemory','memory','Không đọc được'),@('Win32_PnPEntity','devices','Không đọc được'))){
