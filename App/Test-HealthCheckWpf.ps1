@@ -92,13 +92,15 @@ $window.ShowInTaskbar=$false;$window.WindowStartupLocation='Manual';$window.Left
 $window.Add_Closed({[void]$closed.Add(1)})
 try{
     $window.Show()
-    Wait-Window {$window.Tag.Job} 10 | Out-Null
+    # Close only once the worker is really inside its first source; closing earlier would rightly read nothing.
+    Wait-Window {$window.Tag.State -and $window.Tag.State.Current -ceq 'RAM'} 20 | Out-Null
+    Assert ($window.Tag.State.Current -ceq 'RAM' -and $window.Tag.Job) 'The slow first source is being read'
     $window.Close()
     Assert ($closed.Count -eq 0 -and $window.Tag.State.Cancel -and -not $window.FindName('Close').IsEnabled -and $window.FindName('Status').Text -match 'Đang dừng') 'Closing during a run asks the worker to stop and waits'
     $state=$window.Tag.State
     $longest=Wait-Window {$closed.Count} 20
     Assert ($closed.Count -eq 1 -and $longest -lt 1000) "The window closes by itself after the current source and stays responsive (longest step $longest ms)"
-    Assert ($state.Items.Count -eq 1 -and $script:slowJob.Space.RunspaceStateInfo.State -in 'Closed','Closing' -and -not $window.Tag.Timer.IsEnabled) 'No later source ran, the runspace is closed and the timer has stopped'
+    Assert ($state.Items.Count -eq 1 -and $script:slowJob.Space.RunspaceStateInfo.State -in 'Closed','Closing' -and -not $window.Tag.Timer.IsEnabled) ('No later source ran, the runspace is closed and the timer has stopped (items '+$state.Items.Count+', runspace '+$script:slowJob.Space.RunspaceStateInfo.State+')')
 }finally{
     $window.Tag.Job=$null;if(-not $closed.Count){$window.Close()};$window.Tag.Timer.Stop()
     Set-Item Function:Start-DeployWork $originalWorker

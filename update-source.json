@@ -494,8 +494,8 @@
                   {
                       "path":  "App/Test-HealthCheckWpf.ps1",
                       "mode":  "100644",
-                      "size":  9715,
-                      "sha":  "fec403c33c63d9666ffcc64243d006b2d4c3a6df"
+                      "size":  10073,
+                      "sha":  "01058c6381abbcc773a33b17855ca95e0894a649"
                   },
                   {
                       "path":  "App/Test-Info.ps1",
