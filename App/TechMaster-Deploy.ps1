@@ -23,6 +23,8 @@ $DirBB = Join-Path $Root 'BienBan'; $DirOffice = Join-Path $Root 'Office'; $KhoO
 . (Join-Path $PSScriptRoot 'LanConnect.UI.ps1')
 . (Join-Path $PSScriptRoot 'LanDiscovery.Core.ps1')
 . (Join-Path $PSScriptRoot 'LanDiscovery.UI.ps1')
+. (Join-Path $PSScriptRoot 'HealthCheck.Core.ps1')
+. (Join-Path $PSScriptRoot 'HealthCheck.UI.ps1')
 . (Join-Path $PSScriptRoot 'PrinterConnect.Core.ps1')
 . (Join-Path $PSScriptRoot 'PrinterConnect.UI.ps1')
 . (Join-Path $PSScriptRoot 'NetworkRun.Core.ps1')
@@ -127,6 +129,7 @@ Bind-Click 'btnLanAccounts' {Show-DeployLanAccounts $form}
 Bind-Click 'btnLanShare' {Show-DeployShare $form}
 Bind-Click 'btnLanConnect' {Show-DeployConnect $form}
 Bind-Click 'btnLanDiscovery' {Show-DeployLanDiscovery $form}
+Bind-Click 'btnHealthCheck' {Show-DeployHealthCheck $form}
 Bind-Click 'btnNetworkRun' {Show-DeployNetworkRun $Root $form}
 Bind-Click 'btnOverviewNetworkRun' {Show-DeployNetworkRun $Root $form}
 Bind-Click 'btnOverviewCopyCommand' {Copy-DeployWebCommand}

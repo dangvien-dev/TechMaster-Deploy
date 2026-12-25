@@ -85,6 +85,11 @@ jobs:
         run: |
           & App/Test-LanDiscoveryWpf.ps1
 
+      - name: App/Test-HealthCheckWpf.ps1
+        shell: powershell
+        run: |
+          & App/Test-HealthCheckWpf.ps1
+
       - name: App/Test-DesignRules.ps1
         shell: powershell
         run: |
@@ -179,6 +184,11 @@ jobs:
         shell: powershell
         run: |
           & App/Test-LanDiscovery.ps1
+
+      - name: App/Test-HealthCheck.ps1
+        shell: powershell
+        run: |
+          & App/Test-HealthCheck.ps1
 
       - name: App/Test-TimingStability.ps1 (negative paths of the repeat runner)
         shell: powershell
