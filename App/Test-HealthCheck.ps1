@@ -157,10 +157,12 @@ try{
         if($script:fail -eq 'counter' -and $InputObject.DeviceId -eq '0'){Write-Error -Exception ([Exception]::new('loi rieng tu')) -ErrorId 'loi rieng tu' -ErrorAction Stop}
         New-Cim ([ordered]@{ReadErrorsUncorrected=[uint64]0;WriteErrorsUncorrected=[uint64]0;Wear=[byte]7;Temperature=[byte]39;TemperatureMax=[byte]90;PowerOnHours=$null;UniqueId='USBSTOR\DISK&VEN'})
     }
-    $script:batteryFolders=New-Object Collections.ArrayList
+    $script:batteryFolders=New-Object Collections.ArrayList;$script:lockFile=$false;$script:lock=$null
     function Invoke-DeployHealthPowercfg([string]$OutFile,[int]$Seconds){
         [void]$script:batteryFolders.Add((Split-Path -Parent $OutFile))
         if($script:batteryMode -eq 'throw'){throw 'loi rieng tu'}
+        if($script:batteryMode -eq 'alive'){[IO.File]::WriteAllText($OutFile,'<partial SERIAL-SECRET');return [pscustomobject]@{TimedOut=$true;Stopped=$false;ExitCode=$null}}
+        if($script:lockFile){$script:lock=[IO.File]::Open((Join-Path (Split-Path -Parent $OutFile) 'held.tmp'),'Create','ReadWrite','None')}
         if($script:batteryMode -eq 'late'){[IO.File]::WriteAllText($OutFile,'<partial');return [pscustomobject]@{TimedOut=$true;Stopped=$true;ExitCode=$null}}
         if($script:batteryMode -eq 'exit'){return [pscustomobject]@{TimedOut=$false;Stopped=$true;ExitCode=1}}
         $body=if($script:batteryMode -eq 'none'){''}elseif($script:batteryMode -eq 'broken'){'<Battery>'}else{'<Battery><Id>SERIAL-SECRET</Id><Manufacturer>x</Manufacturer><SerialNumber>SERIAL-SECRET</SerialNumber><DesignCapacity>50500</DesignCapacity><FullChargeCapacity>41900</FullChargeCapacity><CycleCount>422</CycleCount></Battery>'}
@@ -213,6 +215,40 @@ try{
         Assert-Private $run "Battery $mode"
     }
     Assert (@((Run-Health '' 'none').Items | Where-Object {$_.Group -ceq 'Battery'})[0].Detail -match 'không có pin') 'powercfg succeeds with an empty list on a desktop: no battery, not an error'
+
+    # ---------- F-06: the temporary report is only "cleaned" when the process has stopped and the folder is really gone ----------
+    function Get-Cleanup($Run){@($Run.Log -split "`n" | Where-Object {$_ -match '"battery-cleanup"' -and $_ -match '"Event"'} | ForEach-Object {$_ | ConvertFrom-Json} | Where-Object {$_.Event -ceq 'battery-cleanup'})}
+    function Assert-CleanupFailed($Run,[bool]$Stopped,[bool]$Removed,$Label){
+        $log=@(Get-Cleanup $Run);$item=@($Run.Items | Where-Object {$_.Id -ceq 'battery-cleanup'})
+        Assert ($log.Count -eq 1 -and $log[0].Data.Completed -eq $false -and $log[0].Data.ProcessStopped -eq $Stopped -and $log[0].Data.FolderRemoved -eq $Removed) "${Label}: the log says the cleanup did not complete, and which part"
+        Assert ($item.Count -eq 1 -and $item[0].State -ceq 'Warning' -and $item[0].Group -ceq 'Battery' -and $item[0].Advice -match 'TechMaster-Health-' -and $item[0].Advice -match '%TEMP%' -and $Run.Result.Summary.Text -match 'mục cần xem' -and $Run.Result.Summary.Kind -ceq 'Attention') "${Label}: the technician sees it and what to delete"
+        Assert (-not ($item[0].Detail+$item[0].Advice+$Run.Log).Contains([IO.Path]::GetTempPath().TrimEnd('\','/')+[IO.Path]::DirectorySeparatorChar+'TechMaster')) "${Label}: the full path, which can hold the account name, is not written"
+        Assert-Private $Run $Label
+    }
+    $run=Run-Health
+    Assert (@(Get-Cleanup $run).Count -eq 1 -and @(Get-Cleanup $run)[0].Data.Completed -eq $true -and @($run.Items | Where-Object {$_.Id -ceq 'battery-cleanup'}).Count -eq 0) 'A complete cleanup is logged as complete and adds no row'
+    $run=Run-Health '' 'late'
+    Assert (@(Get-Cleanup $run)[0].Data.Completed -eq $true -and @($run.Items | Where-Object {$_.Id -ceq 'battery-cleanup'}).Count -eq 0) 'A process that was stopped at its limit still ends in a complete cleanup'
+    $run=Run-Health '' 'alive'
+    Assert-CleanupFailed $run $false $true 'Process not stopped'
+    Assert (@($run.Items | Where-Object {$_.Id -ceq 'battery'})[0].Raw.Reason -ceq 'TimedOut' -and $run.Items.Count -eq 8) 'Process not stopped: the battery stays unknown and the other sources are still read'
+    # Failure injection: deleting does nothing and reports nothing, as with -ErrorAction SilentlyContinue on a held file.
+    function Remove-Item{param([string]$LiteralPath,[switch]$Recurse,[switch]$Force,$ErrorAction)}
+    try{
+        $run=Run-Health;$left=$script:batteryFolders[0]
+        Assert-CleanupFailed $run $true $false 'Folder not removed'
+        Assert ((Test-Path -LiteralPath $left) -and @($run.Items | Where-Object {$_.Id -ceq 'battery-1'})[0].State -ceq 'Info') 'Folder not removed: the battery value that was read is kept beside the warning'
+        $run2=Run-Health '' 'alive';$left2=$script:batteryFolders[0]
+        Assert-CleanupFailed $run2 $false $false 'Neither stopped nor removed'
+    }finally{Microsoft.PowerShell.Management\Remove-Item Function:Remove-Item}
+    Remove-Item -LiteralPath $left,$left2 -Recurse -Force
+    # The same with a real lock: Windows refuses to delete a file that is held open.
+    if($env:OS -ceq 'Windows_NT'){
+        $script:lockFile=$true
+        try{$run=Run-Health;$left=$script:batteryFolders[0];Assert (Test-Path -LiteralPath $left) 'A held file really keeps the folder';Assert-CleanupFailed $run $true $false 'Held file'}
+        finally{$script:lockFile=$false;if($script:lock){$script:lock.Dispose()}}
+        Remove-Item -LiteralPath $left -Recurse -Force
+    }
 
     # ---------- Cancel ----------
     $script:fail='';$script:batteryMode='ok';$script:queries.Clear();$state=New-DeployHealthState

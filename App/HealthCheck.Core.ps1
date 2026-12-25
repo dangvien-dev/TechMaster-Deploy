@@ -1,7 +1,7 @@
 ﻿# T1-1 (issue 116) computer health check, read-only. Reading Windows and judging what was read are separate: the judge functions take plain values.
 # Invariant: missing data never means good data. A value that is absent, invalid, unknown or not read in time becomes Unknown, never Ok.
 # Every threshold is a screening limit chosen for TechMaster Deploy, not a Microsoft or manufacturer standard.
-# It changes no setting. It writes one log and one temporary folder for the battery report, which is always removed.
+# It changes no setting. It writes one log and one temporary folder for the battery report. That folder is removed and checked; a failed cleanup is shown, never hidden.
 # Private data: serial numbers, PNP instance IDs, user names and exception text never enter Raw, the log or the copied text.
 . (Join-Path $PSScriptRoot 'Windows.Tools.ps1')
 $script:DeployHealthLimits=[pscustomobject]@{CimSeconds=15;BatterySeconds=20;WearPercent=80;SystemFreePercent=10;SystemFreeBytes=15GB;OtherFreePercent=5;BatteryReplacePercent=40;BatteryWatchPercent=60;DeviceNames=5}
@@ -196,7 +196,8 @@ function Invoke-DeployHealthProcess([string]$File,[string]$Arguments,[int]$Secon
         $output=$process.StandardOutput.ReadToEndAsync();$errors=$process.StandardError.ReadToEndAsync()
         $late=-not $process.WaitForExit($Seconds*1000);$stopped=$true
         if($late){try{$process.Kill()}catch{};$stopped=$process.WaitForExit(5000)}
-        [void][Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($output,$errors),2000)
+        # A broken pipe must not hide whether the process has stopped.
+        try{[void][Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($output,$errors),2000)}catch{}
         [pscustomobject]@{TimedOut=$late;Stopped=$stopped;ExitCode=$(if($stopped){$process.ExitCode}else{$null})}
     }finally{$process.Dispose()}
 }
@@ -204,12 +205,31 @@ function Invoke-DeployHealthPowercfg([string]$OutFile,[int]$Seconds) {
     Invoke-DeployHealthProcess (Join-Path ([Environment]::SystemDirectory) 'powercfg.exe') ('/batteryreport /output "'+$OutFile+'" /xml') $Seconds
 }
 # powercfg also succeeds on a computer without a battery and writes an empty list, so the Battery elements are counted. The report holds serial numbers: only three fields are read.
-function Read-DeployHealthBatteries {
+# $Cleanup receives what really happened, also when reading fails: the report can hold serial numbers, so "removed" is only said after looking (F-06).
+function New-DeployHealthCleanup {@{Used=$false;Stopped=$true;Removed=$true;Name=''}}
+function Remove-DeployHealthFolder([string]$Folder) {
+    for($try=0;$try -lt 5;$try++){
+        if($try){Start-Sleep -Milliseconds 200}
+        try{
+            if(-not (Test-Path -LiteralPath $Folder -ErrorAction Stop)){return $true}
+            Remove-Item -LiteralPath $Folder -Recurse -Force -ErrorAction SilentlyContinue
+        }catch{}
+    }
+    try{return -not (Test-Path -LiteralPath $Folder -ErrorAction Stop)}catch{return $false}
+}
+function Get-DeployHealthCleanupItem($Cleanup) {
+    $what=@();if(-not $Cleanup.Stopped){$what+='chưa dừng được powercfg'};if(-not $Cleanup.Removed){$what+='chưa xóa được báo cáo pin tạm'}
+    $advice=if($Cleanup.Stopped){'Xóa thư mục %TEMP%\'+$Cleanup.Name+'; báo cáo trong đó có số serial của pin.'}else{'Khởi động lại máy rồi xóa thư mục %TEMP%\'+$Cleanup.Name+' nếu còn; báo cáo trong đó có số serial của pin.'}
+    New-DeployHealthItem 'battery-cleanup' 'Battery' 'Tệp tạm' 'Warning' ('Dọn dẹp chưa hoàn tất: '+($what -join '; ')) $advice ([ordered]@{ProcessStopped=[bool]$Cleanup.Stopped;FolderRemoved=[bool]$Cleanup.Removed})
+}
+function Read-DeployHealthBatteries($Cleanup=(New-DeployHealthCleanup)) {
     $folder=Join-Path ([IO.Path]::GetTempPath()) ('TechMaster-Health-'+[guid]::NewGuid().ToString('N'))
+    $Cleanup.Used=$true;$Cleanup.Name=Split-Path -Leaf $folder
     try{
         New-Item -ItemType Directory -Path $folder -ErrorAction Stop | Out-Null
         $file=Join-Path $folder 'battery.xml'
         $run=Invoke-DeployHealthPowercfg $file $script:DeployHealthLimits.BatterySeconds
+        $Cleanup.Stopped=[bool]$run.Stopped
         if($run.TimedOut){throw [TimeoutException]::new('The battery report took too long.')}
         if($run.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $file)){throw 'The battery report was not created.'}
         $xml=New-Object Xml.XmlDocument;$xml.XmlResolver=$null;$xml.Load($file)
@@ -221,9 +241,7 @@ function Read-DeployHealthBatteries {
             [pscustomobject]$values
         })
         Get-DeployHealthBatteryItems $batteries
-    }finally{
-        for($try=0;$try -lt 5 -and (Test-Path -LiteralPath $folder);$try++){if($try){Start-Sleep -Milliseconds 200};Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue}
-    }
+    }finally{$Cleanup.Removed=[bool](Remove-DeployHealthFolder $folder)}
 }
 
 # ---------- Run ----------
@@ -252,11 +270,12 @@ function Start-DeployHealthRun($State,[string]$LogPath='') {
         }
     }
     & $write 'run-started' @{Version=1}
+    $cleanup=New-DeployHealthCleanup
     # Quick sources first. Physical disks last: a failing disk is the most likely to use up its time limit.
     $steps=@(
         @{Id='memory';Group='Memory';Title='RAM';Source='Win32_PhysicalMemory';Text='Không đọc được thông tin RAM';Read={Read-DeployHealthMemory}},
         @{Id='volume';Group='Volume';Title='Phân vùng';Source='Win32_LogicalDisk';Text='Không đọc được dung lượng các ổ';Read={Read-DeployHealthVolumes}},
-        @{Id='battery';Group='Battery';Title='Pin';Source='powercfg';Text='Không đọc được báo cáo pin';Read={Read-DeployHealthBatteries}},
+        @{Id='battery';Group='Battery';Title='Pin';Source='powercfg';Text='Không đọc được báo cáo pin';Read={Read-DeployHealthBatteries $cleanup}},
         @{Id='devices';Group='Device';Title='Thiết bị';Source='Win32_PnPEntity';Text='Không đọc được danh sách thiết bị';Read={Read-DeployHealthDevices}}
     )
     foreach($step in $steps){
@@ -265,6 +284,12 @@ function Start-DeployHealthRun($State,[string]$LogPath='') {
         # Items are added only after the whole source was read, so a source that ends early leaves no partial result.
         try{$items=@(& $step.Read);& $add $items $step.Source $clock $null}
         catch{$failure=Get-DeployHealthFailure $_;& $add (New-DeployHealthItem $step.Id $step.Group $step.Title 'Unknown' $step.Text '' ([ordered]@{Reason=$failure.Reason})) $step.Source $clock $failure}
+        # Reported beside the battery result, whether the report could be read or not. A process that is still running can write again, so both parts must hold.
+        if($step.Id -ceq 'battery' -and $cleanup.Used){
+            $clean=$cleanup.Stopped -and $cleanup.Removed
+            & $write 'battery-cleanup' ([ordered]@{Completed=[bool]$clean;ProcessStopped=[bool]$cleanup.Stopped;FolderRemoved=[bool]$cleanup.Removed})
+            if(-not $clean){& $add (Get-DeployHealthCleanupItem $cleanup) 'powercfg-cleanup' $clock $null}
+        }
     }
     if(-not $State.Cancel){
         $State.Current='Ổ cứng';$clock=[Diagnostics.Stopwatch]::StartNew();$disks=@()

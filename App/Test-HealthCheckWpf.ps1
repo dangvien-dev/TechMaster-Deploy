@@ -76,6 +76,7 @@ try{
     $log=[string]$window.FindName('Log').Text -replace '^Nhật ký: ',''
     Assert (Test-Path -LiteralPath $log) 'The real run wrote its log'
     $text=[IO.File]::ReadAllText($log)
+    Assert ($text -match '"battery-cleanup"' -and $text -match '"Completed":true') 'The real run confirms that the battery report process ended and its folder is gone'
     Assert ($text -match 'run-finished' -and $text -notmatch '(?i)PCI\\\\|USB\\\\|SWD\\\\|serial' -and -not $text.Contains($env:USERNAME+'\')) 'The real log has no instance ID, serial number or account name'
     foreach($line in @($text -split "`n" | Where-Object {$_ -match '"item"'})){$d=($line | ConvertFrom-Json).Data;Write-Host ('  '+$d.Id+' '+$d.State+' '+$d.Reason+' '+$d.Ms+' ms '+$d.ErrorType+' '+$d.HResult)}
     Write-Host "  Real run: $([int]$clock.Elapsed.TotalSeconds) s"
