@@ -29,7 +29,7 @@ function Get-DeployShareLogonError([int]$Code) {
         86 {return 'Sai mật khẩu (86).'}
         1219 {return 'Máy này đang kết nối tới máy chia sẻ bằng thông tin đăng nhập khác (tài khoản hoặc mật khẩu khác) (1219). Kiểm tra lại mật khẩu vừa nhập. Nếu đúng: lưu và đóng các tệp đang mở, đóng cửa sổ Explorer đang mở thư mục của máy đó, ngắt các ổ đĩa mạng và máy in đang nối tới máy đó (ổ đĩa: Explorer, chuột phải > Ngắt kết nối) rồi thử lại. Khởi động lại máy thường không đủ vì ổ đĩa tự nối lại khi đăng nhập.'}
         1272 {return 'Máy chia sẻ chỉ cho vào kiểu Guest không mật khẩu; Windows chặn vì không an toàn (1272). Dùng tài khoản có mật khẩu.'}
-        1326 {return 'Sai tài khoản hoặc mật khẩu (1326).'}
+        1326 {return 'Sai tài khoản hoặc mật khẩu (1326). Nếu chắc chắn mật khẩu đúng và hai máy được clone mà không Sysprep: Windows 11 24H2 trở lên có thể chặn đăng nhập giữa hai máy trùng Machine SID. Trên máy chia sẻ, mở Event Viewer → Windows Logs → System, tìm nguồn LsaSrv, Event ID 6167.'}
         1327 {return 'Tài khoản bị hạn chế đăng nhập trên máy chia sẻ (1327).'}
         1331 {return 'Tài khoản đang bị tắt trên máy chia sẻ (1331).'}
         1909 {return 'Tài khoản bị khoá trên máy chia sẻ do nhập sai nhiều lần (1909).'}

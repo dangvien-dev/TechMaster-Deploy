@@ -14,6 +14,8 @@
   - **Open contract Q4 gaps:** tag target NOT RUN; for the branch target the authorized run came before the unauthorized probe, so the required order was not met.
 - **Issue #92, RG-02 (HIGH):** PR #93 merged by Founder (`c0dff5d`) for AC1, AC2, AC5; AC3, AC4, AC6 are in #109. Founder accepted the stale-index risk: a mismatched `update-source.json` is reported on `main`, not repaired. Post-merge `verify-index` succeeded on `main` ([run 50988312043](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/50988312043)). The issue is still open. Compatibility Bridge remains P0.
 
+- **T0 — misleading guidance (LOW):** Founder approved 25/12/2026. Branch `claude/t0-misleading-guidance`, Draft PR: message text for 1326 (#80 items 1-2), `0x00000bcb` with the driver already installed (#81) and the two Fix Driver confirmations (#75 item 1, plus the CAB dialog). #75 items 2-3, #80 item 3 and the #81 root cause stay open.
+
 ## Recently closed
 
 - **B04-F1, Issue #88 (HIGH): CLOSED.** PR #89 merged (`c78a602`). Founder-accepted limits, not field PASS: F5 full Apply on Absent DEFERRED; F6 Unknown NOT RUN; F3 passed only in the separate C3 run (no runner manifest); client and server were the same machine; TOCTOU not eliminated.
