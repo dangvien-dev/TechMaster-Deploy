@@ -21,7 +21,7 @@
   - **Contract Q4, tag: OPEN** ([Architect review](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109#issuecomment-8058737783)). Q4 needs the same exact target to be denied and then allowed; R3 and R4 used two different tags. The contract also puts `run_id` in the tag name ([items 1, 3 and 4](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109#issuecomment-7971756977)), so no two runs can share a tag as written.
   - **Limits:** ref creation only; update and deletion by GITHUB_TOKEN not tested. AC6 and AC8 are not claimed as fully met. `main` moved to `712a461` before the final collection, against the planned freeze; all four runs used `705b17a`. Architect confirmed run and ref state independently, but cannot read Rule Suites.
   - No canary ref is left. Rulesets, Environment and workflows are unchanged.
-  - Backlog, not authorized: the post-delete check should re-read for a limited time before a release workflow reuses it.
+  - The tag gap and the post-delete check are now in [Issue #118](https://github.com/dangvien-dev/TechMaster-Deploy/issues/118).
 - **Issue #92, RG-02 (HIGH):** PR #93 merged by Founder (`c0dff5d`) for AC1, AC2, AC5; AC3, AC4, AC6 are in #109. Founder accepted the stale-index risk: a mismatched `update-source.json` is reported on `main`, not repaired. Post-merge `verify-index` succeeded on `main` ([run 50988312043](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/50988312043)). The issue is still open. Compatibility Bridge remains P0.
 
 - **T0 — misleading guidance (LOW):** Founder approved 25/12/2026. Branch `claude/t0-misleading-guidance`, Draft PR: message text for 1326 (#80 items 1-2), `0x00000bcb` with the driver already installed (#81) and the two Fix Driver confirmations (#75 item 1, plus the CAB dialog). #75 items 2-3, #80 item 3 and the #81 root cause stay open.
@@ -41,7 +41,7 @@
 
 ## NEXT
 
-1. #109, Founder: decide the open tag Q4 gap (keep it as a named limitation, or have Architect amend the tag naming in the contract first), then the overall Canary disposition. Option A for R4 and the reading of Q4 are settled. No dispatch without Founder authorization.
+1. [Issue #118](https://github.com/dangvien-dev/TechMaster-Deploy/issues/118) (HIGH, **proposed, not approved**): prove one exact tag is denied and then allowed, and fix the canary re-read checks. Founder chose this on 25/12/2026 (chat). Next: Architect amends the tag naming in the contract and reviews the brief; then Founder decides. No workflow change or dispatch before that. The overall Canary disposition (#109) follows.
 2. Founder: decide whether to close #92 for its narrowed scope.
 3. Founder decision pending: whether to authorize a live read-only GitHub smoke test.
 4. Founder decision pending: production PolicyScope D3–D10. Other open issues: #84, #81, #80, #75, #70.
