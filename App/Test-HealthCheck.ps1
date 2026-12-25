@@ -124,6 +124,9 @@ try{
     Assert ($s.Kind -ceq 'Info' -and $s.Text -match 'Chưa thấy dấu hiệu bất thường trong các mục đọc được' -and $s.Text -match '1 ổ không cung cấp' -and $s.Text -notmatch 'máy tốt') 'No problem found is information, never a success verdict'
     Assert ((Get-DeployHealthSummary @((Judge (New-Disk 2) (New-Counter))) $false).Kind -ceq 'Error' -and (Get-DeployHealthSummary @($good) $true).Text -match 'Đã dừng' -and (Get-DeployHealthSummary @() $true).Text -notmatch 'Chưa thấy dấu hiệu') 'Errors are red; a stopped run says so and an empty one claims nothing'
 
+    $s=Get-DeployHealthSummary @($blind,$quiet) $false
+    Assert ($s.Text -notmatch 'Chưa thấy dấu hiệu' -and $s.Text -match 'Chưa đọc đủ dữ liệu để đánh giá' -and $s.Text -match '1 mục không đọc được' -and $s.Kind -ceq 'Attention' -and (Get-DeployHealthSummary @($quiet) $false).Text -notmatch 'Chưa thấy dấu hiệu') 'When nothing could be judged the summary does not say that nothing abnormal was seen'
+
     # ---------- Whole run with mocked Windows sources that carry private data ----------
     function New-Cim($Values){$p=@{};foreach($k in $Values.Keys){$p[$k]=[pscustomobject]@{Value=$Values[$k]}};$o=[pscustomobject]$Values;Add-Member -InputObject $o -NotePropertyName CimInstanceProperties -NotePropertyValue $p;$o}
     $script:fail='';$script:queries=New-Object Collections.ArrayList;$script:batteryMode='ok';$script:onQuery=$null

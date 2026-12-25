@@ -146,8 +146,8 @@
                   {
                       "path":  "App/HealthCheck.Core.ps1",
                       "mode":  "100644",
-                      "size":  25930,
-                      "sha":  "f92b7f731ca968ceb8f5a4e3ae9bea43ac8484f8"
+                      "size":  26029,
+                      "sha":  "d4530a93e95fe9a9ca962608aea869317018c744"
                   },
                   {
                       "path":  "App/HealthCheck.UI.ps1",
@@ -488,8 +488,8 @@
                   {
                       "path":  "App/Test-HealthCheck.ps1",
                       "mode":  "100644",
-                      "size":  27558,
-                      "sha":  "732e478abf4c8a52247f092531ed96bcaff810c2"
+                      "size":  28005,
+                      "sha":  "05fa99ca59d5264000c12e80dda57ed06d594f2c"
                   },
                   {
                       "path":  "App/Test-HealthCheckWpf.ps1",

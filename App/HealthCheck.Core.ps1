@@ -236,7 +236,7 @@ function Get-DeployHealthSummary($Items,[bool]$Cancelled) {
     $unread=@($list | Where-Object {$_.State -ceq 'Unknown'}).Count-$silent
     $text=@()
     if($Cancelled){$text+='Đã dừng trước khi đọc hết.'}
-    if($problems){$text+='Có '+$problems+' mục cần xem.'}elseif($list.Count){$text+='Chưa thấy dấu hiệu bất thường trong các mục đọc được.'}
+    if($problems){$text+='Có '+$problems+' mục cần xem.'}elseif($list.Count -gt $silent+$unread){$text+='Chưa thấy dấu hiệu bất thường trong các mục đọc được.'}elseif($list.Count){$text+='Chưa đọc đủ dữ liệu để đánh giá.'}
     if($unread){$text+=[string]$unread+' mục không đọc được.'}
     if($silent){$text+=[string]$silent+' ổ không cung cấp đủ số liệu.'}
     [pscustomobject]@{Kind=$(if($errors){'Error'}elseif($problems -or $unread -or $Cancelled){'Attention'}else{'Info'});Text=($text -join ' ')}
