@@ -1,16 +1,28 @@
 # TechMaster Deploy — Current Handoff
 
-**Updated:** 21/12/2026
+**Updated:** 25/12/2026
 **Authority:** Root [`CLAUDE.md`](../CLAUDE.md) is the sole operating rulebook. This file is a concise status/NEXT snapshot; verify live GitHub state before acting.
 
 ## Current state
 
-- **Main baseline:** `main` = `c654aa390de6cdc7ea5e8de5649d2604e48de801`; `version.txt` = `2.2.33.0`. CI `Windows WPF validation` success ([run 50766715878](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/50766715878)).
-- **Current work — Issue #92, RG-02 Release Gate (HIGH):** Founder chose it as the next work item on 21/12/2026. Draft PR #93 (`claude/rg-02-release-gate`), partial, synced with `main` `c654aa3` by merge commit (no rebase/force-push). Verify the live head and CI on GitHub.
-  - **Founder decision 21/12/2026 (chat): scope narrowed to AC1, AC2, AC5.** AC3, AC4, AC6 moved to [Issue #109](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109) (backlog, not approved; blocked on a separate automation identity). AC7 and the authorization tests in AC8 go with the gate (Lead Developer reading; Architect to confirm). Delivered: read-only workflow, verify-only `verify-index` (replaces `sync-index`), candidate/provenance checks.
-  - Review: both rounds used (CLAUDE.md §3); R2 closed the AC5 P1 at `c47f3c7`. The later P2 fixes (`f5bb8d4`, `29a6ed3`, `de4ad5f`) have no recorded review.
-  - Evidence: CI success at `ab64e83` (run 50778871655; 46 release-gate tests). **EXECUTION_VERIFIED, WINDOWS_VM (Founder-run, full transcript inspected)** at `ab64e83efe4641027f0bd7ea0673e108dc45f2d1` (4/4 blobs match the repo): guest computer name `DANGVIEN-HYPERV` (Founder's Hyper-V settings screenshot shows VM `TMD-Win11-VM02` on host `DANGVIEN`; the transcript does not name the VM, and a checkpoint taken before the run is not confirmed), Windows PowerShell 5.1.26100.4202, fresh clone, `VerifyIndex`, `Build-UpdateIndex -Check` and `Test-ReleaseGate.ps1` all exit 0, `Release gate tests passed: 46`, working tree clean after; evidence in `C:\Users\ndvie\_verification-output\RG-02\20261222-125015` (outside the repo). Earlier 41/41 at `c47f3c7` is superseded. **EXECUTION_VERIFIED, REAL_MACHINE (Founder-run, full transcript inspected)** at `ab64e83` (same 4 blobs): machine `DANGVIEN`, Windows 11 10.0.26100, Windows PowerShell 5.1.26100.4768, same 3 steps exit 0, 46 passed, tree clean; evidence `C:\Users\Dang Vien\_verification-output\RG-02\20261222-130037` (outside the repo). It exercises the release-gate tooling and workflow text only, not product runtime. NOT RUN: post-merge `verify-index` on `main`.
-  - Risk if merged: `main` has no branch protection and nothing auto-syncs the index, so a stale `update-source.json` is only reported after merge. RG-01 ADR is on `main`. Compatibility Bridge remains P0.
+- **Main baseline:** `main` = `712a461612ab60d10513d72a1c7ca044aead0e5f`; `version.txt` = `2.2.33.0`. CI `Windows WPF validation` success ([run 51740071767](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/51740071767)).
+- **Current work — [Issue #109](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109), RG109 Canary Test 2 (HIGH):** open, **not accepted**. Test 2B ran on 25/12/2026 on `main` `705b17a`, authorized by Founder ([decision](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109#issuecomment-8057986701)); [plan Rev 2](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109#issuecomment-8057740316), [final record](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109#issuecomment-8058549500).
+
+  | Run | Target | Result |
+  |---|---|---|
+  | R1 [51737487919](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/51737487919) | branch, unauthorized | MET; Rule Suite `6086620970`, ruleset `30234165` |
+  | R2 [51738352449](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/51738352449) | branch, authorized | MET; created, verified, removed |
+  | R3 [51738603661](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/51738603661) | tag, unauthorized | MET; Rule Suite `6086726843`, ruleset `30234282` |
+  | R4 [51739244047](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/51739244047) | tag, authorized | **NOT MET**: `cleanup=FAILED` |
+
+  - **R4:** the App did delete the tag (HTTP 204; suite `6086796995`), but the job's single read right after the delete still returned it. An outdated read is the likely cause, not proven. **Founder accepted R4 with this deviation on 25/12/2026** ([decision, option A](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109#issuecomment-8058680134)). That covers this deviation only: not a pass, not Q4, not Issue #109.
+  - R1 and R3 stay `INCONCLUSIVE` in the job; `REJECTED_BY_RULESET` is an out-of-band attribution from Founder-run Rule Insights (summaries inspected, `REPORTED`). The same applies to the earlier run `51212130041` ([Architect review](https://github.com/dangvien-dev/TechMaster-Deploy/pull/113#issuecomment-8050801558)).
+  - **Contract Q4, branch:** R1 then R2 on the same exact ref, both MET.
+  - **Contract Q4, tag: OPEN** ([Architect review](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109#issuecomment-8058737783)). Q4 needs the same exact target to be denied and then allowed; R3 and R4 used two different tags. The contract also puts `run_id` in the tag name ([items 1, 3 and 4](https://github.com/dangvien-dev/TechMaster-Deploy/issues/109#issuecomment-7971756977)), so no two runs can share a tag as written.
+  - **Limits:** ref creation only; update and deletion by GITHUB_TOKEN not tested. AC6 and AC8 are not claimed as fully met. `main` moved to `712a461` before the final collection, against the planned freeze; all four runs used `705b17a`. Architect confirmed run and ref state independently, but cannot read Rule Suites.
+  - No canary ref is left. Rulesets, Environment and workflows are unchanged.
+  - The tag gap and the post-delete check are now in [Issue #118](https://github.com/dangvien-dev/TechMaster-Deploy/issues/118).
+- **Issue #92, RG-02 (HIGH):** PR #93 merged by Founder (`c0dff5d`) for AC1, AC2, AC5; AC3, AC4, AC6 are in #109. Founder accepted the stale-index risk: a mismatched `update-source.json` is reported on `main`, not repaired. Post-merge `verify-index` succeeded on `main` ([run 50988312043](https://github.com/dangvien-dev/TechMaster-Deploy/actions/runs/50988312043)). The issue is still open. Compatibility Bridge remains P0.
 
 - **T0 — misleading guidance (LOW):** Founder approved 25/12/2026. Branch `claude/t0-misleading-guidance`, Draft PR: message text for 1326 (#80 items 1-2), `0x00000bcb` with the driver already installed (#81) and the two Fix Driver confirmations (#75 item 1, plus the CAB dialog). #75 items 2-3, #80 item 3 and the #81 root cause stay open.
 
@@ -29,10 +41,10 @@
 
 ## NEXT
 
-1. Founder: decide on RG-02 merge (accept the stale-index risk in writing, then separate explicit merge approval). VM and real-machine runs are done.
-2. Founder decision pending: whether to authorize a live read-only GitHub smoke test.
-3. Founder decision pending: production PolicyScope D3–D10.
-4. RG-02 merge needs: green CI on the exact head, both validations, Founder acceptance of the stale-index risk, and separate merge approval. Other open issues: #84, #81, #80, #75, #70.
+1. [Issue #118](https://github.com/dangvien-dev/TechMaster-Deploy/issues/118) (HIGH, **proposed, not approved**): prove one exact tag is denied and then allowed, and fix the canary re-read checks. Founder chose this on 25/12/2026 (chat). Next: Architect amends the tag naming in the contract and reviews the brief; then Founder decides. No workflow change or dispatch before that. The overall Canary disposition (#109) follows.
+2. Founder: decide whether to close #92 for its narrowed scope.
+3. Founder decision pending: whether to authorize a live read-only GitHub smoke test.
+4. Founder decision pending: production PolicyScope D3–D10. Other open issues: #84, #81, #80, #75, #70.
 
 ## Boundaries
 
