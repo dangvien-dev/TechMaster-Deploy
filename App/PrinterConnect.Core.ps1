@@ -244,6 +244,14 @@ function Get-DeployPrinterErrorCode($Failure) {
     return 0
 }
 function Format-DeployPrinterCode([int]$Code) {'0x'+$Code.ToString('x8')}
+function Get-DeployPrinterObservedData($Context) {
+    $seen=@()
+    if($Context -and $Context.RemoteDriver){$seen+=('driver máy chủ '+$Context.RemoteDriver)}elseif($Context -and $Context.RemoteQuery){$seen+=('driver máy chủ chưa đọc được ('+$Context.RemoteQuery+')')}
+    if($Context -and $Context.RemoteDriver){$seen+=$(if($Context.LocalDriver){'máy này đã có driver cùng tên'}else{'máy này chưa có driver cùng tên'})}
+    if($Context -and [int]$Context.Build){$seen+=('Windows build '+[int]$Context.Build+$(if($Context.Architecture){' '+$Context.Architecture}else{''}))}
+    if($Context){$seen+=$(if($Context.RpcNamedPipes){'RPC qua named pipes'}else{'RPC mặc định'})}
+    return $seen
+}
 function Get-DeployPrinterErrorText([int]$Code,$Context=$null) {
     $label=Format-DeployPrinterCode $Code
     $modern=$Context -and [int]$Context.Build -ge 22621
@@ -263,14 +271,14 @@ function Get-DeployPrinterErrorText([int]$Code,$Context=$null) {
             if($modern -and $rpcOff){$text+=' Máy này là Windows 11 22H2 trở lên, lỗi này hay gặp khi máy chủ không nhận RPC qua TCP: thử Chế độ tương thích RPC ở dưới.'}
             return $text
         }
-        3019 {return ('Máy này cần driver của máy in trước khi kết nối ('+$label+').'+$driverHint)}
+        3019 {
+            if(-not $Context -or -not $Context.LocalDriver){return ('Máy này cần driver của máy in trước khi kết nối ('+$label+').'+$driverHint)}
+            # The driver with the same name is already here, so installing it again is not the next step. The root cause stays UNVERIFIED (#81).
+            return ('Windows không lấy được driver từ máy chủ ('+$label+') dù máy này đã có driver cùng tên. Chỉ từ mã này chưa xác định được nguyên nhân. Dữ liệu quan sát: '+(@(Get-DeployPrinterObservedData $Context) -join '; ')+'. Bước kiểm tra tiếp theo: đối chiếu phiên bản driver trên hai máy; xem chính sách Point and Print của máy này (chỉ xem, không nới lỏng); nếu vẫn lỗi, gửi nhật ký.'+$ipHint)
+        }
         1003 {
             # B04-AC07: 0x000003eb is a symptom; its root cause stays UNVERIFIED. Show what was observed and what to check next.
-            $seen=@()
-            if($Context -and $Context.RemoteDriver){$seen+=('driver máy chủ '+$Context.RemoteDriver)}elseif($Context -and $Context.RemoteQuery){$seen+=('driver máy chủ chưa đọc được ('+$Context.RemoteQuery+')')}
-            if($Context -and $Context.RemoteDriver){$seen+=$(if($Context.LocalDriver){'máy này đã có driver cùng tên'}else{'máy này chưa có driver cùng tên'})}
-            if($Context -and [int]$Context.Build){$seen+=('Windows build '+[int]$Context.Build+$(if($Context.Architecture){' '+$Context.Architecture}else{''}))}
-            if($Context){$seen+=$(if($Context.RpcNamedPipes){'RPC qua named pipes'}else{'RPC mặc định'})}
+            $seen=@(Get-DeployPrinterObservedData $Context)
             $text='Windows không hoàn tất kết nối ('+$label+'). Chỉ từ mã này chưa xác định được nguyên nhân.'
             if($seen.Count){$text+=' Dữ liệu quan sát: '+($seen -join '; ')+'.'}
             $text+=' Bước kiểm tra tiếp theo:'

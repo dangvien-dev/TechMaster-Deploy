@@ -153,6 +153,9 @@ try{
     Assert ($message67 -match '\(67\)' -and $message67 -match 'không có thư mục chia sẻ tên này' -and $message67 -match 'đang tắt' -and $message67 -match 'không tới được' -and $message67 -match 'cùng mạng LAN') 'Error 67 names a missing share and also a share server that is off or unreachable, and tells the user to check both'
     $distinct=@(1219,53,67,1326,5 | ForEach-Object {Get-DeployShareLogonError $_} | Select-Object -Unique)
     Assert ($distinct.Count -eq 5) 'Wrong credentials, error 1219, unreachable server, missing share and denied access have five different messages'
+    # T0-1 (#80): Windows 11 24H2+ also answers 1326 between clones that share a Machine SID. The client cannot know the server SID, so the message gives a check, not a cause.
+    $message1326=Get-DeployShareLogonError 1326
+    Assert ($message1326.StartsWith('Sai tài khoản hoặc mật khẩu (1326).') -and $message1326 -match 'Nếu chắc chắn mật khẩu đúng' -and $message1326 -match 'Sysprep' -and $message1326 -match 'có thể chặn' -and $message1326 -match 'LsaSrv' -and $message1326 -match '6167') 'Error 1326 still names the credentials first, then the duplicate Machine SID check'
     $message1219=Get-DeployShareLogonError 1219
     Assert ($message1219 -match '\(1219\)' -and $message1219 -match 'tài khoản hoặc mật khẩu khác' -and $message1219 -match 'Kiểm tra lại mật khẩu' -and $message1219 -match 'Ngắt kết nối' -and $message1219 -match 'thường không đủ') 'Error 1219 names the password as a cause, tells the user to check it and to disconnect network drives, and says a restart usually is not enough'
     Assert ($message1219 -notmatch 'khởi động lại máy rồi thử lại') 'Error 1219 no longer offers a plain restart as the fix'

@@ -142,11 +142,11 @@ $driverWindow.FindName('CopyIds').Add_Click({
 })
 $driverWindow.FindName('InstallCab').Add_Click({
     $path=Select-DeployFile 'Chọn CAB driver đã tải' 'Driver CAB (*.cab)|*.cab'
-    if($path -and (Confirm-Box ("Giải nén và cài các INF trong CAB này?`r`n"+$path+"`r`nSau cài sẽ dò và quét lại thiết bị. Không tự restart.") 'Cài driver' -ConfirmText 'Cài và quét lại' -Owner $driverWindow)){Start-DriverFixOperation Source $path}
+    if($path -and (Confirm-Box ("Giải nén CAB này và chỉ cài INF khớp Hardware ID của thiết bị đang lỗi. Không có INF phù hợp thì không cài gì.`r`n"+$path+"`r`nSau cài sẽ dò và quét lại thiết bị. Không tự restart.") 'Cài driver' -ConfirmText 'Cài và quét lại' -Owner $driverWindow)){Start-DriverFixOperation Source $path}
 })
 $driverWindow.FindName('InstallFolder').Add_Click({
     $path=Select-DriverFixFolder 'Chọn thư mục driver đã giải nén (có .inf)'
-    if($path -and (Confirm-Box ("Thêm và cài driver từ các INF trong thư mục (kể cả thư mục con)?`r`n"+$path) 'Cài driver' -ConfirmText 'Cài và quét lại' -Owner $driverWindow)){Start-DriverFixOperation Source $path}
+    if($path -and (Confirm-Box ("Chỉ cài INF khớp Hardware ID của thiết bị đang lỗi trong thư mục này (kể cả thư mục con). Không có INF phù hợp thì không cài gì.`r`n"+$path) 'Cài driver' -ConfirmText 'Cài và quét lại' -Owner $driverWindow)){Start-DriverFixOperation Source $path}
 })
 $driverWindow.FindName('Repository').Add_Click({
     $path=Select-DriverFixFolder 'Chọn kho driver INF trên USB / NAS'

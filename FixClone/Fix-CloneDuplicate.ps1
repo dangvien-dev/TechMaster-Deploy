@@ -362,7 +362,8 @@ try {
 # ---------- Machine SID ----------
 Write-Step "LƯU Ý VỀ MACHINE SID"
 Write-Warn "Script không đổi được Machine SID: $(Get-MachineSidPrefix)"
-Write-Host "  - Mạng Workgroup: SID trùng không gây lỗi thực tế."
+Write-Host "  - Mạng Workgroup: nếu máy gốc chưa Sysprep, máy clone trùng SID có thể không đăng nhập được vào nhau trên Windows 11 24H2 trở lên (chia sẻ file, máy in, Remote Desktop báo 1326)."
+Write-Host "  - Máy cần chia sẻ với nhau: Sysprep /generalize máy gốc trước khi clone. Máy đã clone trùng SID thì cài lại từ ảnh đã Sysprep."
 Write-Host "  - Join Domain: phải sysprep /generalize máy gốc trước khi clone."
 
 # ---------- Kết thúc ----------

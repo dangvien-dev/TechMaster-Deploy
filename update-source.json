@@ -188,8 +188,8 @@
                   {
                       "path":  "App/LanConnect.Core.ps1",
                       "mode":  "100644",
-                      "size":  22727,
-                      "sha":  "f2fdb46ec64a05273d95ad5dff66cd8a769888a3"
+                      "size":  23014,
+                      "sha":  "e08f7a0799db36c674b7e7c24222d42594f419d2"
                   },
                   {
                       "path":  "App/LanConnect.Native.cs",
@@ -344,8 +344,8 @@
                   {
                       "path":  "App/PrinterConnect.Core.ps1",
                       "mode":  "100644",
-                      "size":  85700,
-                      "sha":  "d6df08de7644aa4bb3bd0508bd4d2df5b077d7b3"
+                      "size":  86494,
+                      "sha":  "d995e5bacce5057f96820a244167245934475a93"
                   },
                   {
                       "path":  "App/PrinterConnect.UI.ps1",
@@ -494,8 +494,8 @@
                   {
                       "path":  "App/Test-LanConnect.ps1",
                       "mode":  "100644",
-                      "size":  66684,
-                      "sha":  "159685fad53ebb017cb86fd2b296f7f8ffcaec3e"
+                      "size":  67290,
+                      "sha":  "b6c7bf96e977a7dc930757964e3556c817e1919b"
                   },
                   {
                       "path":  "App/Test-LanDiscovery.ps1",
@@ -548,8 +548,8 @@
                   {
                       "path":  "App/Test-PrinterConnect.ps1",
                       "mode":  "100644",
-                      "size":  111984,
-                      "sha":  "32420bc98937fae69ed85a521e7c2646629af2a0"
+                      "size":  114336,
+                      "sha":  "f159f2903f6938290dc80fd39596cb7f568340df"
                   },
                   {
                       "path":  "App/Test-PrinterConnectWpf.ps1",
@@ -782,8 +782,8 @@
                   {
                       "path":  "FixClone/DriverFix.ps1",
                       "mode":  "100644",
-                      "size":  16318,
-                      "sha":  "c3d95d6a552d542be8c6aaf460dd084f54dfca3f"
+                      "size":  16493,
+                      "sha":  "0acf33a85bb65a5943f65019565850eea29503e4"
                   },
                   {
                       "path":  "FixClone/DriverFix.Report.ps1",
@@ -830,8 +830,8 @@
                   {
                       "path":  "FixClone/Fix-CloneDuplicate.ps1",
                       "mode":  "100644",
-                      "size":  17485,
-                      "sha":  "7db16afda901992acd689f0a07ff8d811b47bf9a"
+                      "size":  17802,
+                      "sha":  "fd1bd72908fc7fed0f3b6f0101c07577f62efad5"
                   },
                   {
                       "path":  "FixClone/Fix-DinhDang.bat",
