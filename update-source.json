@@ -144,6 +144,24 @@
                       "sha":  "746d018c0d1bcdec6def6fb6feb66bcd9b81ee5b"
                   },
                   {
+                      "path":  "App/HealthCheck.Core.ps1",
+                      "mode":  "100644",
+                      "size":  25930,
+                      "sha":  "f92b7f731ca968ceb8f5a4e3ae9bea43ac8484f8"
+                  },
+                  {
+                      "path":  "App/HealthCheck.UI.ps1",
+                      "mode":  "100644",
+                      "size":  5053,
+                      "sha":  "353cc2d145f5953df75982fe15166f87a9b829e4"
+                  },
+                  {
+                      "path":  "App/HealthCheckWindow.xml",
+                      "mode":  "100644",
+                      "size":  3416,
+                      "sha":  "c89faa9b1da5903bf7938289fd3f93c982cd76d6"
+                  },
+                  {
                       "path":  "App/Info.UI.ps1",
                       "mode":  "100644",
                       "size":  4525,
@@ -290,8 +308,8 @@
                   {
                       "path":  "App/MainWindow.xml",
                       "mode":  "100644",
-                      "size":  52590,
-                      "sha":  "ae13bb25c004a646395566ad710a4444df227ef3"
+                      "size":  53094,
+                      "sha":  "2713d2875143fb177670fc101c192f940f9afc2b"
                   },
                   {
                       "path":  "App/Network.Launch.ps1",
@@ -362,8 +380,8 @@
                   {
                       "path":  "App/QuickGuide.md",
                       "mode":  "100644",
-                      "size":  28189,
-                      "sha":  "2b59d53a07ea2b6d919b44dccfe5bdf02ccceb09"
+                      "size":  28712,
+                      "sha":  "d22253863d41f3d070bf8e6a97bfebab11188899"
                   },
                   {
                       "path":  "App/Repair-Update.ps1",
@@ -410,8 +428,8 @@
                   {
                       "path":  "App/TechMaster-Deploy.ps1",
                       "mode":  "100644",
-                      "size":  31565,
-                      "sha":  "156a6c5e1585b7bc33f1957e6db080319c7b5f6a"
+                      "size":  31724,
+                      "sha":  "002f5753fd9f4f64bbeebb39bee250cb282814fb"
                   },
                   {
                       "path":  "App/TechMaster-Icon.svg",
@@ -466,6 +484,18 @@
                       "mode":  "100644",
                       "size":  1510,
                       "sha":  "d30bad601872b84c95509db4a96361818300c72e"
+                  },
+                  {
+                      "path":  "App/Test-HealthCheck.ps1",
+                      "mode":  "100644",
+                      "size":  27558,
+                      "sha":  "732e478abf4c8a52247f092531ed96bcaff810c2"
+                  },
+                  {
+                      "path":  "App/Test-HealthCheckWpf.ps1",
+                      "mode":  "100644",
+                      "size":  9715,
+                      "sha":  "fec403c33c63d9666ffcc64243d006b2d4c3a6df"
                   },
                   {
                       "path":  "App/Test-Info.ps1",
@@ -638,8 +668,8 @@
                   {
                       "path":  "App/Test-Wpf.ps1",
                       "mode":  "100644",
-                      "size":  30361,
-                      "sha":  "1061a55fd97d1829256a3badf857962b4e46fcf9"
+                      "size":  30378,
+                      "sha":  "b21dfeba17fb8b2f12e24abc844c16cd2f477adf"
                   },
                   {
                       "path":  "App/Test-WpfRuntime.ps1",
